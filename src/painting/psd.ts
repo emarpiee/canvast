@@ -7,7 +7,7 @@
  */
 import { Painting, ctxOf, squaresOf, squaresOfImage, knownLayerBlend, makeCanvas, type Canvas, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
-import { withVectors } from "./file";
+import { withVectors, type OpenSteps } from "./file";
 
 export const PSD_MIME = "image/vnd.adobe.photoshop";
 
@@ -185,14 +185,14 @@ interface Rec {
 }
 
 /** A .psd or .psb file as a painting, or why it cannot be opened. */
-export async function fromPsd(bytes: Uint8Array): Promise<Painting | string> {
+export async function fromPsd(bytes: Uint8Array, steps: OpenSteps = {}): Promise<Painting | string> {
   try {
-    return await readPsd(bytes);
+    return await readPsd(bytes, steps);
   } catch (e) {
     return `it is not a file this reads (${(e as Error).message})`;
   }
 }
-async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
+async function readPsd(bytes: Uint8Array, steps: OpenSteps): Promise<Painting | string> {
   if (bytes.length < 26 || String.fromCharCode(...bytes.subarray(0, 4)) !== "8BPS") return "it is not a Photoshop file";
   const version = (bytes[4]! << 8) | bytes[5]!, r = new In(bytes, version === 2);
   r.at = 12;
@@ -361,7 +361,7 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
     const flat = (list: LayerMeta[]): void => list.forEach((n) => (n.kind === "paint" ? paints.push(n) : n.children && flat(n.children)));
     flat(nodes);
     p.active = paints.at(-1)?.id ?? p.addPaintNode("Layer 1").id;
-  }, true).ready();
+  }, true).ready(true, steps.picture);
 }
 
 // ---- writing

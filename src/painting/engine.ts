@@ -795,10 +795,12 @@ export class Painting {
   private unready = false;
   /**
    * The picture of a painting just read from a file drawn in bands, with a moment for the app between two, before it is shown: a big
-   * file of many layers opens without stopping the app, and is seen whole, never filling in.
+   * file of many layers opens without stopping the app, and is seen whole, never filling in. `step`: told each band drawn (for the
+   * notice that says how far opening is).
    */
-  async ready(pictures = true): Promise<this> {
+  async ready(pictures = true, step?: (done: number, total: number) => void): Promise<this> {
     if (!this.unready) return this;
+    const bands = Math.ceil(this.height / BLOCK);
     // (its file and vector layers' pictures first: drawn without them, a big file was drawn whole again as each one came in; a small
     // copy has its own, made small)
     if (pictures && pictureLoader) await pictureLoader(this).catch(() => undefined);
@@ -810,6 +812,7 @@ export class Painting {
         break;
       }
       this.drawComp(b);
+      step?.(Math.ceil(b.y1 / BLOCK), bands);
       await new Promise((r) => setTimeout(r, 0));
     }
     this.unready = false;

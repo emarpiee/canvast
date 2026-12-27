@@ -4024,7 +4024,20 @@ test.describe("the Painting view", () => {
     expect(doc).toMatch(/<assistants>\s*<assistant type="ruler" filename="ruler0.assistant"\/>\s*<assistant type="vanishing point" filename="vanishing point0.assistant"\/>/);
     expect((await part("canvast/assistants/vanishing point0.assistant"))!.match(/<sidehandle /g)).toHaveLength(4);
     await command(p, "painting.new", { width: 64, height: 64 });
+    // (opening shows a notice at once with the file's name and each step, its count and how far it is, and closes when the painting is ready)
+    await p.evaluate(() => {
+      const seen: string[] = ((window as unknown as { openNotices: string[] }).openNotices = []);
+      new MutationObserver((list) => {
+        for (const r of list) for (const n of r.addedNodes) if (n instanceof HTMLElement) for (const t of [n, ...n.querySelectorAll<HTMLElement>("*")]) if (t.matches(".notice-text")) seen.push(t.textContent ?? "");
+      }).observe(document.getElementById("notices")!, { subtree: true, childList: true });
+    });
     await command(p, "painting.open", { hash: kra.hash });
+    const told = await p.evaluate(() => (window as unknown as { openNotices: string[] }).openNotices.filter((t) => t.startsWith("Opening “Night inks.kra”")));
+    expect(told[0]).toBe("Opening “Night inks.kra”");
+    expect(told.some((t) => /^Opening “Night inks\.kra”: reading the file \(\d/.test(t))).toBe(true);
+    expect(told.some((t) => /: layer 1 of \d+ 0%$/.test(t))).toBe(true);
+    expect(told.some((t) => /: drawing the picture (8\d|9\d|100)%$/.test(t))).toBe(true);
+    await expect(p.locator("#notices .notice-text", { hasText: "Opening “Night inks.kra”" })).toHaveCount(0);
     const k = await state(p);
     expect([k.width, k.height]).toEqual([800, 600]);
     expect(k.layers.slice(0, 3).map((l) => [l.name, l.blend, Math.round(l.opacity * 10)])).toEqual([["Paper", "normal", 10], ["Layer 1", "normal", 10], ["Ink", "multiply", 8]]);

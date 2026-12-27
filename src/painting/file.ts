@@ -66,15 +66,30 @@ async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
   return [...parts, ...extras];
 }
 
+/**
+ * What opening a file tells the one waiting (the notice of how far it is), and asks it: `layer` as each layer is read (the first is 1),
+ * `picture` after each band of the picture drawn, `cancelled` between two layers (true: the reading stops, nothing is made).
+ */
+export interface OpenSteps {
+  layer?(done: number, total: number): void;
+  picture?(done: number, total: number): void;
+  cancelled?(): boolean;
+}
+/** What a reader returns when `OpenSteps.cancelled` stopped it. */
+export const OPEN_CANCELLED = "Opening was cancelled.";
+
 /** A painting from its file's parts (`get` reads one by name), or why it cannot be read. */
-export async function fromOra(get: (name: string) => Promise<Blob | null>): Promise<Painting | string> {
+export async function fromOra(get: (name: string) => Promise<Blob | null>, steps: OpenSteps = {}): Promise<Painting | string> {
   const xml = await get("stack.xml");
   if (!xml) return "It has no list of layers (stack.xml): it is not an OpenRaster file.";
   const st = readStack(await xml.text());
   if (!st) return "Its list of layers could not be read.";
   if (st.w > 8192 || st.h > 8192) return `It is ${st.w} × ${st.h} px; paintings here are at most 8192 px a side.`;
-  const pics = new Map<string, ImageBitmap>();
+  const pics = new Map<string, ImageBitmap>(), files = st.files.size;
+  let read = 0;
   for (const [id, f] of st.files) {
+    if (steps.cancelled?.()) return OPEN_CANCELLED;
+    steps.layer?.(++read, files);
     const b = await get(f.src);
     if (!b) continue;
     try {
@@ -108,7 +123,7 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
       p.colorizing.set(n.id, { coloring: c, parentRev: p.revOf(layer.id), keyRev: p.revOf(n.id), sig: colorizeSig(n.colorize!), filtered: null, filterRev: -1, filterSig: "" });
     }
     p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;
-  }, true).ready();
+  }, true).ready(true, steps.picture);
 }
 
 /** A picture as a canvas (an ImageBitmap is drawn onto one). */

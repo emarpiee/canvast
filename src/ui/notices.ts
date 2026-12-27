@@ -152,7 +152,7 @@ export function mountNotices(host: HTMLElement, editor: EditorState): Notices {
     if (editor.progressNow) {
       const p = editor.progressNow;
       editor.progressNow = null;
-      push({ text: p.text, kind: "progress", progress: p.fraction, channel: p.channel, sticky: true });
+      push({ text: p.text, kind: "progress", progress: p.fraction, channel: p.channel, sticky: true, ...(p.cancel ? { actions: [{ label: p.cancel.label, command: p.cancel.command, run: () => p.cancel!.run() }] } : {}) });
     }
     if (!editor.message) return;
     const text = editor.message;

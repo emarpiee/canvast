@@ -27,7 +27,8 @@ import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
 import { chooseDialog, confirmDialog, listDialog, promptDialog, promptFields } from "./confirm";
 import { errorsDialog } from "./settings-view";
-import { esc } from "./format";
+import { esc, fmtBytes } from "./format";
+import type { Progress, ProgressCancel } from "../app/progress";
 import { downloadOriginal } from "./file-actions";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
@@ -73,6 +74,8 @@ export interface PaintingDeps {
   assets: AssetLibrary;
   /** A line for the person (the app's notices). */
   say(text: string): void;
+  /** A progress notice that stays until the work ends (app/progress.ts), with a Cancel button when `cancel` is given. */
+  progress?(label: string, cancel?: ProgressCancel): Progress;
   /** Show the Painting view (the app's view switch then calls `show`). */
   enterView(): void;
   /** Show the canvas. */
@@ -623,7 +626,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!p || !pt || caller === "agent" || (p.nodes.length === 1 && p.nodes[0]!.kind === "paint" && !p.nodes[0]!.masks?.length)) return true;
     return confirmDialog({ title: "Save as one picture?", lines: [`A ${pt.toUpperCase()} file keeps only the picture the layers make. The layers stay open here; save as .kra or .ora to keep them.`], confirmLabel: "Save picture", danger: false });
   }
+  /** The painting being opened now, if any (Cancel on its notice stops it), and whether the last open was cancelled. */
+  let openingNow: { stop: boolean; progress: Progress | null } | null = null, cancelledOpen = false;
   async function load(a: PaintingApp, h: string, ask = false): Promise<boolean> {
+    cancelledOpen = false;
     let rec = await assets.record(h).catch(() => undefined);
     if (!rec) return false;
     const pkg = await import("../painting");
@@ -641,13 +647,50 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       }
     }
     // (a picture, as one layer; else the original's own file, or OpenRaster)
-    const reading = /\.kra$/i.test(rec.name) ? await kraRead(fid) : {};
-    const blob = rec.blob, p = recovered ? await pkg.fromKra((n) => zipEntry(blob, [n]), reading) : OPENS_PICTURE.test(rec.name) ? await pictureOf(blob) : /\.ps[db]$/i.test(rec.name) ? await pkg.fromPsd(new Uint8Array(await blob.arrayBuffer())) : /\.clip$/i.test(rec.name) ? await pkg.fromClip(new Uint8Array(await blob.arrayBuffer())) : await (/\.kra$/i.test(rec.name) ? pkg.fromKra((n) => zipEntry(blob, [n]), reading) : pkg.fromOra((n) => zipEntry(blob, [n])));
+    const kra = recovered || /\.kra$/i.test(rec.name), psd = !recovered && /\.ps[db]$/i.test(rec.name), clip = !recovered && /\.clip$/i.test(rec.name), pic = !recovered && OPENS_PICTURE.test(rec.name);
+    // (a notice from the start: the file's name, the step in words and how far it is from the layers and bands counted, the time after a
+    // few seconds; Cancel where the reading can stop between two layers, a .kra or .ora, nothing made or changed yet)
+    const stoppable = !psd && !clip && !pic, began = performance.now(), opening = { stop: false, progress: null as Progress | null };
+    let fraction: number | null = null, step = `reading the file (${fmtBytes(rec.blob.size)})`;
+    const tell = (): void => {
+      const s = Math.floor((performance.now() - began) / 1000);
+      opening.progress?.update(fraction, s >= 3 ? `${step}, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : step);
+    };
+    opening.progress = d.progress?.(`Opening “${name}”`, stoppable ? { label: "Cancel", command: "painting.cancelOpen", run: () => void commands.press("painting.cancelOpen", {}, "ui") } : undefined) ?? null;
+    openingNow = opening;
+    tell();
+    const clock = setInterval(tell, 1000);
+    const steps = {
+      layer: (n: number, total: number) => ((fraction = 0.8 * ((n - 1) / Math.max(1, total))), (step = `layer ${n} of ${total}`), tell()),
+      picture: (n: number, total: number) => ((fraction = 0.8 + 0.2 * (n / Math.max(1, total))), (step = "drawing the picture"), tell()),
+      cancelled: () => opening.stop,
+    };
+    let p: import("../painting").Painting | string;
+    try {
+      const reading = kra ? { ...(await kraRead(fid)), ...steps } : steps;
+      const blob = rec.blob;
+      p = pic ? await pictureOf(blob) : psd ? await pkg.fromPsd(new Uint8Array(await blob.arrayBuffer()), steps) : clip ? await pkg.fromClip(new Uint8Array(await blob.arrayBuffer())) : await (kra ? pkg.fromKra((n) => zipEntry(blob, [n]), reading) : pkg.fromOra((n) => zipEntry(blob, [n]), steps));
+      if (typeof p !== "string" && !opening.stop) {
+        a.show(p, rec.name);
+        // (closed once the painting is on the screen: two frames, the view fitted and drawn)
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+    } catch (e) {
+      p = e instanceof Error ? e.message : String(e);
+    } finally {
+      clearInterval(clock);
+      if (openingNow === opening) openingNow = null;
+      if (!opening.stop) opening.progress?.done();
+    }
+    if (opening.stop) {
+      if (typeof p !== "string") p.dispose();
+      cancelledOpen = true;
+      return false;
+    }
     if (typeof p === "string") {
       d.say(`“${rec.name}” could not be opened: ${p}`);
       return false;
     }
-    a.show(p, rec.name);
     a.tag = h;
     if (recovered) a.unsavedNow();
     a.recorder.clear();
@@ -1268,7 +1311,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         }
         if (o["show"] === true) d.enterView();
         if (ap.showTag(h)) return { ok: true, what: ap.name };
-        return (await load(ap, h, ctx.caller !== "agent")) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting or picture this can open (.ora, .kra, .psd, .psb, .clip, PNG, JPEG, WebP, GIF, BMP, AVIF)." };
+        return (await load(ap, h, ctx.caller !== "agent")) ? { ok: true, what: ap.name } : cancelledOpen ? { ok: true, unseen: true } : { ok: false, error: "That item is not a painting or picture this can open (.ora, .kra, .psd, .psb, .clip, PNG, JPEG, WebP, GIF, BMP, AVIF)." };
       }
       case "docClose": {
         // (changes not saved: asked, as the original asks: save them, throw them away, or keep the painting open)
@@ -1924,6 +1967,17 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   }
   commands.setProvider("painting-view", (): Command[] => (!on() ? [] : [
     { id: "go.painting", group: "Navigate", kind: "navigate", title: "Painting view", hint: "Paint with pixels, brushes and layers", icon: ICONS.painting, risk: "edit", why: () => null, exec: () => (d.enterView(), { ok: true }) },
+    {
+      id: "painting.cancelOpen", group: "Painting", kind: "painting", title: "Cancel opening", hint: "Stop opening the painting; nothing changes", icon: ICONS.x, risk: "edit", quiet: true,
+      why: () => (openingNow ? null : "No painting is opening"),
+      exec: () => {
+        const o = openingNow;
+        if (!o) return { ok: false, error: "No painting is opening." };
+        o.stop = true;
+        o.progress?.done("Opening cancelled");
+        return { ok: true };
+      },
+    },
     {
       id: "painting.showPanel", group: "Painting", kind: "painting", title: "Painting panel", hint: "Show or hide a panel of the Painting view", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
       options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "on", type: "boolean", doc: "shown (default: the other)" }],

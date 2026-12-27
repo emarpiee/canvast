@@ -9,7 +9,9 @@ import type { EditorState } from "./editor-state";
  *   p.done("Exported …");                         // closes it and says the result
  *   p.fail("Export failed: …");                   // closes it and says what went wrong
  *
- * A stage whose length is not known uses `p.update(null, "checking the file")`: the bar moves without a number.
+ * A stage whose length is not known uses `p.update(null, "checking the file")`: the bar moves without a number. A new stage always shows
+ * at once; only a stage's own counts (the same words, other numbers) are held back when they come faster than the notice can be read.
+ * `cancel`: a button on the notice that stops the work (only for work that can stop half-way and leave everything as it was).
  */
 export interface Progress {
   update(fraction: number | null, detail?: string): void;
@@ -19,13 +21,21 @@ export interface Progress {
 
 const MIN_GAP_MS = 80;
 
-export function beginProgress(editor: EditorState, channel: string, label: string): Progress {
+export interface ProgressCancel {
+  readonly label: string;
+  /** The command it runs (ADR 0205). */
+  readonly command: string;
+  run(): void;
+}
+
+export function beginProgress(editor: EditorState, channel: string, label: string, opts: { cancel?: ProgressCancel } = {}): Progress {
   let ended = false;
   let last = -Infinity;
+  let lastStep: string | null = null;
   const show = (fraction: number | null, detail?: string): void => {
     const pct = fraction === null ? "" : ` ${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`;
     const text = `${label}${detail ? `: ${detail}` : ""}${pct}`;
-    editor.progressNow = { channel, text, fraction: fraction === null ? null : Math.min(1, Math.max(0, fraction)) };
+    editor.progressNow = { channel, text, fraction: fraction === null ? null : Math.min(1, Math.max(0, fraction)), ...(opts.cancel ? { cancel: opts.cancel } : {}) };
     editor.changed();
   };
   const end = (message: string | undefined, action?: { label: string; /** The command it runs (ADR 0205). */ command?: string; run(): void }): void => {
@@ -42,9 +52,10 @@ export function beginProgress(editor: EditorState, channel: string, label: strin
   return {
     update(fraction, detail) {
       if (ended) return;
-      const now = performance.now();
-      if (now - last < MIN_GAP_MS && fraction !== null && fraction < 1) return; // (a loop of thousands must not redraw the notice each time)
+      const now = performance.now(), step = detail?.replace(/\d+/g, "#") ?? "";
+      if (now - last < MIN_GAP_MS && fraction !== null && fraction < 1 && step === lastStep) return; // (a loop of thousands must not redraw the notice each time)
       last = now;
+      lastStep = step;
       show(fraction, detail);
     },
     done: (result, action) => end(result, action),

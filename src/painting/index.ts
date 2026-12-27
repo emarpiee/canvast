@@ -13,7 +13,7 @@ export { pngWithText, presetXml } from "./preset";
 export { RESOURCE_KINDS, resourceKindOf, indexResources, indexedPresets, indexedTips, indexedGradients, indexedPalettes, indexedPatterns, indexedGamutMasks, indexedStyleFiles, maskSvgOf, bundleInfo, type BundleInfo, addPatternFile, loadIndexedBrush, emptyIndex } from "./brush-file";
 export type { BundleReader, ResourceFile, ResourceIndex, ResourceSource } from "./brush-file";
 export type { Brush } from "./brushes";
-export { oraParts, fromOra } from "./file";
+export { oraParts, fromOra, OPEN_CANCELLED, type OpenSteps } from "./file";
 export { kraParts, fromKra, KRA_MIME, type KraWrite, type KraRead } from "./kra";
 export { psdBytes, fromPsd, PSD_MIME } from "./psd";
 export { fromClip } from "./clip";

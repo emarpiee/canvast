@@ -2578,6 +2578,7 @@ async function start(): Promise<void> {
       editor.message = text;
       editor.changed();
     },
+    progress: (label, cancel) => beginProgress(editor, "painting-open", label, cancel ? { cancel } : {}),
     enterView: () => setView("painting"),
     toCanvas: () => setView("canvas"),
     inView: () => appView === "painting",

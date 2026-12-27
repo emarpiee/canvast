@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.531 — A notice while a painting opens (2026-12-27)
+
+- **Added:** in the painting tool, opening a file shows a notice at once with its name, the step in plain words (reading the file, each layer of a `.kra` or `.ora` as "layer 3 of 12", drawing the picture), how far it is from the layers and bands counted, and the time passed after 3 seconds; it closes when the painting is ready, and on a `.kra` or `.ora` its **Cancel** stops the opening ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `beginProgress` (app/progress.ts) takes `{ cancel }`, a button on the notice running a command; a new stage always shows at once, only the same stage's counts are held back (80 ms). `OpenSteps` (painting/file.ts: `layer`, `picture`, `cancelled`) is told by `fromKra`, `fromOra` and `fromPsd`, and `Painting.ready` reports each band drawn. New command `painting.cancelOpen`. painting.spec.ts: the OpenRaster/.kra test watches the notice's steps and that it closes.
+
 ## 1.4.530 — Saving a .kra made in the original works (2026-12-27)
 
 - **Fixed:** in the painting tool, saving a `.kra` made in the original (after painting on it) failed with "is compressed; only archives exported by canvast can be imported": the backup kept on saving (`name~`) read the file as it was with the reader of canvast's own backups, which takes only files canvast wrote. It now reads it as opening a painting does, so the save, its backup and its autosave copy work for the original's files too ([The Painting view](MANUAL.md#the-painting-view)).

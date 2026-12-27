@@ -3,7 +3,7 @@ import { Painting, ctxOf, makeCanvas, squaresOf, squaresOfImage, knownLayerBlend
 import { compositeId, layerBlendId } from "./composite-ops";
 import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
-import { ASSISTANTS_PART, GRID_PART, INFO_PART, extraParts, readExtraParts, withVectors, type Part } from "./file";
+import { ASSISTANTS_PART, GRID_PART, INFO_PART, OPEN_CANCELLED, extraParts, readExtraParts, withVectors, type OpenSteps, type Part } from "./file";
 import { TILE, pixelReader, readTiles, writeTiles, type Tile } from "./kra-tiles";
 import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
 import { paramsXml } from "./preset";
@@ -389,7 +389,7 @@ type Tag = NonNullable<ReturnType<typeof parseXml>>;
 
 /** A painting from a .kra file's parts (`get` reads one by name), or why it cannot be read. */
 /** What only the host knows when reading: an SVG over the whole painting as a vector layer's items, the library file at a path from the file's folder. */
-export interface KraRead {
+export interface KraRead extends OpenSteps {
   vector?: (svg: string, width: number, height: number) => string | null;
   file?: (source: string) => string | null;
 }
@@ -441,7 +441,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       }
       if (assistColour) p.assistColour = assistColour;
       fill(p);
-    }, true).ready();
+    }, true).ready(true, host.picture);
   // (a colour space this does not read: its merged picture, as one layer)
   if (!pixelReader(space)) {
     const merged = await get("mergedimage.png");
@@ -475,6 +475,11 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       /* (unreadable: no styles) */
     }
   let active = "";
+  // (how many layers there are, groups' too, and how many have been read: for the notice of how far opening is)
+  const top = image.children.find((c) => c.name === "layers")?.children ?? [];
+  const countLayers = (ts: readonly Tag[]): number => ts.reduce((n, t) => (t.name === "layer" ? n + 1 + countLayers(t.children.find((c) => c.name === "layers")?.children ?? []) : n), 0);
+  const layerCount = countLayers(top), CANCEL = {};
+  let reading = 0;
   /** A device's pixels onto a painting-sized canvas: its default pixel first, then its tiles (offset by the node's place). */
   const device = async (file: string, ox: number, oy: number, selection: boolean | string): Promise<Canvas | null> => {
     const img = await deviceImage(file, ox, oy, selection);
@@ -592,6 +597,8 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
   };
   const read = async (t: Tag): Promise<LayerMeta | null> => {
     if (t.name !== "layer") return null;
+    if (host.cancelled?.()) throw CANCEL;
+    host.layer?.(++reading, layerCount);
     const a = t.attrs, type = a["nodetype"] ?? "";
     let extra: Record<string, unknown> = {};
     try {
@@ -708,11 +715,15 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     if (a["selected"] === "true" && node.kind === "paint") active = node.id;
     return node;
   };
-  const top = image.children.find((c) => c.name === "layers")?.children ?? [];
   const nodes: LayerMeta[] = [];
-  for (const t of top) {
-    const got = await read(t);
-    if (got) nodes.push(got);
+  try {
+    for (const t of top) {
+      const got = await read(t);
+      if (got) nodes.push(got);
+    }
+  } catch (e) {
+    if (e === CANCEL) return OPEN_CANCELLED;
+    throw e;
   }
   nodes.reverse();
   // (a clone layer of the original's finds its source by its uuid)
