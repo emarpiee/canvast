@@ -1013,6 +1013,22 @@ test.describe("the Painting view", () => {
     expect((await state(p)).layers).toEqual(layerWas);
     await command(p, "painting.undo");
     expect(await selected(p)).toBeCloseTo(selWas, 5);
+    // picked, the Move tool moves the selection itself and the Transform tool transforms it, as the original's; the layers stay
+    await command(p, "painting.tool", { tool: "move" });
+    const g0 = await screenOf(p, 300, 300), g1 = await screenOf(p, 310, 300);
+    await p.mouse.move(g0.x, g0.y);
+    await p.mouse.down();
+    await p.mouse.move(g1.x, g1.y, { steps: 4 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).undo).toBe("Move Selection");
+    expect((await state(p)).layers).toEqual(layerWas);
+    await command(p, "painting.transform", { layer: "selection", matrix: [1, 0, 0, 1, 0, 10] });
+    expect((await state(p)).undo).toBe("Transform Selection");
+    expect((await state(p)).layers).toEqual(layerWas);
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect(await selected(p)).toBeCloseTo(selWas, 5);
+    await command(p, "painting.tool", { tool: "brush" });
     await command(p, "painting.selectGlobalMask", { on: false });
     // Convert to Shape: the outline as a path on a new vector layer above, one undo step; the selection kept
     const nLayers = (await state(p)).layers.length;
@@ -1264,6 +1280,25 @@ test.describe("the Painting view", () => {
     expect(st.width).toBeLessThanOrEqual(60);
     expect(st.layers.map((l) => l.name)).toEqual(["Layer 1 (pasted)"]);
     await command(p, "painting.docClose", { discard: true });
+    // (before another program's picture is on the clipboard: Paste takes that one)
+    // a mask's pixels, as the original's: copied with a selection, they paste as a layer of their greys; cut, the mask hides there
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 100, h: 100 } });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    const tm = (await state(p)).active as string;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
+    await command(p, "painting.editCopy");
+    await command(p, "painting.editPaste");
+    const piece = (await state(p)).active as string;
+    expect((await pixel(p, 75, 75, piece))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
+    expect((await pixel(p, 125, 125, piece))?.slice(0, 4)).toEqual([0, 0, 0, 255]);
+    expect((await pixel(p, 25, 25, piece))?.[3]).toBe(0);
+    await command(p, "painting.undo");
+    await command(p, "painting.layerPick", { layer: tm });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
+    await command(p, "painting.editCut");
+    expect((await state(p)).undo).toBe("Cut");
+    expect((await pixel(p, 75, 75, tm))?.[3]).toBe(0);
+    expect((await pixel(p, 25, 25, tm))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
     // a picture copied in another program: a new layer in the middle, named as pasted
     await p.evaluate(async () => {
       const c = document.createElement("canvas");
@@ -1317,24 +1352,6 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     await command(p, "painting.strokeSelection", { colour: "#0000ff", width: 2, fill: "#ff0000" });
     expect((await pixel(p, 350, 240, lay))?.slice(0, 4)).toEqual([255, 0, 0, 255]);
-    // a mask's pixels, as the original's: copied with a selection, they paste as a layer of their greys; cut, the mask hides there
-    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 100, h: 100 } });
-    await command(p, "painting.maskNew", { mask: "transparency" });
-    const tm = (await state(p)).active as string;
-    await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
-    await command(p, "painting.editCopy");
-    await command(p, "painting.editPaste");
-    const piece = (await state(p)).active as string;
-    expect((await pixel(p, 75, 75, piece))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
-    expect((await pixel(p, 125, 125, piece))?.slice(0, 4)).toEqual([0, 0, 0, 255]);
-    expect((await pixel(p, 25, 25, piece))?.[3]).toBe(0);
-    await command(p, "painting.undo");
-    await command(p, "painting.layerPick", { layer: tm });
-    await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
-    await command(p, "painting.editCut");
-    expect((await state(p)).undo).toBe("Cut");
-    expect((await pixel(p, 75, 75, tm))?.[3]).toBe(0);
-    expect((await pixel(p, 25, 25, tm))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
   });
 
   test("the Fill tool and the colour selections, as the original's: a contiguous region, similar regions, the selection; up to a boundary colour; its options; Contiguous and Similar colour selection with each action", async ({ app }) => {

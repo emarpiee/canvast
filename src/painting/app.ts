@@ -6,7 +6,7 @@ import { edgePath, flowMode, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
 import { LAYER_BLEND_OPTS } from "./composite-ops";
 import { CUMULATIVE_DEFAULTS, type CumulativeUndo } from "./engine";
-import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, setPictureLoader, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES, unite } from "./engine";
+import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, setPictureLoader, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES, SELECTION_NODE, unite } from "./engine";
 import * as ops from "./ops";
 import { type FilmOptions, FILM_DEFAULTS, Recorder, cleanFilm } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -3615,7 +3615,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The Move tool's drag: where it began, how far, and the layers as they were. */
   /** A move dragged: where it began, how far, the layers as they were, the top layer moved (`root`), and with a selection its part of
    *  each layer, cut out once (each step draws that part where it is now: never the whole layer copied again). */
-  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }> } | null = null;
+  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
@@ -5122,7 +5122,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
   // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
-  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
+  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; /** The global selection transformed: as it was. */ selEdit?: Canvas; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
   /** The Warp mode's points, as the original's: where each started and where it is now, the picked ones, and whether points are being placed. */
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
@@ -5198,6 +5198,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ctxOf(copy).drawImage(p.canvases.get(f.node.id)!, 0, 0);
       const args = tfm.freeArgs(box);
       tf = { root: f.node.id, ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
+      return true;
+    }
+    if (p.onSelection) {
+      // (the global selection itself, its row picked: transformed as the original's global selection mask is)
+      if (!p.selection) return flash("Nothing is selected."), false;
+      const box = exactBox({ w: p.width, h: p.height, a: p.selectionAlpha()! });
+      if (!box) return flash("Nothing is selected."), false;
+      const copy = makeCanvas(p.width, p.height);
+      ctxOf(copy).drawImage(p.selection, 0, 0);
+      const args = tfm.freeArgs(box);
+      tf = { root: SELECTION_NODE.id, ids: [], copies: new Map(), sel: null, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null, selEdit: copy };
       return true;
     }
     if (f.node.mask === "transform" && f.parent) return maskTransformStart(p, f.node, f.parent);
@@ -5313,6 +5324,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function transformPreview(): void {
     const p = painting, t = tf;
     if (!p || !t) return;
+    if (t.selEdit) {
+      // (the global selection as the tool has it now, nothing kept yet)
+      p.selection = ops.transformedCopy(t.selEdit, tfMap(t, true));
+      redraw();
+      toolOptions.draw();
+      return;
+    }
     if (t.mask) {
       // (a transform mask: its move as the tool has it now, nothing kept yet)
       const n = p.find(t.mask.id)?.node;
@@ -5363,6 +5381,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!p || !t) return;
     const n = t.mask ? p.find(t.mask.id)?.node : undefined;
     if (n) n.transform = { ...t.mask!.was };
+    if (t.selEdit) p.selection = t.selEdit;
     p.hold(null);
     for (const [id, copy] of t.copies) {
       const cx = ctxOf(p.canvases.get(id)!);
@@ -5377,7 +5396,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!t) return ok;
     transformRestore();
     tf = null;
-    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : t.mask ? ops.setLayer(painting!, t.mask.id, { transform: maskMoveOf(t) }) : ops.transformLayer(painting!, t.root, tfMap(t));
+    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : t.mask ? ops.setLayer(painting!, t.mask.id, { transform: maskMoveOf(t) }) : ops.transformLayer(painting!, t.root, tfMap(t)); // (t.root: the selection's id too)
     if (r.ok && (t.paste || tfChanged(t))) changed();
     redraw();
     return r;
@@ -6116,6 +6135,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the move tool: the active layer's pixels (or the selected ones) follow the drag; let go, it is one step to undo
   function startMove(e: PointerEvent): void {
     const p = painting;
+    if (p?.onSelection) {
+      // (the global selection itself, its row picked: moved as the original's global selection mask is)
+      if (!p.selection) return flash("Nothing is selected.");
+      const copy = makeCanvas(p.width, p.height);
+      ctxOf(copy).drawImage(p.selection, 0, 0);
+      const [sx, sy] = toPainting(e.clientX, e.clientY);
+      moving = { x0: sx, y0: sy, dx: 0, dy: 0, copies: new Map(), root: p.active, parts: null, outside: new Map(), placed: [], sel: copy };
+      return;
+    }
     const f = p?.find(p.active);
     if (!p || !f) return;
     // (as the original's: the layer, its masks and, in a group, all it holds; a mask alone)
@@ -6150,6 +6178,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (dx === m.dx && dy === m.dy) return;
     m.dx = dx;
     m.dy = dy;
+    if (m.sel) {
+      // (the selection shown where it goes, nothing kept yet)
+      const c = makeCanvas(p.width, p.height);
+      ctxOf(c).drawImage(m.sel, dx, dy);
+      p.selection = c;
+      return redraw();
+    }
     // (only its layers change: what is under them is kept, as for a stroke; the same pixels as moving the layer itself)
     p.hold(m.root, m.copies.keys());
     for (const [id, copy] of m.copies) {
@@ -6176,6 +6211,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const p = painting, m = moving;
     moving = null;
     if (!p || !m) return;
+    if (m.sel) {
+      p.selection = m.sel;
+      if (m.dx || m.dy) host.runCommand("layerShift", { layer: SELECTION_NODE.id, dx: m.dx, dy: m.dy });
+      else redraw();
+      return;
+    }
     p.hold(null);
     // (the layers as they were, then the move as one change)
     for (const { n, was } of m.placed) if (was) n.cloneAt = was;

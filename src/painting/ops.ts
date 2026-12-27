@@ -7,7 +7,7 @@ import { inpaint } from "./inpaint";
 import { colorRangeMask, type ColorRange } from "./color-range";
 import { colourName, splitColours } from "./split-layer";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, keyIndex, prefilter, watershedSteps, type ColorizeMeta } from "./colorize";
-import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, maskHasPixels, newId, type LayerBlend } from "./engine";
+import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, maskHasPixels, newId, SELECTION_NODE, type LayerBlend } from "./engine";
 import * as tfm from "./transform";
 import { gridWarp, warpCells } from "./grid-warp";
 import type { StrokePoint } from "./stroke";
@@ -1271,10 +1271,17 @@ export function outsideOf(p: Painting, id: string): string | null {
 }
 
 export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Done {
-  const f = p.find(id);
-  if (!f) return no("There is no such layer.");
   dx = Math.round(dx);
   dy = Math.round(dy);
+  // (the global selection itself, its row picked in the Layers panel, as the original's global selection mask)
+  if (id === SELECTION_NODE.id) {
+    const sel = p.selection;
+    if (!sel) return no("Nothing is selected.");
+    if (dx || dy) p.change("Move Selection", () => void ((p.selection = transformedCopy(sel, [1, 0, 0, 1, dx, dy])), p.keepSelection()));
+    return { ok: true };
+  }
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
   if (!dx && !dy) return { ok: true };
   const ids = pixelNodes(p, [f.node]), placed = placedNodes([f.node]);
   if (!ids.length && !placed.length) return no(whyNoPixels(f.node, "moved"));
@@ -1298,6 +1305,14 @@ export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Don
  * only the selected pixels, and the selection with them) drawn again through the matrix (x' = a x + c y + e, y' = b x + d y + f).
  */
 export function transformLayer(p: Painting, id: string, m: AnyMatrix): Done {
+  if (id === SELECTION_NODE.id) {
+    // (the global selection itself, as the original's global selection mask)
+    const sel = p.selection;
+    if (!sel) return no("Nothing is selected.");
+    if (flat(m)) return no("That transform squashes it flat.");
+    p.change("Transform Selection", () => void ((p.selection = transformedCopy(sel, m)), p.keepSelection()));
+    return { ok: true };
+  }
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
   if (flat(m)) return no("That transform squashes it flat.");

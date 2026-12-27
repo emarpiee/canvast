@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.525 — Move and transform the selection itself (2026-12-27)
+
+- **Fixed:** in the painting tool, with the selection's own row picked in the Layers panel (Show Global Selection Mask), the Move tool moves the selection itself and the Transform tool transforms it, as the original's, each one step to undo; they moved the layer under it instead ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed before release:** in the painting tool, undoing the first stroke on a fill or filter layer shows it everywhere again; the picture was still not drawn again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `shiftLayer` and `transformLayer` take the selection's id (`SELECTION_NODE`): "Move Selection" and "Transform Selection" steps. app.ts `startMove`/`dragMove`/`endMove` and `transformStart`/`transformPreview`/`transformRestore` move or transform `p.selection` while `p.onSelection` (`moving.sel`, `tf.selEdit`). engine.ts `lookBox` counts whether a layer has its own squares in its look. Extended the Select menu test (the Move tool and a transform on the selection's row); the Edit menu test copies from a mask before another program's picture is on the clipboard.
+
 ## 1.4.524 — Undo on a painted fill layer, and the layer just picked (2026-12-27)
 
 - **Fixed before release:** in the painting tool, undoing the first stroke on a fill or filter layer shows it everywhere again at once; the picture was not drawn again ([The Painting view](MANUAL.md#the-painting-view)).

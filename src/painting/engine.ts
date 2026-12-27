@@ -1668,7 +1668,8 @@ export class Painting {
       const go = (list: LayerMeta[], parent: string): void => {
         for (const n of list) {
           const { tiles: _t, children: _c, masks: _m, ...own } = n;
-          m.set(n.id, { sig: JSON.stringify(own), parent, node: n });
+          // (whether it has pixels of its own is part of its look: a fill or filter layer painted on, or back without them on undo)
+          m.set(n.id, { sig: `${JSON.stringify(own)}|${n.tiles ? 1 : 0}`, parent, node: n });
           if (n.children) go(n.children, n.id);
           if (n.masks) go(n.masks, n.id);
         }
