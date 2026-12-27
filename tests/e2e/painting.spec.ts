@@ -4023,6 +4023,8 @@ test.describe("the Painting view", () => {
     // (its assistants: a file each, named by type and count, and their list)
     expect(doc).toMatch(/<assistants>\s*<assistant type="ruler" filename="ruler0.assistant"\/>\s*<assistant type="vanishing point" filename="vanishing point0.assistant"\/>/);
     expect((await part("canvast/assistants/vanishing point0.assistant"))!.match(/<sidehandle /g)).toHaveLength(4);
+    // (its tab closed first: a painting open already is only shown again)
+    await command(p, "painting.docClose", { discard: true });
     await command(p, "painting.new", { width: 64, height: 64 });
     // (opening shows a notice at once with the file's name and each step, its count and how far it is, and closes when the painting is ready)
     await p.evaluate(() => {
