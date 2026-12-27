@@ -217,6 +217,36 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     for (const [brush, size] of [["airbrush", 600], ["file:y)_Texture_Hair.kpp", 500]] as const)
       expect(await page.evaluate(([c, b, s]) => window.__canvastDebug.paintingStrokePieces(c, b, s, true), [curve, brush, size] as const), brush).toBe(0);
     expect((await painting()).dabHelpers).toBeGreaterThan(0);
+    // big soft strokes painted fast with the mouse over each other, the helpers laying them, then undone and redone: the picture shown
+    // is the layers put together, to the pixel (a person saw squares and lines of an older picture in it)
+    await command(page, "painting.new", { width: 1240, height: 1754 });
+    await command(page, "painting.brush", { id: "round-soft" });
+    await command(page, "painting.size", { px: 270 });
+    type S = { strokes: number; pose: { cx: number; cy: number; zoom: number } };
+    const st = (): Promise<S> => page.evaluate(() => window.__canvastDebug.painting() as unknown as S);
+    const at = async (x: number, y: number): Promise<{ x: number; y: number }> => {
+      const s = await st(), r = (await page.locator(".pt-stage").boundingBox())!;
+      return { x: r.x + r.width / 2 + (x - s.pose.cx) * s.pose.zoom, y: r.y + r.height / 2 + (y - s.pose.cy) * s.pose.zoom };
+    };
+    const strokesWas = (await st()).strokes;
+    for (const [i, y] of [200, 500, 800, 1100, 1400].entries()) {
+      const a = await at(150, y), b = await at(1090, y + (i % 2 ? -250 : 250));
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 30 });
+      await page.mouse.up();
+    }
+    const stale = async (what: string, n: number): Promise<void> => {
+      await expect.poll(async () => (await st()).strokes, { timeout: 60_000 }).toBe(strokesWas + n);
+      await page.screenshot({ path: test.info().outputPath(`${what.replace(/\W+/g, "-")}.png`) });
+      expect(await page.evaluate(() => window.__canvastDebug.paintingStaleness()), `${what}: pixels left of an older picture`).toEqual({ pixels: 0, box: null });
+    };
+    await stale("strokes", 5);
+    await page.locator(".pt-surface").focus();
+    await page.keyboard.press("Control+z");
+    await stale("undo", 4);
+    await page.keyboard.press("Control+Shift+z");
+    await stale("redo", 5);
   } finally {
     await app.close();
   }
