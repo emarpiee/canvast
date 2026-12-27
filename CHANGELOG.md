@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.550 — Vector layer bars over the painting (2026-12-28)
+
+- **Fixed:** on a vector layer, the bars of the selected shapes did not show over the painting: the **Actions** bar stood in the canvas view, under the painting, and the value chips by the selection followed the canvas's own selection, so they were missing or came only later. Both now stand over the painting at once, as on the canvas: the chips by the selected shapes and the Actions bar along the bottom, with only what works on a painting's shapes (Objects, Edit shapes, Arrange, Selection, Find; without Files, Adjust, Attach, View in library, Tag, Sheets and Hide). Show Canvas Only hides them too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `CanvasView.bars` (`ViewBars`: host, groups, off; `barsInUse()` in src/canvas/focus.ts): a held view's own place for the Actions bar and the Properties chips. Vector layers pass their box, `BAR_GROUPS` and `BAR_OFF` (src/app/vector-layer.ts) through `hold`. `mountPropertiesLayout` takes its canvas host as a function and the staged editor (it read the main view's editor and host); `mountContextBar` gained `offButtons`; the vector engine's `drawn` places both bars again after each frame. painting.spec.ts: the vector layer test checks, with two shapes selected and the chips by the selection, that the chips and the Actions bar are seen over the painting (elementFromPoint) with only the kept groups (the specs keep `ui.properties` at `bar`, so the old check saw only the top bar).
+
 ## 1.4.549 — Tab leaves Canvas Only on a vector layer (2026-12-27)
 
 - **Fixed:** on a vector layer, `Tab` did not leave **Show Canvas Only**: the vector tools held every key, Tab too. The painting's view keys the vector tools have no use for (Tab, Full Screen, the view's turns) are the painting's again there, unless text is being typed; Canvas Only also hides the vector layer's top bar, as it hides the options bar ([The Painting view](MANUAL.md#the-painting-view)).

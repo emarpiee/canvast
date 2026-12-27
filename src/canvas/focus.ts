@@ -14,7 +14,9 @@ import type { FrameIndex } from "../scene/frame-index";
  */
 interface View { id: string; actions: CanvasActions | null; editor: EditorState; doc: DocumentStore; offs: Array<() => void> }
 /** A view of a canvas with all that a command may work on (an AI agent's: `onStage`). */
-export interface CanvasView { readonly id: string; /** The AI agent whose own view it is (its session): its steps are its own to undo. */ readonly by?: string; readonly doc: DocumentStore; readonly editor: EditorState; readonly view: ViewState; readonly index: FrameIndex; readonly actions: CanvasActions; readonly bar: object; readonly draw: DrawHost; readonly texture: TextureHost }
+export interface CanvasView { readonly id: string; /** The AI agent whose own view it is (its session): its steps are its own to undo. */ readonly by?: string; readonly doc: DocumentStore; readonly editor: EditorState; readonly view: ViewState; readonly index: FrameIndex; readonly actions: CanvasActions; readonly bar: object; readonly draw: DrawHost; readonly texture: TextureHost; /** Where its Actions bar and the chips by its selection stand, and what of the Actions bar it has (a painting's vector layer: its box over the painting, its groups, the buttons it never shows); none: the canvas's. */ readonly bars?: ViewBars }
+/** A view's own place for the Actions bar and the chips by its selection, the bar's groups it shows and the buttons (`data-ctx`) it never shows. */
+export interface ViewBars { readonly host: HTMLElement; readonly groups: readonly string[]; readonly off: readonly string[] }
 let stage: CanvasView | null = null;
 DocumentStore.actor = () => stage?.by ?? "";
 /**
@@ -32,6 +34,8 @@ export function onStage<T>(v: CanvasView | null, fn: () => T): T {
   }
 }
 export const staged = (): CanvasView | null => stage;
+/** The held view's own place and parts of the bars (a vector layer being edited), or null: the canvas's. */
+export const barsInUse = (): ViewBars | null => stage?.bars ?? null;
 /** Every command, bar and panel on this view until the function it gives back lets go (a painting's vector layer while it is edited:
  *  the floating toolbar and its commands act on it, not on the canvas behind the Painting view). */
 export function holdStage(v: CanvasView): () => void {

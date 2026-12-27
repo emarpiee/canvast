@@ -20,7 +20,7 @@ export type PropertiesPlace = "bar" | "near";
 /** The chip of the colours of a selection of several shapes. */
 const COLOURS = "colours";
 
-export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement, editor: EditorState, pb: PropertiesBar, place: () => PropertiesPlace, /** The room between the chips and the selection (px; Settings keep it). */ gap: { get(): number; set(px: number): void } = { get: () => 0, set: () => undefined }): { refresh(): void; follow(): void } {
+export function mountPropertiesLayout(root: HTMLElement, /** Where the view the bar edits is (the canvas, or a vector layer over a painting): the chips by its selection stand in it. */ canvasHost: () => HTMLElement, editor: EditorState, pb: PropertiesBar, place: () => PropertiesPlace, /** The room between the chips and the selection (px; Settings keep it). */ gap: { get(): number; set(px: number): void } = { get: () => 0, set: () => undefined }): { refresh(): void; follow(): void } {
   const { bar, row, colours } = pb;
   const home = bar.parentElement!;
   // Where the bar waits, unseen, while it is shown as chips: in the same root (so it is still found there), hidden.
@@ -36,7 +36,7 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
   const near = document.createElement("div");
   near.className = "props-near";
   near.hidden = true;
-  canvasHost.append(near);
+  canvasHost().append(near);
   // (the chips by the selection in a row of their own: the names shown on hover float in a layer beside it, as the Actions bar's: ADR 0197)
   const nearRow = document.createElement("div");
   nearRow.className = "props-row";
@@ -178,7 +178,9 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
       near.hidden = top.el.hidden = true;
       return;
     }
-    const box = selectionBoxIn(canvasHost, editor);
+    const where = canvasHost();
+    if (near.parentElement !== where) where.append(near);
+    const box = selectionBoxIn(where, editor);
     // (by the selection only when the options are the selection's, as the Actions bar shows only then: with another tool picked they are
     // that tool's, and stand at the top)
     const beside = editor.editsSelection && editor.selection.size > 0 && !editor.editingText && !!box && inRoom(box) && ids.length > 0;

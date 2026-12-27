@@ -15,7 +15,7 @@ import { outlines } from "../assets/trace-colours";
 import { normalizeUnit } from "../doc/edit-ops";
 import { newObjectId, type ImageObject, type PathObject } from "../doc/model";
 import { ViewState } from "./view-state";
-import { addCanvasView, dropBarActions, focusCanvasView, focusedCanvasView, setBarActions } from "../canvas/focus";
+import { type ViewBars, addCanvasView, dropBarActions, focusCanvasView, focusedCanvasView, setBarActions } from "../canvas/focus";
 import { createFocusCycle } from "../interaction/item-navigation";
 import type { TextEditor } from "../ui/text-editor";
 import { pressCommand } from "../commands/registry";
@@ -26,6 +26,14 @@ const canvasTakes = (e: KeyboardEvent): boolean => {
   const c = comboOfEvent(e);
   return !!c && KEY_COMMANDS.some((k) => k.scope === "canvas" && k.internal.includes(c));
 };
+
+/**
+ * The Actions bar on a vector layer: only what works on a painting's shapes. Left out, as the canvas's own: Files (the library, exports
+ * and notes: the layer has Save Vector Layer as SVG), Adjust (its panel is the canvas view's), Attach (to other things of a canvas); and
+ * of the groups kept, View in library, Tag (the library's tags), Sheets (no sheets on a painting) and Hide (no hidden items there).
+ */
+const BAR_GROUPS = ["Objects", "Fill with", "Regions", "Edit shapes", "Arrange", "Selection", "Find"] as const;
+const BAR_OFF = ["library", "tag", "sheetmenu", "hide"] as const;
 
 /** Where a painting is seen (the painting's own words, src/painting/app.ts `ViewPose`; not imported: only its host reaches into it). */
 interface ViewPose { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }
@@ -47,7 +55,7 @@ export interface VectorLayerDeps {
   actionsFor(doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, focus: ReturnType<typeof createFocusCycle>): CanvasActions;
   barActionsFor(doc: DocumentStore, editor: EditorState, view: ViewState): object;
   /** The view every command and the floating toolbar act on until let go (the canvas's toolbar is the main view's otherwise). */
-  hold(p: VectorViewParts, actions: CanvasActions): () => void;
+  hold(p: VectorViewParts, actions: CanvasActions, bars: ViewBars): () => void;
   /** The floating toolbar (`#toolbar`): shown over the painting while its vector layer is edited, then put back. */
   toolbar: HTMLElement;
 }
@@ -140,7 +148,8 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
       const own: CanvasActions = { ...actions, undo: o.undo, redo: o.redo, canUndo: () => true, canRedo: () => true };
       const offView = addCanvasView(id, own, editor, doc);
       setBarActions(id, d.barActionsFor(doc, editor, view));
-      const offStage = d.hold(parts, own);
+      // (the Actions bar and the chips by the selection stand over the painting, as on the canvas, with what works on its shapes)
+      const offStage = d.hold(parts, own, { host: box, groups: BAR_GROUPS, off: BAR_OFF });
       let loading = false;
       const offDoc = doc.subscribe((source) => {
         if (source !== "do" || loading) return;

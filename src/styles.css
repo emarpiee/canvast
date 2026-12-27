@@ -4350,7 +4350,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-ruler[hidden], .pt-ruler-corner[hidden] { display: none; }
 .pt-vector-canvas { position: absolute; touch-action: none; outline: none; transform-origin: 50% 50%; }
 .pt-vector > #toolbar { left: var(--edge); right: var(--edge); }
-.pt-view.co-toolbar .pt-vector > #toolbar { display: none; } /* (Show Canvas Only hides the vector layer's bars too, as the options bar) */
+.pt-view.co-toolbar .pt-vector > :is(#toolbar, .ctx-wrap, .props-near) { display: none; } /* (Show Canvas Only hides the vector layer's bars too, as the options bar) */
+/* (its Actions bar along the bottom of the painting's stage, as the canvas's along the bottom of the window) */
+.pt-vector > .ctx-wrap { bottom: var(--edge); }
 .pt-vector > #toolbar > .rail { top: var(--edge); }
 /* (in the toolbox they wear the toolbox's own design: its button and icon sizes, its rows, a line between groups, its layout settings) */
 .pt-vector-tools > .rail { position: relative; display: flex; flex-direction: column; padding: 0; gap: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; }

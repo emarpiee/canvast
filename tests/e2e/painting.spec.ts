@@ -2489,11 +2489,30 @@ test.describe("the Painting view", () => {
     await command(p, "painting.colour", { hex: "#123456" });
     await command(p, "edit.selectAll");
     await expect.poll(async () => (await state(p)).colour).not.toBe("#123456");
+    // (the two shapes selected, with the app's own places for the bars (the specs keep the Properties bar at the top): the value chips by
+    // them and the Actions bar along the bottom, as on the canvas, over the painting at once (each group seen on top: elementFromPoint), with
+    // only what works on a painting's shapes. They stood in the canvas view, under the painting, and the chips followed the canvas's selection)
+    await p.evaluate(() => window.__canvastDebug.setSetting("ui.properties", "near"));
+    const seenGroups = (sel: string): Promise<string[]> => p.evaluate((s) => {
+      const el = document.querySelector<HTMLElement>(`.pt-vector ${s}`);
+      if (!el || el.closest("[hidden]")) return [];
+      return [...el.querySelectorAll<HTMLElement>(".tb-group")].filter((g) => !g.closest("[hidden]")).filter((g) => {
+        const r = g.getBoundingClientRect();
+        return r.width > 0 && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }).map((g) => g.getAttribute("aria-label") ?? "");
+    }, sel);
+    await expect.poll(() => seenGroups("> .props-near"), { timeout: 1_000 }).toEqual(expect.arrayContaining(["Appearance", "Shape"]));
+    await expect.poll(() => seenGroups(".ctx-bar"), { timeout: 1_000 }).toEqual(expect.arrayContaining(["Objects", "Edit shapes", "Arrange", "Selection"]));
+    for (const g of ["Files", "Adjust", "Attach"]) expect(await seenGroups(".ctx-bar"), "the canvas's own: the library's files, the Adjust panel, attaching").not.toContain(g);
+    for (const k of ["tag", "library", "sheetmenu", "hide"]) await expect(p.locator(`.pt-vector .ctx-bar [data-ctx="${k}"]`)).toBeHidden();
+    await expect(p.locator('.pt-vector .ctx-bar [data-ctx="delete"]')).toBeVisible();
+    await p.evaluate(() => window.__canvastDebug.setSetting("ui.properties", "bar"));
     await command(p, "painting.colour", { hex: "#0000ff" });
     // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it
     await command(p, "painting.layerPick", { layer: paper });
     await expect(vec).toHaveCount(0);
     await expect(p.locator("#canvas-host > #toolbar > .rail")).toHaveCount(1);
+    await expect(p.locator("#canvas-host > .ctx-wrap")).toHaveCount(1);
     await expect(p.locator(".pt-vector-tools")).toHaveCount(0);
     await expect(p.locator('.pt-bar [data-tb="values"]')).toBeVisible();
     const vid = (await layers()).at(-1)!.id;

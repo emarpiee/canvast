@@ -21,7 +21,7 @@ import { setCodeNumbers } from "../markdown-editor";
 import { moodboardsToCanvases } from "../pins/migrate";
 import { createCanvasView } from "../canvas/canvas-view";
 import { LIBRARY_DRAG } from "../ui/assets-view";
-import { addCanvasView, type CanvasView, docInUse, holdStage, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, stagedEditorOf, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
+import { addCanvasView, type CanvasView, docInUse, holdStage, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, stagedEditorOf, barsInUse, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
 import { PINS_MENU_ROWS, mountPins } from "../pins/pins";
 import { FrameIndex } from "../scene/frame-index";
 import type { Choice } from "../canvas/canvas-view";
@@ -1896,7 +1896,8 @@ async function start(): Promise<void> {
   })));
   // How the Properties bar shows (ADR 0198): the bar at the top, or value chips just above the selection.
   const PROPS_WHERE = { bar: "under Appearance in the bar above", near: "under Appearance, just above the selection" } as const;
-  const propsLayout = mountPropertiesLayout(document.getElementById("toolbar")!, host, editor, propsBar, () => settings.get("ui.properties"), { get: () => settings.get("ui.chipsGap"), set: (px) => setSetting("ui.chipsGap", px) });
+  // (the chips by the selection follow the view the bar edits: a vector layer's, over the painting, while it is edited)
+  const propsLayout = mountPropertiesLayout(document.getElementById("toolbar")!, () => barsInUse()?.host ?? host, stagedEditor, propsBar, () => settings.get("ui.properties"), { get: () => settings.get("ui.chipsGap"), set: (px) => setSetting("ui.chipsGap", px) });
   propsFollow = propsLayout.follow;
   const placeProps = (): void => {
     setPropsWhere(PROPS_WHERE[settings.get("ui.properties")]);
@@ -2440,14 +2441,16 @@ async function start(): Promise<void> {
     editorInUse,
     docInUse,
     routedBarActions(),
-    () => (focusedCanvasView() === "main" ? appView !== "canvas" : false) || textEditor.isOpen,
-    () => (focusedCanvasView() === "main" ? settings.get("ui.actions") : "bottom"),
-    () => (focusedCanvasView() === "main" ? null : ["Arrange"]),
+    () => (!barsInUse() && focusedCanvasView() === "main" ? appView !== "canvas" : false) || textEditor.isOpen,
+    () => (!barsInUse() && focusedCanvasView() === "main" ? settings.get("ui.actions") : "bottom"),
+    () => barsInUse()?.groups ?? (focusedCanvasView() === "main" ? null : ["Arrange"]),
+    () => barsInUse()?.off ?? [],
   );
   // (the one Actions bar goes where the view in use is: along the bottom of a Pins window while its canvas is, so it shows over any view)
   editorInUse.subscribe(() => {
     const v = focusedCanvasView();
-    const into = v === "main" ? host : (pinsWindows?.barHost(v) ?? host);
+    // (a vector layer being edited: over the painting, in its box)
+    const into = barsInUse()?.host ?? (v === "main" ? host : (pinsWindows?.barHost(v) ?? host));
     if (contextBar.wrap.parentElement !== into) into.appendChild(contextBar.wrap);
   });
   contextUpdate = contextBar.update;
@@ -2589,7 +2592,8 @@ async function start(): Promise<void> {
         const e = createCanvasView({
           canvas: o.canvas, ctx: o.ctx, doc: o.doc, view: o.view, stats: new FrameStats(), clear: true,
           editor: () => o.editor, settings: () => settings, assets: () => assets, assetNames: () => assetNames, theme: () => theme, dpr: () => dpr,
-          choicesAt: () => [], hintRefresh: () => undefined, shown: o.shown, drawn: () => undefined,
+          // (after each of its frames the Actions bar and the chips by its selection are placed again, as the canvas's)
+          choicesAt: () => [], hintRefresh: () => undefined, shown: o.shown, drawn: () => (contextUpdate(false), propsFollow()),
         });
         const ready = (): void => { e.picture.ready(); e.invalidate(); };
         return { ...e, follow: (ed: EditorState) => { const off = e.follow(ed); assetsReady.add(ready); return () => { off(); assetsReady.delete(ready); }; } };
@@ -2598,9 +2602,9 @@ async function start(): Promise<void> {
       textEditor: (host, v, dc, ed) => mountTextEditor(host, v, dc, ed, libraryFonts, () => "bar"),
       actionsFor: (...a) => canvasActionsFor(...a),
       barActionsFor,
-      hold: (v, actions) => {
+      hold: (v, actions, bars) => {
         const it: CanvasView = {
-          id: "painting-vector", doc: v.doc, editor: v.editor, view: v.view, index: v.index, actions, bar: barActionsFor(v.doc, v.editor, v.view),
+          id: "painting-vector", bars, doc: v.doc, editor: v.editor, view: v.view, index: v.index, actions, bar: barActionsFor(v.doc, v.editor, v.view),
           draw: drawHostFor(v.doc, v.editor, v.view, v.index, (fn) => onStage(it, fn)), texture: createTextureHost({ doc: v.doc, index: v.index, assets: filesAssets, theme: () => theme, editor: v.editor }),
         };
         return holdStage(it);
