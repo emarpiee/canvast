@@ -3,7 +3,7 @@ import { createBar, hoverNames } from "./bar";
 import { extractPalette } from "../assets/extract-palette";
 import { commands } from "../commands/registry";
 import { internal } from "../commands/guard";
-import type { CatalogEntry } from "../assets/asset-catalog";
+import type { CatalogEntry, CatalogListing } from "../assets/asset-catalog";
 import type { Command, OptionSpec, Result, RunContext } from "../commands/types";
 import { resetSetting, setSetting } from "../commands/settings-commands";
 import { SETTINGS, type SettingsStore } from "../settings/settings";
@@ -454,9 +454,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       });
       addPanelsButton(made);
       app = made;
-      await openFirst(made);
-      // (the resource folder's brushes, read a moment later, and again when the folder named in Settings changes)
-      void readResources(made).catch(() => null);
+      // (the resource folder's brushes read while the last painting opens, not after it: a brush brought in paints at once even when a
+      // big painting takes long to open; one listing of the library for both; and again when the folder named in Settings changes)
+      const listing = session.catalog?.list().catch(() => undefined);
+      void readResources(made, listing).catch(() => null);
+      await openFirst(made, listing);
       settings.subscribe((k) => k === "painting.resources" && void readResources(made).catch(() => null));
       // commands: painting.showPanel (Tool options location, as the original's: in the toolbar, the Tool Options panel leaves its dock and opens from the bar's button)
       settings.subscribe((k) => k === "painting.toolOptionsPlace" && void commands.press("painting.showPanel", { panel: "toolOptions", on: settings.get("painting.toolOptionsPlace") !== "toolbar" }));
@@ -582,9 +584,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     a.show(pkg.Painting.blank(W, H, settings.get("painting.paper")), `Painting ${stamp()}.ora`);
     a.recorder.clear();
   }
-  async function openFirst(a: PaintingApp): Promise<void> {
+  async function openFirst(a: PaintingApp, listing: Promise<CatalogListing | undefined> | undefined): Promise<void> {
     // (as the original's recovery at start: the autosave copies of paintings never saved are offered back)
-    const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+    const list = (await listing)?.entries ?? [];
     const names = new Set(list.filter((e) => e.present && !e.deletedAt).map((e) => `${e.folderIds?.[0] ?? ""}/${e.name}`));
     const orphans = list.filter((e) => e.present && !e.deletedAt && /-autosave\.kra$/.test(e.name) && !names.has(`${e.folderIds?.[0] ?? ""}/${e.name.replace(/-autosave\.kra$/, "")}`));
     let opened = false;
@@ -1084,9 +1086,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     return out;
   }
   /** A bundle's files, read from its zip. */
-  async function openBundle(bytes: Uint8Array): Promise<BundleReader | null> {
+  const openBundle = (bytes: Uint8Array): Promise<BundleReader | null> => openBundleFile(new Blob([bytes as BlobPart]));
+  /** A bundle's files, read from its zip where it is stored: only the files asked for are read, the bundle never whole. */
+  async function openBundleFile(file: Blob): Promise<BundleReader | null> {
     try {
-      const ar = await openArchive(new Blob([bytes as BlobPart]));
+      const ar = await openArchive(file);
       const files = ar.entries.filter((e) => !e.dir && !e.locked && !e.unsupported);
       return {
         names: files.map((e) => e.path),
@@ -1116,15 +1120,20 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const r = await assets.record(hash).catch(() => undefined);
     return r ? new Uint8Array(await r.blob.arrayBuffer()) : null;
   }
+  /** A stored file as it is stored (never copied whole into the page's memory). */
+  async function fileOf(hash: string): Promise<Blob | null> {
+    if (hash.startsWith("default-brushes:")) return new Blob([(await defaultBrushes()).bytes as BlobPart]);
+    return (await assets.record(hash).catch(() => undefined))?.blob ?? null;
+  }
   /** A resource's bytes: a library file, or a file inside a library bundle (each bundle opened once while the app runs). */
   async function readSource(src: ResourceSource): Promise<Uint8Array | null> {
     if (!src.path) return bytesOf(src.hash);
     let b = openBundles.get(src.hash);
-    if (!b) openBundles.set(src.hash, (b = bytesOf(src.hash).then((x) => (x ? openBundle(x) : null))));
+    if (!b) openBundles.set(src.hash, (b = fileOf(src.hash).then((x) => (x ? openBundleFile(x) : null))));
     return (await b)?.read(src.path) ?? null;
   }
   /** The resource folder's presets listed from the index (read once per new file), each read when it is picked. */
-  async function readResources(a: PaintingApp): Promise<Report | null> {
+  async function readResources(a: PaintingApp, listing?: Promise<CatalogListing | undefined>): Promise<Report | null> {
     const pkg = await import("../painting");
     const where = await resourceFolders(false);
     const files: ResourceFile[] = [];
@@ -1134,7 +1143,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     let kept: { hash: string } | undefined;
     if (where) {
       const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes" || k === "gamutmasks" || k === "asl").map(([k, id]) => [id, k as ResourceFile["kind"]]));
-      const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+      const list = (await (listing ?? session.catalog?.list().catch(() => undefined)))?.entries ?? [];
       for (const e of list) {
         if (!e.present || meta(e).hidden || e.deletedAt) continue;
         if (e.name === INDEX_FILE && (e.folderIds ?? []).includes(where.get("")!)) kept = e;
@@ -1154,6 +1163,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     }
     const got = await pkg.indexResources(files, openBundle, index ?? pkg.emptyIndex());
     index = got.index;
+    // (each preset listed by its picture and name; one read already stays as it is; listed before the index is kept, so the brush
+    // chosen is read at once)
+    const stubs = pkg.indexedPresets(index).map((p) => pkg.extraBrushes().find((b) => b.id === p.id && !b.stub) ?? pkg.makeBrush({ id: p.id, name: p.name, tags: p.tags, stub: true, ...(p.icon ? { icon: p.icon } : {}) }));
+    pkg.addBrushes(stubs, true);
+    a.brushesChanged();
     if (got.changed && where) {
       const file = new File([JSON.stringify(index)], INDEX_FILE, { type: "application/json" });
       if (kept) await session.saveVersion(kept.hash, file);
@@ -1162,10 +1176,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         await session.organize((c) => c.updateMeta(record.hash, { addFolders: [where.get("")!] }), "Resource index").catch(() => undefined);
       }
     }
-    // (each preset listed by its picture and name; one read already stays as it is)
-    const stubs = pkg.indexedPresets(index).map((p) => pkg.extraBrushes().find((b) => b.id === p.id && !b.stub) ?? pkg.makeBrush({ id: p.id, name: p.name, tags: p.tags, stub: true, ...(p.icon ? { icon: p.icon } : {}) }));
-    pkg.addBrushes(stubs, true);
-    a.brushesChanged();
     return { listed: stubs.length, left: got.left };
   }
   /** Read a listed preset now (it was picked); the error, or null. */
