@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.564 — Two Painting tests steadied (2026-12-28)
+
+- **Docs:** no change in the app; two of its tests of the Painting view bring a short panel's list into sight before using it ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.spec.ts`: the Layers tooltip test scrolls to the row before hovering (a scroll ends a tip); the brush list drag test scrolls the list into sight instead of expecting it whole in a short panel.
+
 ## 1.4.563 — The Painting view's table whole again (2026-12-28)
 
 - **Docs:** the manual's *The Painting view* table after the New Document picture has its header again, so the website shows it as a table, not as text with bars ([The Painting view](MANUAL.md#the-painting-view)).

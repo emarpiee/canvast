@@ -6429,6 +6429,8 @@ test.describe("the Painting view", () => {
     const grid = p.getByTestId("painting-panel-brushes").locator("[data-brush-grid]");
     await expect.poll(() => grid.evaluate((g) => g.scrollHeight > g.clientHeight + 1)).toBe(true);
     const r = (await grid.boundingBox())!;
+    // (a short panel scrolls rather than squeeze its list away: the list is brought into sight first)
+    await grid.scrollIntoViewIfNeeded();
     // (pressed on a brush in the part of the list on show, inside what holds it and the window, and moved up)
     const seen = await grid.evaluate((g) => {
       let { top, bottom, left, right } = g.getBoundingClientRect();
@@ -6537,7 +6539,11 @@ test.describe("the Painting view", () => {
     const panel = p.getByTestId("painting-layers");
     // a layer's picture and switches show over its small picture only; the rest of its row shows its name alone
     const tip = p.getByTestId("tooltip");
-    await panel.locator(".pt-layer .pt-layer-name").first().hover();
+    const name = panel.locator(".pt-layer .pt-layer-name").first();
+    // (brought into sight first, and drawn: a scroll ends a tip, as the system's own, and a short panel scrolls to its rows)
+    await name.scrollIntoViewIfNeeded();
+    await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await name.hover();
     await expect(tip).toBeVisible();
     await expect(tip.locator(".pt-tip-rows")).toHaveCount(0);
     await panel.locator(".pt-layer .pt-thumb").first().hover();
