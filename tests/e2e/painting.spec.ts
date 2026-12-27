@@ -310,13 +310,19 @@ test.describe("the Painting view", () => {
     for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
     await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
     // big strokes one after another, one undone and redone between: each previewed from the same small copy, made once and kept the
-    // same as the painting (made again for each stroke, every big brush's stroke began late)
+    // same as the painting (made again for each stroke, every big brush's stroke began late); the view as sharp as the copy, the app's
+    // own wait: each stroke after the first previewed from its first point (begun only once behind the pen, each began late)
     {
-      const read = (): Promise<{ previews: number; previewCopies: number }> => p.evaluate(() => window.__canvastDebug.painting() as unknown as { previews: number; previewCopies: number });
+      const read = (): Promise<{ previews: number; previewCopies: number; previewLate: number }> => p.evaluate(() => window.__canvastDebug.painting() as unknown as { previews: number; previewCopies: number; previewLate: number });
+      const zoomWas = (await state(p)).pose.zoom;
+      // (the copy is half the painting's size: the view at most half a screen pixel a painting's pixel)
+      while ((await state(p)).pose.zoom * (await p.evaluate(() => window.devicePixelRatio)) > 0.5) await command(p, "painting.zoomOut");
+      await p.evaluate(() => void delete (globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs);
       const was = await read();
       for (const [i, y] of [100, 300, 500].entries()) {
         await sweep(y);
         await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + i + 1);
+        if (i) expect((await read()).previewLate, "points laid before the preview began").toBe(0);
         if (i === 1) {
           await p.keyboard.press("Control+z");
           await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas + 1);
@@ -330,6 +336,8 @@ test.describe("the Painting view", () => {
       expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), "pixels left of an older picture").toEqual({ pixels: 0, box: null });
       for (let i = 0; i < 3; i++) await p.keyboard.press("Control+z");
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+      await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
+      while ((await state(p)).pose.zoom < zoomWas) await command(p, "painting.zoomIn");
     }
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);

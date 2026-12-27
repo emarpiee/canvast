@@ -4509,7 +4509,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- painting with the pen
   /** (begin: where the stroke began, unsnapped, as the assistants snap from it) */
-  type Live = { /** the stroke in full (null: begun while one before still paints, until that one is kept) */ s: StrokeSession | null; style: StrokeStyle; /** its quick preview, on the small copy (null: none) */ pre: StrokeSession | null; /** every point given, for a preview begun late */ fed: StrokePoint[]; /** where its preview shows, in the painting's px */ preBox: Box | null; /** its preview's stroke ended (the pen lifted) */ preEnded: boolean; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; /** when each waiting point came */ came: number[]; /** when the point being laid came */ layingCame: number; /** pixels shown a ms, measured */ showRate: number; frame: number };
+  type Live = { /** the stroke in full (null: begun while one before still paints, until that one is kept) */ s: StrokeSession | null; style: StrokeStyle; /** its quick preview, on the small copy (null: none) */ pre: StrokeSession | null; /** every point given, for a preview begun late */ fed: StrokePoint[]; /** where its preview shows, in the painting's px */ preBox: Box | null; /** its preview's stroke ended (the pen lifted) */ preEnded: boolean; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; /** when each waiting point came */ came: number[]; /** when the point being laid came */ layingCame: number; /** its points laid in full so far */ laid: number; /** pixels shown a ms, measured */ showRate: number; frame: number };
   let live: Live | null = null;
   /**
    * The pen's points wait in the stroke's queue, painted once a frame for at most this long, a dab at a time, then shown once: however
@@ -4636,6 +4636,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pre.holdShow = true;
     l.pre = pre;
     previewsMade++;
+    if (l === live) previewLate = l.laid;
     preview(l, l.fed);
     if (l !== live) {
       v.p.change("Preview", () => void pre.end(), 1);
@@ -4695,6 +4696,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** Previews begun since the painting opened, and small copies made for them (the tests read them). */
   let previewsMade = 0;
   let copiesMade = 0;
+  /** The points the pen's stroke had laid in full when its preview began (the last one begun: 0, from its first point). */
+  let previewLate = 0;
   /** What the previews painted since the last frame, shown over the picture. */
   function showPreview(): void {
     const v = pv, p = painting;
@@ -4766,7 +4769,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     l.s.resume(stop);
     let n = 0;
     while (!l.s.busy && n < l.queue.length && !stop?.()) l.s.add(l.queue.slice(n, ++n), stop);
-    if (n) l.layingCame = l.came[n - 1]!;
+    if (n) (l.layingCame = l.came[n - 1]!), (l.laid += n);
     l.queue.splice(0, n);
     l.came.splice(0, n);
     // (shown in what is left of the frame's time: as many pixels as showing has been seen to make in it, the rest at the next frames;
@@ -5873,7 +5876,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           feed(live, smooth.push(q, performance.now()));
         }, Math.max(1, Math.floor((1000 / Math.max(1, air.rate)) * 0.5)))
       : 0;
-    live = { s, style, pre: null, fed: [], preBox: null, preEnded: false, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin, queue: [], came: [], layingCame: 0, showRate: 1e6, frame: 0 };
+    live = { s, style, pre: null, fed: [], preBox: null, preEnded: false, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin, queue: [], came: [], layingCame: 0, laid: 0, showRate: 1e6, frame: 0 };
     if (s) s.holdShow = true;
     turns.push(live);
     if (behind) startPreview(live);
@@ -11207,6 +11210,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         strokes: p?.strokes ?? 0,
         previews: previewsMade,
         previewCopies: copiesMade,
+        previewLate,
         dabHelpers: dabHelpers(),
         lift,
         brush: prefs.brush,
