@@ -47,6 +47,8 @@ export function toUnit(px: number, unit: string, f: ImageFacts, y = false): numb
 export const fromUnit = (v: number, unit: string, f: ImageFacts, y = false): number => v / toUnit(1, unit, f, y);
 const unitOpts = (list: readonly string[]): ReadonlyArray<readonly [string, string]> => list.map((u) => [u, u] as const);
 const decimals = (unit: string, n = 4): number => (unit === "px" ? 0 : n);
+/** A size as it is printed (New Document's fields and cards alike): paper to a tenth (A6 is 105 mm), inches, points and picas to a hundredth. */
+const printedDecimals = (unit: string): number => (unit === "px" ? 0 : unit === "mm" || unit === "cm" ? 1 : 2);
 const rounded = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d;
 const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
@@ -1072,8 +1074,8 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
   const colourOf = (): string => (v["contents"] === "white" ? "#ffffff" : v["contents"] === "black" ? "#000000" : v["contents"] === "second" ? second : String(v["colour"]));
   const shown = (): void => {
     const u = String(v["unit"]);
-    v["w"] = rounded(toUnit(st.w, u, facts()), decimals(u, 2));
-    v["h"] = rounded(toUnit(st.h, u, facts(), true), decimals(u, 2));
+    v["w"] = rounded(toUnit(st.w, u, facts()), printedDecimals(u));
+    v["h"] = rounded(toUnit(st.h, u, facts(), true), printedDecimals(u));
     v["res"] = rounded(v["resUnit"] === "cm" ? ppi / CM_PER_IN : ppi, 2);
     v["orient"] = st.w > st.h ? "landscape" : "portrait";
     v["shownColour"] = colourOf();
@@ -1107,7 +1109,7 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
   }
   const sizeLine = (s: NewDocSettings): string => {
     // (lengths of paper to a tenth, as they are printed: A4 is 210 × 297 mm; inches, points and picas to a hundredth)
-    const f = { w: s.w, h: s.h, res: s.res }, u = SIZE_UNITS.some(([x]) => x === s.unit) ? s.unit : "px", n = (x: number, d = u === "mm" || u === "cm" ? 1 : 2): string => String(rounded(x, d));
+    const f = { w: s.w, h: s.h, res: s.res }, u = SIZE_UNITS.some(([x]) => x === s.unit) ? s.unit : "px", n = (x: number, d = printedDecimals(u)): string => String(rounded(x, d));
     return `${n(toUnit(s.w, u, f))} × ${n(toUnit(s.h, u, f, true))} ${u} @ ${n(s.resUnit === "cm" ? s.res / CM_PER_IN : s.res, 2)} ${s.resUnit === "cm" ? "ppcm" : "ppi"}`;
   };
   const tabs: ReadonlyArray<readonly [string, string]> = [["recent", "Recent"], ["saved", "Saved"], ...DOC_TABS.map((t) => [t.id, t.name] as const)];

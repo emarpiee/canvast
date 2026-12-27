@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.552 — New Document's fields as printed (2026-12-28)
+
+- **Fixed before release:** in **New Document** the width and height fields show a size as its card does (A6 105 × 148 mm, not 104.99).
+
 ## 1.4.551 — New Document's cards, tabs and details tidied (2026-12-28)
 
 - **Fixed before release:** in **New Document** every tab shows whole; each card's size shows whole, paper in tenths of a millimetre (A4 210 × 297 mm); the card grid fills the height beside the details; **Save Preset** sits right of the name field; the details and Advanced Options have one plain heading each ([The Painting view](MANUAL.md#the-painting-view)).
