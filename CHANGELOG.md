@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.520 — Select opaque, Flatten layer and filter masks from layers (2026-12-27)
+
+- **Fixed:** in the painting tool, Select opaque works on every kind, as the original's: on a mask it selects where the mask shows, and on a group or a fill, filter, clone, file or vector layer what it shows; it selected nothing ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, **Flatten layer** on a paint layer with masks puts the masks into its pixels (its local selections stay); it said the layer was a paint layer already ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, Convert › **To filter mask** keeps the layer's greys as where the filter works, as the original's, so it can be painted on; the layer's pixels were thrown away and the filter worked everywhere ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `selectOpaque`: a paint layer's own canvas, a mask's grey times alpha (`shownOf`; a selection mask its alpha), else `layerPicture`. `toPaintLayer` takes a paint layer with masks other than local selections ("Flatten Layer"). `toMask` gives a filter mask the greys as a transparency mask's. Extended the Select opaque test. The Move tool and Layers panel tests of 1.4.518 and 1.4.519 are rerun with it.
+
 ## 1.4.519 — Masks can be dragged to another layer (2026-12-27)
 
 - **Fixed:** in the painting tool, a mask can be dragged in the Layers panel, as the original's: onto another layer, it becomes that layer's mask; above or below another mask, it changes their order. Masks could not be dragged at all ([The Painting view](MANUAL.md#the-painting-view)).

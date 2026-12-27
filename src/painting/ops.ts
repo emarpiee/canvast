@@ -851,15 +851,23 @@ export function selectShape(p: Painting, shape: Shape, mode: SelectMode, adjust?
 export function selectOpaque(p: Painting, id: string, mode: SelectMode): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
-  const ids: string[] = [];
-  const add = (n: LayerMeta): void => void (n.kind === "paint" ? ids.push(n.id) : n.children?.forEach(add));
-  add(f.node);
+  // (as the original's: a paint layer's own paint; a mask's pixels, how much it shows; any other layer what it shows)
+  const n = f.node, c = p.canvases.get(id);
   return combine(p, "Select opaque", mode, (x) => {
-    for (const i of ids) {
-      const c = p.canvases.get(i);
-      if (c) x.drawImage(c, 0, 0);
-    }
+    if (n.kind === "paint" && c) x.drawImage(c, 0, 0);
+    else if (n.kind === "mask" && c && n.mask !== "selection") x.putImageData(shownOf(ctxOf(c).getImageData(0, 0, p.width, p.height)), 0, 0);
+    else if (n.kind === "mask") c && x.drawImage(c, 0, 0);
+    else x.drawImage(p.layerPicture(id), 0, 0);
   });
+}
+/** A mask's pixels as how much each shows: white, its grey times its alpha as alpha. */
+function shownOf(img: ImageData): ImageData {
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i + 3] = Math.round(((d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114) * d[i + 3]!) / 255);
+    d[i] = d[i + 1] = d[i + 2] = 255;
+  }
+  return img;
 }
 
 /** Select › Color Range on the active layer's pixels (see color-range.ts), added to the selection or taken from it. */
@@ -1562,9 +1570,10 @@ export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMet
 export function toPaintLayer(p: Painting, id = p.active): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
-  if (f.node.kind === "paint") return no(`“${f.node.name}” is a paint layer already.`);
+  // (a paint layer with masks: Flatten Layer, its masks put into its pixels, as the original's; its local selections stay)
+  if (f.node.kind === "paint" && !f.node.masks?.some((m) => m.mask !== "selection")) return no(`“${f.node.name}” is a paint layer already.`);
   const pic = p.layerPicture(id);
-  const out = p.change(`Convert “${f.node.name}” to a paint layer`, () => {
+  const out = p.change(f.node.kind === "paint" ? "Flatten Layer" : `Convert “${f.node.name}” to a paint layer`, () => {
     const n = p.addPaintNode(f.node.name, []);
     if (f.node.kind !== "mask") Object.assign(n, { visible: f.node.visible, opacity: f.node.opacity, blend: f.node.blend, locked: false, ...(f.node.label ? { label: f.node.label } : {}), ...(f.node.inherit ? { inherit: true } : {}) });
     ctxOf(p.canvases.get(n.id)!).drawImage(pic, 0, 0);
@@ -1611,7 +1620,8 @@ export function toMask(p: Painting, kind: "transparency" | "filter" | "selection
   const out = p.change(`Convert “${f.node.name}” to a mask`, () => {
     const m: LayerMeta = { ...base(newId("m"), f.node.name, "mask"), mask: kind, opacity: f.node.opacity, visible: f.node.visible };
     if (kind === "filter") m.filter = filter!;
-    if (kind !== "filter") {
+    {
+      // (a filter mask, as a transparency mask: the layer's greys say where its filter works, as the original's)
       const c = p.givePixels(m), x = ctxOf(c);
       if (kind === "selection") {
         x.drawImage(src, 0, 0);

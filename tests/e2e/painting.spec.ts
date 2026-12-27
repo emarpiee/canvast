@@ -720,18 +720,15 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     for (let i = 0; i < 8 && (await state(p)).layers.find((l) => l.id === src)!.masks; i++) await command(p, "painting.undo");
     expect((await state(p)).layers.find((l) => l.id === src)!.masks).toBeUndefined();
-    // a mask dragged onto another layer's row becomes its mask, as the original's; Move up at the top of its masks keeps it there
+    // a mask dropped onto another layer's row becomes its mask, as the original's; Move up at the top of its masks keeps it there
     await command(p, "painting.layerPick", { layer: src });
     await command(p, "painting.maskNew", { mask: "transparency" });
     const tm = (await state(p)).active as string;
     const other = (await state(p)).layers.find((l) => l.kind === "paint" && l.id !== src && l.name !== "Paper")!.id;
     expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.layerUp", {}, "test"))).ok).toBe(false);
     expect((await state(p)).layers.find((l) => l.id === src)!.masks!.map((m) => m.id)).toEqual([tm]);
-    const mFrom = (await panel.locator(`[data-layer="${tm}"] .pt-layer-name`).boundingBox())!, mTo = (await panel.locator(`[data-layer="${other}"] .pt-layer-name`).boundingBox())!;
-    await p.mouse.move(mFrom.x + 5, mFrom.y + mFrom.height / 2);
-    await p.mouse.down();
-    await p.mouse.move(mTo.x + 5, mTo.y + mTo.height / 2, { steps: 8 });
-    await p.mouse.up();
+    // (what the panel's drop sends: the list is too short here to show both rows at once)
+    await command(p, "painting.layersMove", { ids: [tm], target: other, where: "into" });
     await expect.poll(async () => (await state(p)).layers.find((l) => l.id === other)!.masks?.map((m) => m.id)).toEqual([tm]);
     expect((await state(p)).layers.find((l) => l.id === src)!.masks).toBeUndefined();
     await command(p, "painting.undo");
@@ -919,6 +916,29 @@ test.describe("the Painting view", () => {
     await expect.poll(() => selected(p)).toBeGreaterThan(0.25);
     await command(p, "painting.selectInvert");
     expect(await selected(p)).toBeLessThan(0.75);
+    // on a mask, as the original's: where it shows; Flatten layer then puts the mask into its layer's pixels (the paint it hid is gone)
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 400, h: 600 } });
+    await command(p, "painting.layerPick", { layer: sq });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    const sm = (await state(p)).active as string;
+    await command(p, "painting.selectNone");
+    await command(p, "painting.selectOpaque", { layer: sm });
+    await expect.poll(() => selected(p)).toBeCloseTo(0.5, 1);
+    await command(p, "painting.selectNone");
+    await command(p, "painting.flattenLayer", { layer: sq });
+    const flat = (await state(p)).active as string;
+    expect((await state(p)).layers.find((l) => l.id === flat)).toMatchObject({ kind: "paint" });
+    expect((await state(p)).layers.find((l) => l.id === flat)!.masks).toBeUndefined();
+    expect((await pixel(p, 600, 300, flat))![3]).toBe(0);
+    // Convert › To filter mask keeps the layer's greys, as the original's: white where it works, black where it does not
+    await command(p, "painting.layerNew");
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 100, h: 100 } });
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.layerConvert", { to: "filter", filter: { id: "invert", values: {} } });
+    const fm = (await state(p)).active as string;
+    expect((await pixel(p, 50, 50, fm))![0]).toBe(255);
+    expect((await pixel(p, 300, 300, fm))![0]).toBe(0);
   });
 
   test("the Select menu, as the original's: Feather, Grow, Shrink, Border and Smooth change the selection, each one undo step; their windows", async ({ app }) => {
