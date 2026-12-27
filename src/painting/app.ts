@@ -4599,6 +4599,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const turns: Live[] = [];
   /** A brush big enough for a preview, and its scale (none under 48 px: small brushes keep up). */
   const previewScale = (size: number): number => (size < 48 ? 0 : size > 1280 ? 1 / 8 : size > 320 ? 1 / 4 : 1 / 2);
+  /**
+   * The small copy's scale for a brush in the view as it is: the brush's own, or twice as fine where the view shows the painting finer
+   * than that (up to half the painting's size): its preview then as sharp as the view, begun at once (`paintQueue`).
+   */
+  const previewScaleNow = (size: number): number => {
+    const k = previewScale(size);
+    return k && k < 1 / 2 && k < pose.zoom * (window.devicePixelRatio || 1) ? 2 * k : k;
+  };
   const PREVIEW_AFTER_MS = 120;
   const scaledPts = (pts: readonly StrokePoint[], k: number): StrokePoint[] => pts.map((q) => {
     const c = [...q] as unknown as number[];
@@ -4659,7 +4667,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function copyBefore(): void {
     const p = painting;
     if (!p || live || turns.length || p.onSelection || brush().kind === "clone") return;
-    const k = previewScale(sizeOf(brush()));
+    const k = previewScaleNow(sizeOf(brush()));
     if (pv && !pv.stale && p.follows(pv.p) && (pv.k === k || !k)) return;
     dropCopy();
     if (!k) return;

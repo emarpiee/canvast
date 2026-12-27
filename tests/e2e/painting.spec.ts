@@ -336,6 +336,18 @@ test.describe("the Painting view", () => {
       expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), "pixels left of an older picture").toEqual({ pixels: 0, box: null });
       for (let i = 0; i < 3; i++) await p.keyboard.press("Control+z");
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+      // (a brush whose own copy is a quarter of the painting's size, in a view finer than that: the copy made twice as fine, as sharp as
+      // the view, so its strokes are previewed from their first point too)
+      await command(p, "painting.size", { px: 400 });
+      for (const [i, y] of [100, 300].entries()) {
+        const before = await read();
+        await sweep(y);
+        await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + i + 1);
+        if (i) expect(await read(), "a 400 px stroke previewed from its first point").toMatchObject({ previews: before.previews + 1, previewLate: 0 });
+      }
+      for (let i = 0; i < 2; i++) await p.keyboard.press("Control+z");
+      await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+      await command(p, "painting.size", { px: 270 });
       await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
       while ((await state(p)).pose.zoom < zoomWas) await command(p, "painting.zoomIn");
     }
