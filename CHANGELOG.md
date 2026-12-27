@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.533 — Choose whether the last painting reopens (2026-12-27)
+
+- **Added:** Settings › Painting › General has **Reopen last painting**: on at first, the painting tool opens the painting open last when it starts, as before; off, it starts on its start page with no painting open ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- New workspace setting `painting.reopenLast` (default true), read by `openFirst` in painting-host.ts (the autosave recovery is still asked). painting.spec.ts: the OpenRaster test restarts the app twice: the last painting comes back, then with the setting off the start page shows.
+
 ## 1.4.532 — Painting on a big file zoomed out keeps up (2026-12-27)
 
 - **Fixed:** in the painting tool, the view zoomed out keeps its own smaller copies of the picture and makes them again only where a stroke changed it; the browser shrank the whole picture again at every frame of a stroke, so painting on a big file zoomed out dropped frames and stuttered. The view looks the same ([The Painting view](MANUAL.md#the-painting-view)).

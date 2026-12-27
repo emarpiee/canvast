@@ -221,6 +221,8 @@ export const SETTINGS = {
   "painting.sessions": { scope: "workspace", default: "[]", validate: objectList(100, (x) => typeof x["name"] === "string" && x["name"].length <= 200 && Array.isArray(x["items"]) && x["items"].every((h) => typeof h === "string")), effect: "immediate" } as Def<string>,
   "painting.recent": { scope: "workspace", default: "[]", validate: idList, effect: "immediate" } as Def<string>,
   "painting.last": { scope: "workspace", default: "", validate: text(200), effect: "immediate" } as Def<string>,
+  /** Whether the painting open last opens again when the view starts (as the original asks what it does when it starts); off: the start page. */
+  "painting.reopenLast": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   /** The selection's bar of actions, shown while there is a selection; pinned: at the bottom of the view. */
   "painting.selectionBar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   /** What Show Canvas Only (Tab) hides, as the original's Canvas-only settings: the menus, the toolbar, the panels and toolbox, the

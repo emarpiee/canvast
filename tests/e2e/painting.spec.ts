@@ -4081,6 +4081,19 @@ test.describe("the Painting view", () => {
     await command(p, "painting.quit");
     await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("canvas");
     expect((await state(p)).hash).toBeNull();
+    // started again: the painting open last opens again; with Reopen last painting off, the start page, no painting open
+    const restart = async (): Promise<void> => {
+      await p.reload();
+      await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+      await command(p, "go.painting");
+      await expect(p.getByTestId("painting-view")).toBeVisible();
+    };
+    await restart();
+    await expect.poll(async () => (await state(p))?.hash).toBe(s.hash);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.reopenLast", false));
+    await restart();
+    await expect(p.locator("[data-home]")).toBeVisible();
+    expect((await state(p)).open).toBe(false);
   });
 
   test("a picture opens as one layer and saves back as itself; autosave keeps a copy beside the file, never the file; a save keeps a backup", async ({ app }) => {
