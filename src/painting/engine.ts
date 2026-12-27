@@ -800,7 +800,7 @@ export class Painting {
   private scratchLater(): void {
     clearTimeout(this.scratchWait);
     this.scratchWait = setTimeout(() => {
-      if (this.stand) return this.scratchLater(); // (a stroke still painted: kept until it ends)
+      if (this.stand || (globalThis as { __keepSheets?: boolean }).__keepSheets) return this.scratchLater(); // (a stroke still painted: kept until it ends)
       for (const c of this.scratchPair ?? []) freeCanvas(c);
       this.scratchPair = null;
     }, 3000) as unknown as number;
@@ -2192,6 +2192,7 @@ export class Painting {
     // (kept for the next draw, given back a few seconds after the last: a still painting holds no spare sheet of its size)
     clearTimeout(this.poolWait);
     this.poolWait = setTimeout(() => {
+      if ((globalThis as { __keepSheets?: boolean }).__keepSheets) return;
       for (const p of this.groupPool) freeCanvas(p);
       this.groupPool.length = 0;
     }, 3000) as unknown as number;
