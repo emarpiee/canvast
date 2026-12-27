@@ -235,7 +235,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brush", { id: "airbrush" });
     await command(p, "painting.size", { px: 600 });
     const sweep = async (y: number): Promise<void> => {
-      const a0 = await screenOf(p, 80, y), a1 = await screenOf(p, 720, y + 150);
+      // (it ends inside the painting, so inside the window: Firefox's driven mouse is let go nowhere outside it, so the stroke never ended)
+      const a0 = await screenOf(p, 80, y), a1 = await screenOf(p, 720, Math.min(y + 150, 590));
       await p.mouse.move(a0.x, a0.y);
       await p.mouse.down();
       await p.mouse.move(a1.x, a1.y, { steps: 40 });
