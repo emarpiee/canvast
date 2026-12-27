@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.575 — Big brushes keep up from stroke to stroke (2026-12-28)
+
+- **Fixed:** in the painting tool, a big brush's strokes each began late behind the pen: the quick preview's small copy of the painting was made again at every stroke, while it painted. It is now made before the pen goes down and kept the same as the painting from stroke to stroke (strokes, undo and redo drawn into it small); Impasto at 300 px follows the pen about four times closer ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine `follower` / `follows()` / `follow()`: the preview copy kept in step with pixel-only changes (stroke kept, undo, redo), dropped on any other; it keeps no undo (`undoKept = 0`). app.ts `copyBefore` (pointer over the painting when free, else at pointerdown before `begin`), `dropCopy`; the stroke's two sheets kept while the pointer moves over the painting.
+- `scripts/bench-start.mjs` + `.github/workflows/bench-start.yml` (bench/start* branches): for each pointer move, how long until the view shows paint there. Median lag later in the stroke, desktop, 4000 × 3000: Impasto 300 px 266 → 66 ms, 100 px 127 → 75, 1000 px 114 → 80; soft round 1000 px ~250 → ~145. The first 150 ms of a stroke unchanged (the preview still begins 120 ms behind); a stroke after a 3 s rest begins ~50 ms late (the sheets made again).
+- The benchmark record holds the four Bench start runs.
+
 ## 1.4.574 — A big brush's preview looks like its stroke (2026-12-28)
 
 - **Fixed:** in the painting tool, a big brush's quick preview looked unlike the finished stroke, most with thick paint brushes: other ridges and grooves, lighter and shinier. The preview now lays the same dabs, turned and scattered the same way, on the same paint as the stroke in full, for every brush ([The Painting view](MANUAL.md#the-painting-view)).

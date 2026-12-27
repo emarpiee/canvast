@@ -14,6 +14,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | [library](#library) | 73 | 2026-10-29 | 2026-12-24 |
 | [paint](#paint) | 62 | 2026-12-24 | 2026-12-27 |
 | [sqlite](#sqlite) | 1 | 2026-10-29 | 2026-10-29 |
+| [start](#start) | 4 | 2026-12-27 | 2026-12-27 |
 
 ## ab
 
@@ -279,3 +280,12 @@ Before timing a version, look here: a version already timed by the same benchmar
 | Date | Version | Versions timed | Branch | Run | Result | Rows |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-10-29 20:19 | 0.50.59 |  | experiment/sqlite-index | [40947979591](https://github.com/emarpiee/canvast/actions/runs/40947979591) | ✅ | 61 |
+
+## start
+
+| Date | Version | Versions timed | Branch | Run | Result | Rows |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-27 20:06 | 1.4.572 | base | bench/start1 | [52164325595](https://github.com/emarpiee/canvast/actions/runs/52164325595) | ✅ | 96 |
+| 2026-12-27 20:20 | 1.4.572 | base | bench/start2 | [52165987288](https://github.com/emarpiee/canvast/actions/runs/52165987288) | ✅ | 32 |
+| 2026-12-27 21:56 | 1.4.573 | base fix exp | bench/start3 | [52177425581](https://github.com/emarpiee/canvast/actions/runs/52177425581) | ✅ | 192 |
+| 2026-12-27 22:25 | 1.4.573 | base fix2 | bench/start4 | [52180968056](https://github.com/emarpiee/canvast/actions/runs/52180968056) | ✅ | 128 |
