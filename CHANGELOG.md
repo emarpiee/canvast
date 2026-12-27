@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.543 — A painting made without the window is 72 ppi again (2026-12-27)
+
+- **Fixed before release:** a new painting made without **Create New Document** (by an agent, or with its size given) is 72 pixels per inch again, with a paper layer and one to paint on; only the window starts at 300 ppi, as the original's, and shows what Create last made ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting-host.ts `blank`: options not given fall back to 72 ppi, 2 layers, opacity 1 and a paper layer, not to the window's kept values (`painting.newImage`). Fixes painting.spec.ts "keys: the original's defaults…" (View Print Size read 96/300).
+
 ## 1.4.542 — Quick colour pick's hint follows its keys (2026-12-27)
 
 - **Fixed before release:** the Pick colour command's keys, shown in the command list, are the ones Settings › Painting's **Pick colour** and **Pick from layer** set, not always `Ctrl`+click ([The Painting view](MANUAL.md#the-painting-view)).

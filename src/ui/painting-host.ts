@@ -592,13 +592,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       opacity: num(k.opacity, 0, 1, 1), layers: num(k.layers, 1, 64, 2), tab: typeof k.tab === "string" ? k.tab : "custom",
     };
   }
-  /** A new painting, as New painting's options say (what is not given: as the window was last left). */
+  /**
+   * A new painting, as New painting's options say. What is not given: the size and paper colour as Settings say, the rest as a painting
+   * made without the window always was (72 ppi, a paper layer and one to paint on); only the window shows what Create last made.
+   */
   async function blank(a: PaintingApp, o: Record<string, unknown> = {}): Promise<void> {
     const pkg = await import("../painting"), k = newKept();
     const n = (key: string, def: number): number => (typeof o[key] === "number" ? (o[key] as number) : def);
     const colour = typeof o["colour"] === "string" && /^#[0-9a-f]{6}$/i.test(o["colour"]) ? o["colour"] : k.colour;
-    const background = o["background"] === "canvas" || o["background"] === "layer" ? o["background"] : k.background;
-    const W = Math.round(n("width", k.w)), H = Math.round(n("height", k.h)), res = n("resolution", k.res), opacity = n("opacity", k.opacity), layers = Math.round(n("layers", k.layers));
+    const background = o["background"] === "canvas" ? "canvas" : "layer";
+    const W = Math.round(n("width", k.w)), H = Math.round(n("height", k.h)), res = n("resolution", 72), opacity = n("opacity", 1), layers = Math.round(n("layers", 2));
     const p = pkg.Painting.blank(W, H, colour, { layers, opacity, asCanvas: background === "canvas", resolution: res });
     const name = typeof o["name"] === "string" ? o["name"].trim() : "";
     p.info.title = name;

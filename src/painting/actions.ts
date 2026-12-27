@@ -46,9 +46,9 @@ export const PAINTING_ACTIONS = {
     title: "New painting", hint: "A blank painting, its size chosen first", kind: "file", icon: "squarePlus", keys: "Ctrl+N",
     options: [
       { name: "width", type: "number", doc: "px (none: the Create New Document window opens, as last left; an agent gets the last size)", min: 16, max: 8192 }, { name: "height", type: "number", doc: "px", min: 16, max: 8192 },
-      { name: "resolution", type: "number", doc: "pixels per inch (default: as last made)", min: 1, max: 10000 },
+      { name: "resolution", type: "number", doc: "pixels per inch (72; the window shows 300 at first, as the original)", min: 1, max: 10000 },
       { name: "background", type: "choice", doc: "layer (a first layer of the colour) or canvas (the colour under every layer)", choices: ["layer", "canvas"] },
-      { name: "colour", type: "text", doc: "the background's #rrggbb (default: as last made)" }, { name: "opacity", type: "number", doc: "the background's opacity, 0 (clear) to 1", min: 0, max: 1 },
+      { name: "colour", type: "text", doc: "the background's #rrggbb (default: the paper colour of Settings)" }, { name: "opacity", type: "number", doc: "the background's opacity, 0 (clear) to 1", min: 0, max: 1 },
       { name: "layers", type: "number", doc: "how many layers, the background layer counted (2)", min: 1, max: 64 },
       { name: "name", type: "text", doc: "its name (its file's too; none: Painting and the time)" }, { name: "description", type: "text", doc: "a note about the work, kept in its Document Information" },
       { name: "unit", type: "choice", doc: "the unit the window shows the size in (kept with keep)", choices: ["px", "mm", "pt", "in", "cm", "dm", "pi", "cc"] }, { name: "tab", type: "text", doc: "the kind of document the window shows (kept with keep)" },
