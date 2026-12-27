@@ -65,9 +65,9 @@ interface Form {
   okLabel?: string;
   /** Its Cancel button's name (Close). */
   cancelLabel?: string;
-  /** A fold under the rows (Advanced Options): its name, facts read at a glance in it, and its own rows. */
   /** Rows that stay above the others while those scroll (with `side`). */
   head?(v: Values): readonly PaintSection[];
+  /** A fold under the rows (Advanced Options): its name, facts read at a glance in it, and its own rows. */
   more?: { label: string; facts?: string; sections(v: Values): readonly PaintSection[] };
   /** Its rows without their groups' headings (the window gives its own). */
   noHeads?: boolean;
