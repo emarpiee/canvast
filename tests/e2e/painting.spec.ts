@@ -660,6 +660,12 @@ test.describe("the Painting view", () => {
     let s = await state(p);
     expect(s.layers.at(-1)).toMatchObject({ kind: "fill", fill: "#808080", name: "Fill layer 1" });
     expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([128, 128, 128]);
+    // painted on in black, as the original's: the fill no longer shows there; one step to undo
+    await stroke(p, [[100, 500, 1], [300, 500, 1]], { colour: "#000000", size: 30 });
+    await expect.poll(async () => (await pixel(p, 200, 500))!.slice(0, 3)).not.toEqual([128, 128, 128]);
+    expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([128, 128, 128]);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await pixel(p, 200, 500))!.slice(0, 3)).toEqual([128, 128, 128]);
     // its generator, as the original's list: Pattern paints the Patterns panel's pattern (the app's grain, 256 px) over the layer; at
     // half its size it repeats every 128 px
     await command(p, "painting.layerProperties");

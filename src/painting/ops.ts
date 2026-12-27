@@ -397,15 +397,19 @@ export function pick(p: Painting, id: string): Done {
 // ---- fill and clear
 
 /**
- * Whether a tool that changes pixels (fill, gradient, shapes, Clear, a filter) works on a layer, as the original's: a paint layer, or a
- * mask that keeps pixels (a transparency, filter or selection mask: what it paints is grey, how much shows), unlocked. Null: it does.
+ * Whether a tool that changes pixels (fill, gradient, shapes, Clear, a filter) works on a layer, as the original's: a paint layer, a
+ * mask that keeps pixels (a transparency, filter or selection mask: what it paints is grey, how much shows), or a fill or filter layer
+ * (its own pixels, where it shows: given then if it has none), unlocked. Null: it does.
  */
 export function editable(p: Painting, id: string): string | null {
   const f = p.find(id);
   if (!f) return "There is no such layer.";
   const mask = f.node.kind === "mask" && f.node.mask !== "colorize" && maskHasPixels(f.node.mask) && !!f.node.tiles && p.canvases.has(id);
-  if (f.node.kind !== "paint" && !mask) return "Pick a paint layer.";
+  const own = f.node.kind === "fill" || f.node.kind === "filter";
+  if (f.node.kind !== "paint" && !mask && !own) return "Pick a paint layer.";
   if (f.node.locked) return `“${f.node.name}” is locked.`;
+  // (a fill or filter layer is painted on in its own pixels: where it shows)
+  if (own) p.ownPixels(id);
   return null;
 }
 
@@ -1258,7 +1262,7 @@ export function whyNoPixels(n: LayerMeta, what: string): string {
  */
 export function outsideOf(p: Painting, id: string): string | null {
   const f = p.find(id), c = p.canvases.get(id);
-  if (f?.node.kind !== "mask" || !c) return null;
+  if ((f?.node.kind !== "mask" && f?.node.kind !== "fill" && f?.node.kind !== "filter") || !c) return null;
   const x = ctxOf(c), w = c.width - 1, h = c.height - 1;
   const at = [[0, 0], [w, 0], [0, h], [w, h]].map(([a, b]) => x.getImageData(a!, b!, 1, 1).data);
   const [r, g, b, al] = at[0]!;

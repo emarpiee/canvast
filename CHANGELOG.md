@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.522 — Fill and filter layers can be painted on (2026-12-27)
+
+- **Fixed:** in the painting tool, a fill layer or a filter layer can be painted on, as the original's, to show it only in places: black or the eraser hides it there, white shows it, with the brushes and every tool that changes pixels; the Move tool moves where it shows. It said to convert it to a paint layer. Where it shows is saved in the original's file and in canvast's, and a file of the original whose fill or filter layer was painted on opens the same way (it opened as a transparency mask on it) ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `ownPixels` gives a fill or filter layer its own pixels (white) the first time it is painted on (`begin`, ops.ts `editable`); `layerImage` shows it by their grey times alpha, as a transparency mask's; `whyNotPaint` lets it be painted. kra.ts writes and reads them as the layer's own `pixelselection`; ora.ts and file.ts keep them as `data/<id>s.png` (`own`). ops.ts `outsideOf` gives them their outside colour too. Extended the Layers panel test (a stroke on a fill layer, undone).
+
 ## 1.4.521 — Undo back to the saved painting clears its mark (2026-12-27)
 
 - **Fixed:** in the painting tool, the * on a painting's tab follows the undo history, as the original's: undoing back to where it was saved or opened takes the * away, and a redo or a new change brings it back. A new change made after undoing past that point keeps the * until the next save. The * stayed after every undo ([The Painting view](MANUAL.md#the-painting-view)).

@@ -306,7 +306,10 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
       const f: FilterSettings = type === "adjustmentlayer" ? n.filter! : n.gen ? { id: n.gen.id, values: n.gen.values } : { id: "color", values: { color: n.fill ?? "#ffffff" } };
       const xml = type === "generatorlayer" && !n.gen ? paramsXml({ color: koColor(n.fill ?? "#ffffff") }) : filterConfig(f);
       pixels.push({ name: path(`${file}.filterconfig`), data: new Blob([xml]) });
-      device(`${file}.pixelselection`, writeTiles(1, []), new Uint8Array([255]));
+      // (its own pixels, where it shows, when it was painted on; else everywhere)
+      const ownPic = n.tiles ? p.pictureOf(n.id) : undefined;
+      if (ownPic) device(`${file}.pixelselection`, writeTiles(1, maskTiles(ownPic)), new Uint8Array([0]));
+      else device(`${file}.pixelselection`, writeTiles(1, []), new Uint8Array([255]));
       const what = type === "adjustmentlayer" ? `filtername="${esc(f.id)}" filterversion="${esc(f.raw && !filterDef(f.id) ? f.raw.version : "1")}"` : `generatorname="${esc(n.gen ? n.gen.id.replace(/^gen:/, "") : "color")}" generatorversion="1"`;
       return `${pad}<layer ${attrs} ${what}${masks ? `>\n${masks}${pad}</layer>\n` : "/>\n"}`;
     }
@@ -691,16 +694,15 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       }
       if (masks.length) node.masks = masks.reverse();
     }
-    // (a filter or fill layer's own selection, where it works, when not everywhere: a transparency mask of it under its masks, which does the same here)
+    // (a filter or fill layer's own selection, where it works, when not everywhere: its own pixels, as the original paints on it)
     if ((type === "adjustmentlayer" || type === "generatorlayer") && !kind) {
       const c = await device(`${a["filename"] ?? ""}.pixelselection`, Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), true);
       const d = c ? ctxOf(c).getImageData(0, 0, W, H).data : null;
       let everywhere = true;
       for (let i = 0; d && everywhere && i < d.length; i += 4) everywhere = d[i] === 255 && d[i + 3] === 255;
       if (c && !everywhere) {
-        const id = own(undefined, "m");
-        pixels.set(id, squaresOf(c));
-        node.masks = [{ id, name: "Selection", kind: "mask", mask: "transparency", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() }, ...(node.masks ?? [])];
+        pixels.set(node.id, squaresOf(c));
+        node.tiles = new Map();
       }
     }
     if (a["selected"] === "true" && node.kind === "paint") active = node.id;

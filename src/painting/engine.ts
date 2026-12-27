@@ -888,7 +888,7 @@ export class Painting {
     if (f.node.mask === "colorize" && !f.node.colorize?.edit) return `“${f.node.name}” shows no key strokes; turn on Edit key strokes to paint them.`;
     // (a filter mask from an older file keeps no pixels: its filter shows everywhere)
     if (f.node.kind === "mask" && (!maskHasPixels(f.node.mask) || !f.node.tiles)) return `“${f.node.name}” has nothing to paint on; its properties (F3) change it.`;
-    if (f.node.kind !== "paint" && f.node.kind !== "mask") return `“${f.node.name}” is not a paint layer; convert it to one to paint on it.`;
+    if (f.node.kind !== "paint" && f.node.kind !== "mask" && f.node.kind !== "fill" && f.node.kind !== "filter") return `“${f.node.name}” is not a paint layer; convert it to one to paint on it.`;
     if (f.node.locked) return `“${f.node.name}” is locked.`;
     if (!this.shown(id)) return `“${f.node.name}” is hidden.`;
     return null;
@@ -1416,6 +1416,14 @@ export class Painting {
     return f.node;
   }
 
+  /**
+   * A fill or filter layer's own pixels to paint on, as the original's (how much of it shows, as a transparency mask's), made white, so
+   * that it shows everywhere, the first time it is painted on; nothing for another kind or one that has them.
+   */
+  ownPixels(id: string): void {
+    const n = this.find(id)?.node;
+    if (n && (n.kind === "fill" || n.kind === "filter") && !n.tiles) this.givePixels(n, "#ffffff");
+  }
   /** Give a new node (a mask that keeps pixels) a sheet and an empty tile map; `fill` paints it white first (everything shows). */
   givePixels(n: LayerMeta, fill?: string): Canvas {
     n.tiles = new Map();
@@ -2308,6 +2316,18 @@ export class Painting {
       src = c;
     }
     if (!src) return null;
+    if ((n.kind === "fill" || n.kind === "filter") && n.tiles) {
+      // (its own pixels, as the original's fill and filter layers have: how much of it shows, as a transparency mask's)
+      const own = this.pixels(n.id, b, made);
+      if (own) {
+        const [c, cx] = made.includes(src) ? [src, ctxOf(src)] : sheet();
+        if (c !== src) cx.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        const img = cx.getImageData(b.x0, b.y0, w, h), px = img.data, mp = ctxOf(own).getImageData(b.x0, b.y0, w, h).data;
+        for (let i = 0; i < px.length; i += 4) px[i + 3] = (px[i + 3]! * ((mp[i]! * 0.299 + mp[i + 1]! * 0.587 + mp[i + 2]! * 0.114) / 255) * mp[i + 3]!) / 255;
+        cx.putImageData(img, b.x0, b.y0);
+        src = c;
+      }
+    }
     const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
     if (!masks.some((m) => m.mask !== "selection")) return src;
     // (masks change a copy, never the layer's own pixels)
@@ -2584,6 +2604,7 @@ export class Painting {
     }
     const why = this.whyNotPaint();
     if (why) return why;
+    this.ownPixels(this.active);
     return new StrokeSession(this, this.find(this.active)!.node, this.canvases.get(this.active)!, style);
   }
 

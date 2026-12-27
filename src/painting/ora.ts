@@ -48,6 +48,8 @@ export const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
     ...(n.fileSource ? { fileSource: n.fileSource } : {}),
     ...(n.vector ? { vector: n.vector } : {}),
     ...(n.passThrough ? { passThrough: true } : {}),
+    // (a fill or filter layer's own pixels, where it shows, when it was painted on)
+    ...((n.kind === "fill" || n.kind === "filter") && n.tiles ? { own: layerFile(`${n.id}s`) } : {}),
     ...(n.style ? { style: n.style } : {}),
     ...(masks?.length ? { masks } : {}),
   };
@@ -198,6 +200,10 @@ export function readExtra(node: LayerMeta, extra: Record<string, unknown>, own: 
   };
   const kind = node.kind;
   if (kind !== "paint" && kind !== "group") {
+    if ((kind === "fill" || kind === "filter") && str(extra["own"])) {
+      node.tiles = new Map();
+      files.set(node.id, { src: str(extra["own"])!, x: 0, y: 0 });
+    }
     if (str(extra["fill"], 40)) node.fill = str(extra["fill"], 40)!;
     const g = extra["gen"] as { id?: unknown; values?: unknown } | undefined;
     if (kind === "fill" && typeof g?.id === "string" && GENERATOR_DEFS[g.id]) node.gen = { id: g.id, values: cleanValues(g.id, g.values) };
