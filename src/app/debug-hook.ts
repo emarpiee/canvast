@@ -310,6 +310,8 @@ export interface DebugHook {
   paintingPixel(x: number, y: number, layer?: string): number[] | null;
   /** The points painted with a brush in one go and a point at a time (as the pen's queue paints them): how many bytes differ. */
   paintingStrokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null;
+  /** A stroke on a big brush's preview copy and in full, after the strokes `before`: how far apart they look, and both pictures. */
+  paintingPreviewLook(points: number[][], brush: string, size: number, before?: number[][][]): { diff: number; preview: string; full: string } | null;
   /** A part of a painting's file in the library (its maindoc.xml, its stack.xml…) as text. */
   paintingFilePart(hash: string, name: string): Promise<string | null>;
   /** What the app does on closing, now: an autosave copy of the painting with changes (its timer's work). */
@@ -398,7 +400,7 @@ export interface DebugDeps {
   /** Whether the canvas draws this original as locked (a hidden item's encrypted file while the Hidden items are locked). */
   pictureLocked: (hash: string) => boolean;
   appView: () => AppView;
-  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null; shownPixel(x: number, y: number): number[] | null; staleness(): { pixels: number; box: { x0: number; y0: number; x1: number; y1: number } | null } | null; selected(): number; filePart(hash: string, name: string): Promise<string | null>; saveIfChanged(): Promise<void> };
+  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null; previewLook(points: number[][], brush: string, size: number, before?: number[][][]): { diff: number; preview: string; full: string } | null; shownPixel(x: number, y: number): number[] | null; staleness(): { pixels: number; box: { x0: number; y0: number; x1: number; y1: number } | null } | null; selected(): number; filePart(hash: string, name: string): Promise<string | null>; saveIfChanged(): Promise<void> };
   /** Write a setting of this device by key (tests: travel and tour settings). */
   setSetting: (key: string, value: unknown) => void;
   getSetting: (key: string) => unknown;
@@ -854,6 +856,7 @@ export function installDebugHook(
     painting: () => deps.painting?.state() ?? null,
     paintingPixel: (x, y, layer) => deps.painting?.pixel(x, y, layer) ?? null,
     paintingStrokePieces: (points, brush, size, helpers) => deps.painting?.strokePieces(points, brush, size, helpers) ?? null,
+    paintingPreviewLook: (points, brush, size, before) => deps.painting?.previewLook(points, brush, size, before) ?? null,
     paintingFilePart: async (hash, name) => (await deps.painting?.filePart(hash, name)) ?? null,
     paintingAutosave: async () => void (await deps.painting?.saveIfChanged()),
     paintingSelected: () => deps.painting?.selected() ?? 0,

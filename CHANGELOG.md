@@ -1,6 +1,16 @@
 # Changelog
 
-## 1.4.573 — No holes or lines under a big brush's preview (2026-12-28)
+## 1.4.574 — A big brush's preview looks like its stroke (2026-12-28)
+
+- **Fixed:** in the painting tool, a big brush's quick preview looked unlike the finished stroke, most with thick paint brushes: other ridges and grooves, lighter and shinier. The preview now lays the same dabs, turned and scattered the same way, on the same paint as the stroke in full, for every brush ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `StrokeStyle.scale` (set by app.ts `previewStyle` for the preview's copy): a stroke's chances are seeded from the full painting's point, and what a brush measures in pixels (auto spacing, which grows as the root of the size, the least step, the Distance sensor, a masking brush's own size, sketch and curve lines, hatching) is made as small; at 1 every step is unchanged, so a stroke in full paints the same pixels.
+- `Painting.thickInto`: a small copy gets the thick paint each layer keeps (colours and height, made small where its dabs first reach, `ExactPixels.peek`): it took the lit layer for the paint's colours and lit them again, on paint with no height.
+- Debug hook `paintingPreviewLook` (a stroke on the preview copy beside it in full, after strokes before it); `painting.spec.ts` holds five brushes to it; `scripts/bench-preview.mjs` and the `Bench preview` workflow (`bench/preview…` branches) compare two builds with the original's thick paint brushes, saving both pictures.
+
+ — No holes or lines under a big brush's preview (2026-12-28)
 
 - **Fixed:** in the painting tool, a big brush's quick preview showed squares of paper over strokes painted just before it, while they were still being painted: the preview's small copy did not have them. Every stroke still painting is now shown by the preview too, in the order drawn ([The Painting view](MANUAL.md#the-painting-view)).
 - **Fixed:** thin lines were left along the edges of where a preview had shown, after the strokes were done: a preview shown again over a part drawn again reached a few pixels past what was drawn in full afterwards ([The Painting view](MANUAL.md#the-painting-view)).

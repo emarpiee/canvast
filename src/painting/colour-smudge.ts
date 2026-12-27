@@ -82,6 +82,34 @@ export class ExactPixels {
         for (let y = ya; y < yb; y++) f(t, ((y - by) * TILE + (xa - bx)) * 4, ((y - r.y) * r.w + (xa - r.x)) * 4, (xb - xa) * 4);
       }
   }
+  /**
+   * The pixels of a rectangle as `read` gives them, with no square made or kept for it: one not touched yet read from the 8-bit pixels
+   * (a small copy of the painting reads the paint here so, the stroke working on it left as it is).
+   */
+  peek(r: Rect, out = new Float32Array(r.w * r.h * 4)): Float32Array {
+    for (let ty = Math.floor(r.y / TILE); ty <= Math.floor((r.y + r.h - 1) / TILE); ty++)
+      for (let tx = Math.floor(r.x / TILE); tx <= Math.floor((r.x + r.w - 1) / TILE); tx++) {
+        const bx = tx * TILE, by = ty * TILE, t = this.tiles.get((ty + 32768) * 65536 + (tx + 32768));
+        const ya = Math.max(r.y, by), yb = Math.min(r.y + r.h, by + TILE), xa = Math.max(r.x, bx), xb = Math.min(r.x + r.w, bx + TILE);
+        if (xa >= xb || ya >= yb) continue;
+        if (t) {
+          for (let y = ya; y < yb; y++) out.set(t.subarray(((y - by) * TILE + (xa - bx)) * 4, ((y - by) * TILE + (xb - bx)) * 4), ((y - r.y) * r.w + (xa - r.x)) * 4);
+          continue;
+        }
+        const x0 = Math.max(0, xa), y0 = Math.max(0, ya), x1 = Math.min(this.width, xb), y1 = Math.min(this.height, yb);
+        if (x0 >= x1 || y0 >= y1) continue;
+        const px = this.fetch(x0, y0, x1 - x0, y1 - y0), w = x1 - x0;
+        for (let y = y0; y < y1; y++)
+          for (let x = x0; x < x1; x++) {
+            const s = ((y - y0) * w + (x - x0)) * 4, d = ((y - r.y) * r.w + (x - r.x)) * 4, a = px[s + 3]! / 255;
+            out[d] = (px[s]! / 255) * a;
+            out[d + 1] = (px[s + 1]! / 255) * a;
+            out[d + 2] = (px[s + 2]! / 255) * a;
+            out[d + 3] = a;
+          }
+      }
+    return out;
+  }
   /** A rectangle's pixels as 8-bit ones (not premultiplied), for the layer. */
   bytes(r: Rect): Uint8ClampedArray {
     // (straight from the squares, a row at a time: no copy of the rectangle's numbers first)

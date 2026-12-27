@@ -768,7 +768,12 @@ export const dabsHaveColour = (b: Brush): boolean =>
   b.kind === "tangent" || (b.kind === "paint" && (!!(b.options.darken || b.options.mix || b.options.hue || b.options.saturation || b.options.value) || (b.colourSource ?? "plain") !== "plain"));
 
 /** A dab's width and height at `scale`, for spacing: the tip's own size (a picture's), times the brush size's part of it. */
-export function spacingOf(b: Brush, w: number, h: number, extra: number): readonly [number, number] {
+export function spacingOf(b: Brush, w: number, h: number, extra: number, scale = 1): readonly [number, number] {
+  // (on a painting `scale` times the size, as on the full one made as small: auto spacing grows as the root of the size, not with it)
+  if (scale !== 1) {
+    const [fx, fy] = spacingOf(b, w / scale, h / scale, extra);
+    return [fx * scale, fy * scale];
+  }
   const sx = b.autoSpacing !== null ? autoSpace(w, b.autoSpacing) : w * b.spacing, sy = b.autoSpacing !== null ? autoSpace(h, b.autoSpacing) : h * b.spacing;
   if (b.isotropic) {
     const m = b.autoSpacing !== null ? autoSpace(Math.max(w, h), b.autoSpacing) : Math.max(w, h) * b.spacing;

@@ -540,6 +540,28 @@ test.describe("the Painting view", () => {
     expect(await Promise.all(down.map(([x, y]) => pixel(p, x, y)))).toEqual(lockedPx);
   });
 
+  test("a big brush's quick preview, on its small copy, looks like its stroke in full: the same dabs on the same paint", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    // (strokes over each other, their pressure changing: spacing, random turns and scatter, a texture and smudging all take part)
+    const wave = (ax: number, ay: number, bx: number, by: number, n: number): number[][] => Array.from({ length: n }, (_, i) => {
+      const t = i / (n - 1), w = 25 * Math.sin(t * Math.PI * 3);
+      return [ax + (bx - ax) * t, ay + (by - ay) * t + w, 0.4 + 0.6 * Math.abs(Math.sin(t * 5)), i * 12];
+    });
+    const before = [wave(80, 200, 720, 220, 30), wave(80, 420, 720, 400, 30)], pts = wave(100, 120, 700, 500, 40);
+    for (const id of ["round-hard", "pencil", "chalk", "wet", "file:f)_Charcoal_Rock_Soft.kpp"]) {
+      await command(p, "painting.brush", { id });
+      await expect.poll(async () => (await state(p)).brushes.find((b) => b.id === id)?.read !== false).toBe(true);
+      for (const size of [100, 400]) {
+        const r = await p.evaluate(([a, b, s, bf]) => window.__canvastDebug.paintingPreviewLook(a as number[][], b as string, s as number, bf as number[][][]), [pts, id, size, before] as const);
+        expect(r, `${id} ${size}`).not.toBeNull();
+        for (const k of ["preview", "full"] as const) await test.info().attach(`${k}-${id.replace(/\W+/g, "_")}-${size}.png`, { body: Buffer.from(r![k].split(",")[1]!, "base64"), contentType: "image/png" });
+        // (only as much apart as a smaller picture is: at most 3 of 255 on average; its own random turns or spacing were 6)
+        expect(r!.diff, `${id} ${size}`).toBeLessThan(3);
+      }
+    }
+  });
+
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {
     const p = app.page;
     await expect(p.getByTestId("view-painting")).toBeVisible();

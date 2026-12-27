@@ -249,6 +249,12 @@ export interface StrokeStyle {
   /** The view's zoom (for the pen's speed, measured on the screen) and turn in degrees (brushes keep their angle to the screen). */
   zoom?: number;
   view?: number;
+  /**
+   * The painting this stroke is painted on is this many times the size of the one it stands for (a big brush's quick preview, on a small
+   * copy, with its points, size and texture made as small): what the brush measures in pixels (its spacing, the distance its sensors
+   * read, a masking brush's or a line's width) is made as small too, and its chances are the full painting's, so it lays the same dabs.
+   */
+  scale?: number;
   /** The second colour (for the brush's Mix) and the gradient in use with its colours put in (for its Source). */
   second?: string;
   gradient?: Gradient | null;
@@ -428,6 +434,17 @@ const MASKED_MOST = 2048;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
+/**
+ * A lightness colour smudge brush's paint on a layer: its colours alone (unlit) as exact numbers, and its height (a grey and how much
+ * paint, two bytes a pixel), with the layer's change count it was kept at. `fill`: a small copy's height read from the full painting's
+ * where a dab first reaches (`Painting.thickInto`).
+ */
+interface ThickPaint {
+  rev: number;
+  colour: ExactPixels;
+  height: Uint8ClampedArray;
+  fill?: (b: Box) => void;
+}
 /** A colour smudge dab's coverage as exact numbers, kept for the next dab. */
 let smudgeA = new Float64Array(0);
 /** A colour smudge dab's shape, kept for the next dab: written again unless it is made from the same kept box (`boxKept`) the same way. */
@@ -581,7 +598,7 @@ export class Painting {
   readonly colorizing = new Map<string, ColorizeState>();
   /** A lightness colour smudge brush's paint kept between its strokes on a layer (as the original's): the colours alone and the paint's
    *  height (grey and alpha a pixel), good only while the layer is at `rev` (anything else that changes it starts them again). */
-  readonly thickPaint = new Map<string, { rev: number; colour: ExactPixels; height: Uint8ClampedArray }>();
+  readonly thickPaint = new Map<string, ThickPaint>();
   private bump(id: string): void {
     this.revs.set(id, (this.revs.get(id) ?? 0) + 1);
   }
@@ -1580,7 +1597,74 @@ export class Painting {
    * goes, and shown over this painting's picture (`showSmall`) until the stroke itself, painted in full behind them, is shown.
    */
   previewCopy(k: number): Painting {
-    return this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)));
+    const copy = this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)));
+    this.thickInto(copy);
+    return copy;
+  }
+  /**
+   * The thick paint each layer keeps (`thickPaint`) given to a small copy of this painting, so its strokes go on the same paint: its
+   * colours and height read from this painting's, made small, where the copy's strokes first reach (only that much read, never all of a
+   * big layer). Without it the copy's brush took the layer's lit colours for the paint's own and lit them again, on paint with no height.
+   */
+  private thickInto(copy: Painting): void {
+    const W = this.width, H = this.height, w = copy.width, h = copy.height, kx = w / W, ky = h / H;
+    // (the part of this painting's pixels a copy's pixel stands for, along one side)
+    const from = (v: number, k: number, most: number): number => Math.min(most, Math.floor(v / k));
+    for (const id of this.thickPaint.keys()) {
+      if (!copy.find(id)) continue;
+      // (this painting's paint as it is when the copy reads it, if this brush's last strokes on the layer are still what it shows)
+      const now = (): ThickPaint | null => {
+        const k = this.thickPaint.get(id);
+        return k && k.rev === this.revOf(id) ? k : null;
+      };
+      const colour = new ExactPixels(w, h, (x, y, cw, ch) => {
+        const k = now();
+        if (!k) return ctxOf(copy.canvases.get(id)!).getImageData(x, y, cw, ch).data;
+        const fx = from(x, kx, W - 1), fy = from(y, ky, H - 1), r = { x: fx, y: fy, w: Math.max(1, from(x + cw, kx, W) - fx), h: Math.max(1, from(y + ch, ky, H) - fy) };
+        const src = k.colour.peek(r), out = new Uint8ClampedArray(cw * ch * 4);
+        for (let yy = 0; yy < ch; yy++) {
+          const a0 = from(y + yy, ky, H - 1) - fy, a1 = Math.max(a0 + 1, from(y + yy + 1, ky, H) - fy);
+          for (let xx = 0; xx < cw; xx++) {
+            const b0 = from(x + xx, kx, W - 1) - fx, b1 = Math.max(b0 + 1, from(x + xx + 1, kx, W) - fx);
+            let sr = 0, sg = 0, sb = 0, sa = 0;
+            for (let sy = a0; sy < a1; sy++)
+              for (let sx = b0; sx < b1; sx++) {
+                const i = (sy * r.w + sx) * 4;
+                sr += src[i]!; sg += src[i + 1]!; sb += src[i + 2]!; sa += src[i + 3]!;
+              }
+            const o = (yy * cw + xx) * 4;
+            if (sa <= 0) continue;
+            out[o] = (sr / sa) * 255; out[o + 1] = (sg / sa) * 255; out[o + 2] = (sb / sa) * 255; out[o + 3] = (sa / ((a1 - a0) * (b1 - b0))) * 255;
+          }
+        }
+        return out;
+      });
+      const height = new Uint8ClampedArray(w * h * 2), cols = Math.ceil(w / TILE), done = new Uint8Array(cols * Math.ceil(h / TILE));
+      const fill = (b: Box): void => {
+        for (let ty = Math.floor(b.y0 / TILE); ty * TILE < b.y1; ty++)
+          for (let tx = Math.floor(b.x0 / TILE); tx * TILE < b.x1; tx++) {
+            if (tx < 0 || ty < 0 || tx >= cols || ty * TILE >= h || done[ty * cols + tx]) continue;
+            done[ty * cols + tx] = 1;
+            const k = now();
+            if (!k) continue;
+            for (let y = ty * TILE; y < Math.min(h, (ty + 1) * TILE); y++) {
+              const a0 = from(y, ky, H - 1), a1 = Math.max(a0 + 1, from(y + 1, ky, H));
+              for (let x = tx * TILE; x < Math.min(w, (tx + 1) * TILE); x++) {
+                const b0 = from(x, kx, W - 1), b1 = Math.max(b0 + 1, from(x + 1, kx, W));
+                let g = 0, a = 0;
+                for (let sy = a0; sy < a1; sy++)
+                  for (let sx = b0; sx < b1; sx++) {
+                    const i = (sy * W + sx) * 2, da = k.height[i + 1]!;
+                    g += k.height[i]! * da;
+                    a += da;
+                  }
+                if (a > 0) (height[(y * w + x) * 2] = g / a), (height[(y * w + x) * 2 + 1] = a / ((a1 - a0) * (b1 - b0)));
+              }
+            }
+          }
+      };
+      copy.thickPaint.set(id, { rev: copy.revOf(id), colour, height, fill });
+    }
   }
   /**
    * The same copy made while the app is free, a band of its picture at a time (`ready`), so a big file's copy never stops a stroke; null
@@ -1592,7 +1676,7 @@ export class Painting {
     // preview saved, every layer drawn small at once: 14 s on a big file)
     if (this.wide() || this.bank.bytes - this.historyBytes() > PREVIEW_MOST) return null;
     const copy = this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)), true);
-    return { copy, ready: copy.ready(false) };
+    return { copy, ready: copy.ready(false).then((c) => (this.thickInto(c), c)) };
   }
   /** The box of a copy `k` times this painting's size (its picture `pic`), shown in place of this picture there, a pixel wider for its
    *  smoothing, until the picture is made again there (`recompose`). */
@@ -3171,7 +3255,7 @@ export class StrokeSession {
     this.dabColours = !this.erase && (dabsHaveColour(style.brush) || !!this.ctip?.rgb || tm === "lightness" || (tm === "gradient" && !!style.gradient));
     this.pattern = style.pattern && (style.brush.colourSource === "pattern" || style.brush.colourSource === "lockedpattern") ? patternData(style.pattern) : null;
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
-    this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
+    this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size * (style.scale ?? 1), f: textureMode(mk.op, false, 1) } : null;
     const bt = style.brush.texture;
     this.tex = bt && this.erase && bt.invertOnErase ? { ...bt, invert: !bt.invert } : bt;
     const [buf, shown] = this.onLayer ? [null, null] : p.scratch();
@@ -3203,7 +3287,7 @@ export class StrokeSession {
     const rand = this.rand;
     const input: DabInput = {
       pressure, maxPressure: Math.max(this.maxPressure, pressure), speed: this.speed.normalized, angle: d.angle, startAngle: this.startAngle ?? d.angle,
-      twist: d.twist, tiltX: d.tiltX, tiltY: d.tiltY, tangential: d.tangential, distance: d.distance, time: d.time, index: peek ? this.index : this.index++, random: rand,
+      twist: d.twist, tiltX: d.tiltX, tiltY: d.tiltY, tangential: d.tangential, distance: d.distance / (this.style.scale ?? 1), time: d.time, index: peek ? this.index : this.index++, random: rand,
       strokeRandom: (k) => {
         let v = this.strokeRands.get(k);
         if (v === undefined) this.strokeRands.set(k, (v = rand()));
@@ -3247,17 +3331,19 @@ export class StrokeSession {
   /** How far to the next dab, going in `angle` (from the last dab's spacing, which may differ along and across it). */
   private step(angle: number): number {
     if (this.style.brush.kind === "spray") return this.sprayStep();
+    // (never under half a pixel of the full painting: a preview on a smaller copy lays as many dabs)
+    const px = this.style.scale ?? 1, least = 0.5 * px;
     // (the deform engine: a part of its radius, never under a pixel, as the original's)
     if (this.style.brush.kind === "deform") {
       const r = this.style.size * 0.5;
-      return Math.max(0.5, r > 1 ? r * (this.style.brush.deform ?? DEFORM_DEFAULTS).spacing : 1);
+      return Math.max(least, r > px ? r * (this.style.brush.deform ?? DEFORM_DEFAULTS).spacing : px);
     }
     // (the grid steps by its cell's width, as the original's)
-    if (this.style.brush.kind === "grid") return Math.max(0.5, (this.style.brush.grid ?? GRID_BRUSH_DEFAULTS).width * (this.style.brush.grid ?? GRID_BRUSH_DEFAULTS).scale);
-    if (!this.space) return Math.max(0.5, this.style.size * 0.1);
+    if (this.style.brush.kind === "grid") return Math.max(least, (this.style.brush.grid ?? GRID_BRUSH_DEFAULTS).width * (this.style.brush.grid ?? GRID_BRUSH_DEFAULTS).scale * px);
+    if (!this.space) return Math.max(least, this.style.size * 0.1);
     const [sx, sy, turn] = this.space, a = angle + turn, c = Math.cos(a), s = Math.sin(a);
-    if (sx <= 0 || sy <= 0) return 0.5;
-    return Math.max(0.5, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
+    if (sx <= 0 || sy <= 0) return least;
+    return Math.max(least, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
   }
 
   /**
@@ -3314,7 +3400,7 @@ export class StrokeSession {
     }
     if (!this.points.length) {
       // (a stroke's chances come from its first point, so the same points paint the same dabs)
-      const [x, y] = points[0]!;
+      const s = this.style.scale ?? 1, x = points[0]![0] / s, y = points[0]![1] / s;
       this.rand = seeded(Math.round(x * 131) * 7919 + Math.round(y * 137) * 104729 + this.style.brush.id.length);
       const t = this.style.brush.texture;
       // (as the original's: a random offset takes the fixed one's place, anywhere across the pattern at its size, once a stroke)
@@ -3452,7 +3538,7 @@ export class StrokeSession {
 
   /** The spacing after a dab of this shape: across and along its own axes, and its turn (none when the same in every direction). */
   private spaceOf(spacing: number, ds: { w: number; h: number; angle: number }): readonly [number, number, number] {
-    const b = this.style.brush, [sx, sy] = spacingOf(b, ds.w, ds.h, spacing);
+    const b = this.style.brush, [sx, sy] = spacingOf(b, ds.w, ds.h, spacing, this.style.scale);
     return [sx, sy, b.isotropic ? 0 : -ds.angle];
   }
 
@@ -3543,7 +3629,7 @@ export class StrokeSession {
     sk.pts.push([mx, my]);
     const size = this.style.size, scale = look.scale;
     if (size * scale <= 0.01) return;
-    const lineWidth = Math.max(0.9, sl.lineWidth * k.lineWidth), offsetScale = sl.offsetScale * k.offset * 0.01, chance = sl.density * k.probability;
+    const lineWidth = Math.max(0.9, sl.lineWidth * k.lineWidth) * (this.style.scale ?? 1), offsetScale = sl.offsetScale * k.offset * 0.01, chance = sl.density * k.probability;
     const lines: Array<{ x0: number; y0: number; x1: number; y1: number; c: readonly [number, number, number]; o: number }> = [];
     const [cr, cg, cb] = rgbOf(this.style.colour), plain = [cr / 255, cg / 255, cb / 255] as const;
     if (k.makeConnection) lines.push({ x0: a[0], y0: a[1], x1: mx, y1: my, c: plain, o: 1 });
@@ -4152,8 +4238,9 @@ export class StrokeSession {
       const [br, bg, bb] = rgbOf(this.style.second ?? "#ffffff"), c = [br / 255, bg / 255, bb / 255] as const;
       for (let yy = 0; yy < bh - 1; yy++) for (let xx = 0; xx < bw - 1; xx++) dabPlot(dab, bw, bh, xx, yy, c, 1, true);
     }
-    const thickness = Math.max(1, Math.round(h.thickness * thickV));
-    const separation = o.separation ? hatchSeparation(sepV, h.separation, h.intervals) : h.separation;
+    // (lines measured in the full painting's pixels: a preview on a smaller copy draws them as much thinner and closer)
+    const px = this.style.scale ?? 1, thickness = Math.max(1, Math.round(h.thickness * thickV)) * px;
+    const separation = (o.separation ? hatchSeparation(sepV, h.separation, h.intervals) : h.separation) * px;
     const hatch = (angle: number): void => hatchLines(dab, bw, bh, ox, oy, angle, separation, thickness, h, ink);
     const spin = (s: number): number => {
       const t = h.angle + s, f = t < 0 ? -1 : 1, a = Math.abs(t % 180);
@@ -4293,7 +4380,7 @@ export class StrokeSession {
     const look = dabLook(b, input), cl = curveLook(b, input), pts = (this.cv ??= []);
     pts.push([q[0], q[1]]);
     while (pts.length > c.history) pts.shift();
-    const width = Math.max(0.9, cl.lineWidth * c.lineWidth), segs: Array<[number, number, number, number, number]> = [];
+    const width = Math.max(0.9, cl.lineWidth * c.lineWidth) * (this.style.scale ?? 1), segs: Array<[number, number, number, number, number]> = [];
     if (c.makeConnection) segs.push([a[0], a[1], q[0], q[1], 1]);
     if (pts.length >= c.history) {
       // (from the first point to the last: a quadratic through the middle one with Smoothing, else a cubic through the thirds)
@@ -4338,8 +4425,8 @@ export class StrokeSession {
 
   /** As the original's: a part of the radius, never under a pixel. */
   private sprayStep(): number {
-    const k = this.style.brush.spray ?? SPRAY_DEFAULTS, r = this.sprayDiameter() * 0.5;
-    return Math.max(0.5, r > 1 ? r * k.spacing : 1);
+    const k = this.style.brush.spray ?? SPRAY_DEFAULTS, r = this.sprayDiameter() * 0.5, px = this.style.scale ?? 1;
+    return Math.max(0.5 * px, r > px ? r * k.spacing : px);
   }
 
   private sprayDab(d: Dab): void {
@@ -4527,7 +4614,7 @@ export class StrokeSession {
     this.maskPen = [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle];
     [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle] = own;
     const m = this.masking!, b = m.brush, look = dabLook(b, input), ds = this.shapeOf(look, b, m.size);
-    const [sx, sy] = spacingOf(b, ds.w, ds.h, look.spacing);
+    const [sx, sy] = spacingOf(b, ds.w, ds.h, look.spacing, this.style.scale);
     this.maskSpace = [sx, sy, b.isotropic ? 0 : ds.angle];
     if (ds.w <= 0.01 || ds.h <= 0.01) return;
     const cov = (this.maskCover ??= new Coverage(this.p.width, this.p.height)), cap = Math.max(0, Math.min(1, look.opacity * b.opacity));
@@ -4542,10 +4629,11 @@ export class StrokeSession {
     return this.masking ? { cov: (this.maskCover ??= new Coverage(this.p.width, this.p.height)), f: this.masking.f } : null;
   }
   private maskStep(angle: number): number {
-    if (!this.maskSpace) return Math.max(0.5, (this.masking?.size ?? this.style.size) * 0.1);
+    const least = 0.5 * (this.style.scale ?? 1);
+    if (!this.maskSpace) return Math.max(least, (this.masking?.size ?? this.style.size) * 0.1);
     const [sx, sy, turn] = this.maskSpace, a = angle + turn, c = Math.cos(a), s = Math.sin(a);
-    if (sx <= 0 || sy <= 0) return 0.5;
-    return Math.max(0.5, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
+    if (sx <= 0 || sy <= 0) return least;
+    return Math.max(least, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
   }
   private readonly dabColours: boolean;
   private readonly ctip: TipPicture | null;
@@ -4662,7 +4750,7 @@ export class StrokeSession {
   }
 
   /** The colour smudge stroke's state: the layer (and in overlay mode the picture) as exact numbers, the last dab's centre. */
-  private cs: { layer: ExactPixels; image: ExactPixels | null; last: { x: number; y: number } | null; engine: SmudgeEngine; dulled: Float32Array; colour: Float32Array; thick: { colour: ExactPixels; height: Uint8ClampedArray } | null } | null = null;
+  private cs: { layer: ExactPixels; image: ExactPixels | null; last: { x: number; y: number } | null; engine: SmudgeEngine; dulled: Float32Array; colour: Float32Array; thick: Omit<ThickPaint, "rev"> | null } | null = null;
   /** A colour smudge dab, as the original's engine lays it (`colour-smudge.ts`). Returns the box it changed. */
   private colourSmudge(cx: number, cy: number, ds: DabShape, look: DabLook): Box | null {
     const b = this.style.brush, m = b.smudge ?? SMUDGE_DEFAULTS, W = this.p.width, H = this.p.height;
@@ -4771,7 +4859,7 @@ export class StrokeSession {
     // it again and again; what is written is what its last dab left, as before)
     const box = clampBox({ x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h }, W, H);
     if (!box) return null;
-    if (cs.thick) this.thickDab(cs.thick.height, box, sh, mx, my, cos, sin, fx, fy, mask, rect, opacity, look);
+    if (cs.thick) (cs.thick.fill?.(box), this.thickDab(cs.thick.height, box, sh, mx, my, cos, sin, fx, fy, mask, rect, opacity, look));
     this.unwritten(box);
     return box;
   }

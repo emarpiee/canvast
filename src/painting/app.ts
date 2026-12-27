@@ -809,6 +809,12 @@ export interface PaintingApp {
    * could not paint).
    */
   strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null;
+  /**
+   * For tests: the strokes `before` painted in full, then `points` painted on a big brush's preview copy (`size` px) and in full: how far
+   * apart the two look (the mean difference of the layer's colours, 0 to 255, where either has paint, the full one made as small as the
+   * copy) and both pictures (PNG), each stroke thrown away after (null: it could not paint or has no preview).
+   */
+  previewLook(points: number[][], brush: string, size: number, before?: number[][][]): { diff: number; preview: string; full: string } | null;
   /** For tests: strokes on the graphics card even where the browser only imitates one. */
   selected(): number;
 }
@@ -4598,6 +4604,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     c[1] = c[1]! * k;
     return c as unknown as StrokePoint;
   });
+  /** A stroke's style for its preview on a copy `k` times the painting's size: all it measures in pixels made as small (`scale`). */
+  const previewStyle = (style: StrokeStyle, k: number): StrokeStyle => {
+    const t = style.brush.texture;
+    const brush = t ? { ...style.brush, texture: { ...t, scale: t.scale * k, offset: [t.offset[0] * k, t.offset[1] * k] as const } } : style.brush;
+    return { ...style, brush, size: style.size * k, zoom: (style.zoom ?? 1) / k, scale: k };
+  };
   /** The stroke's preview begun (its points so far painted there at once), where it can have one. */
   function startPreview(l: Live): void {
     const p = painting;
@@ -4633,9 +4645,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function beginPreview(l: Live): void {
     const v = pv;
     if (!v) return;
-    const k = v.k, t = l.style.brush.texture;
-    const brush = t ? { ...l.style.brush, texture: { ...t, scale: t.scale * k, offset: [t.offset[0] * k, t.offset[1] * k] as const } } : l.style.brush;
-    const pre = v.p.begin({ ...l.style, brush, size: l.style.size * k, zoom: (l.style.zoom ?? 1) / k });
+    const pre = v.p.begin(previewStyle(l.style, v.k));
     if (typeof pre === "string") return;
     pre.holdShow = true;
     l.pre = pre;
@@ -11064,6 +11074,43 @@ export function createPainting(host: PaintingHost): PaintingApp {
       let n = 0;
       for (let i = 0; i < whole.length; i++) if (whole[i] !== pieces[i]) n++;
       return n;
+    },
+    previewLook(points, id, size, before = []) {
+      const p = painting, b = brushById(id), c = p?.canvases.get(p.active), k = previewScale(size);
+      if (!p || !b || !c || !k) return null;
+      const style: StrokeStyle = { ...styleNow(), brush: b, size, opacity: 1 }, made: StrokeSession[] = [];
+      const paintOn = (on: Painting, st: StrokeStyle, pts: readonly StrokePoint[]): boolean => {
+        const s = on.begin(st);
+        if (typeof s === "string") return false;
+        s.add(pts);
+        s.end();
+        if (on === p) made.push(s);
+        return true;
+      };
+      try {
+        for (const pts of before) if (!paintOn(p, style, pts as unknown as StrokePoint[])) return null;
+        // (the copy made as the app makes it, before the stroke: then the stroke on it and in full)
+        const copy = p.previewCopy(k);
+        try {
+          const pts = points as unknown as StrokePoint[], cc = copy.canvases.get(p.active);
+          if (!cc || !paintOn(copy, previewStyle(style, k), scaledPts(pts, k)) || !paintOn(p, style, pts)) return null;
+          const w = copy.width, h = copy.height, small = makeCanvas(w, h), sx = small.getContext("2d")!;
+          sx.imageSmoothingQuality = "high";
+          sx.drawImage(c, 0, 0, w, h);
+          const a = ctxOf(cc).getImageData(0, 0, w, h).data, f = sx.getImageData(0, 0, w, h).data;
+          let sum = 0, n = 0;
+          for (let i = 0; i < a.length; i += 4) {
+            if (!a[i + 3] && !f[i + 3]) continue;
+            for (let j = 0; j < 4; j++) sum += Math.abs(a[i + j]! - f[i + j]!);
+            n += 4;
+          }
+          return { diff: n ? sum / n : 0, preview: cc.toDataURL("image/png"), full: small.toDataURL("image/png") };
+        } finally {
+          copy.dispose();
+        }
+      } finally {
+        for (const s of made.reverse()) s.cancel();
+      }
     },
     pixel(x, y, layer) {
       const p = painting, c = layer ? (p?.canvases.get(layer) ?? p?.images.get(layer)) : p?.comp;

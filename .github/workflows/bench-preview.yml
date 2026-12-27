@@ -1,0 +1,41 @@
+# How a big brush's quick preview looks beside its stroke in full (scripts/bench-preview.mjs), two builds: the base named in
+# .github/bench-base (a commit or branch) and this branch. The original's bundles brought in for its thick paint brushes. Both pictures of
+# each stroke kept as the run's artifact. Run by pushing a branch named bench/preview…
+name: Bench preview
+
+on:
+  push:
+    branches: ["bench/preview*"]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: BUNDLES_ONLY=1 bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build this branch
+        run: node scripts/build.mjs && cp -r dist /tmp/head
+      - name: Build the base
+        run: |
+          git worktree add /tmp/basesrc "$(cat .github/bench-base)"
+          cd /tmp/basesrc && npm ci && node scripts/build.mjs && cp -r dist /tmp/base
+      - name: Both
+        run: |
+          for b in base head; do LABEL=$b CANVAST_BUILD_DIR=/tmp/$b timeout 1200 node scripts/bench-preview.mjs || echo "=== $b ended: $?"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-look
+          path: preview-out

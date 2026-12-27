@@ -98,6 +98,7 @@ export interface PaintingHostApi {
   /** For tests: a pixel of a layer or of the picture, and how much is selected. */
   pixel(x: number, y: number, layer?: string): number[] | null;
   strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null;
+  previewLook(points: number[][], brush: string, size: number, before?: number[][][]): { diff: number; preview: string; full: string } | null;
   shownPixel(x: number, y: number): number[] | null;
   staleness(): { pixels: number; box: { x0: number; y0: number; x1: number; y1: number } | null } | null;
   selected(): number;
@@ -2310,6 +2311,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     saveIfChanged,
     pixel: (x, y, layer) => app?.pixel(x, y, layer) ?? null,
     strokePieces: (points, brush, size, helpers) => app?.strokePieces(points, brush, size, helpers) ?? null,
+    previewLook: (points, brush, size, before) => app?.previewLook(points, brush, size, before) ?? null,
     shownPixel: (x, y) => app?.shownPixel(x, y) ?? null,
     staleness: () => app?.staleness() ?? null,
     selected: () => app?.selected() ?? 0,
