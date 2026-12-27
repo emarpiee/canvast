@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.551 — New Document's cards, tabs and details tidied (2026-12-28)
+
+- **Fixed before release:** in **New Document** every tab shows whole; each card's size shows whole, paper in tenths of a millimetre (A4 210 × 297 mm); the card grid fills the height beside the details; **Save Preset** sits right of the name field; the details and Advanced Options have one plain heading each ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- Shared setting rows: a text row may have its own button after the field (`act`, `data-row-act`). `openForm` gained `noHeads`; its fold's rows have no heading of their own. styles.css: `.pt-new-browse` is `contain: size` so the details set the height; `.pt-new-tabs` wraps.
+
 ## 1.4.550 — Vector layer bars over the painting (2026-12-28)
 
 - **Fixed:** on a vector layer, the bars of the selected shapes did not show over the painting: the **Actions** bar stood in the canvas view, under the painting, and the value chips by the selection followed the canvas's own selection, so they were missing or came only later. Both now stand over the painting at once, as on the canvas: the chips by the selected shapes and the Actions bar along the bottom, with only what works on a painting's shapes (Objects, Edit shapes, Arrange, Selection, Find; without Files, Adjust, Attach, View in library, Tag, Sheets and Hide). Show Canvas Only hides them too ([The Painting view](MANUAL.md#the-painting-view)).

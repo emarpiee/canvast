@@ -28,7 +28,7 @@ export type PaintSetting = { readonly k: string; readonly label: string; readonl
   | { readonly t: "choice"; readonly opts: readonly (readonly [string, string, string?])[]; readonly def: string; readonly dropdown?: true }
   | { readonly t: "toggle"; readonly def: boolean }
   | { readonly t: "colour"; readonly def: string }
-  | { readonly t: "text"; readonly def: string; readonly max?: number }
+  | { readonly t: "text"; readonly def: string; readonly max?: number; readonly act?: { readonly label: string; readonly icon: string } }
 );
 export interface PaintSection {
   readonly title: string;

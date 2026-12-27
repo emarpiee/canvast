@@ -65,6 +65,8 @@ interface Form {
   cancelLabel?: string;
   /** A fold under the rows (Advanced Options): its name, facts read at a glance in it, and its own rows. */
   more?: { label: string; facts?: string; sections(v: Values): readonly PaintSection[] };
+  /** Its rows without their groups' headings (the window gives its own). */
+  noHeads?: boolean;
   /** OK or Cancel taken by a step inside the window (naming a preset): true keeps it open, its rows drawn again. */
   step?(button: "ok" | "cancel", values: Values): boolean;
   /** A list down its left side (the original's kinds of new document), the rows beside it; its clicks go to `clicked`. */
@@ -120,8 +122,9 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     },
     ...(f.extra ? { extra: (s: PaintSetting) => f.extra!(s, v) } : {}),
   });
-  const rows = ctx.rows(dlg.querySelector<HTMLElement>("[data-i-rows]")!, rowsOf(f.sections));
-  const moreRows = f.more ? ctx.rows(dlg.querySelector<HTMLElement>("[data-i-more-rows]")!, rowsOf(f.more.sections)) : null;
+  const rows = ctx.rows(dlg.querySelector<HTMLElement>("[data-i-rows]")!, { ...rowsOf(f.sections), ...(f.noHeads ? { noHeads: true } : {}) });
+  // (the fold's name is its heading)
+  const moreRows = f.more ? ctx.rows(dlg.querySelector<HTMLElement>("[data-i-more-rows]")!, { ...rowsOf(f.more.sections), noHeads: true }) : null;
   let shownOnce = false;
   // (built again after a change that moves other values, the focus kept on the field being typed in)
   const redraw = (): void => {
@@ -1103,8 +1106,9 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
     shown();
   }
   const sizeLine = (s: NewDocSettings): string => {
-    const f = { w: s.w, h: s.h, res: s.res }, u = SIZE_UNITS.some(([x]) => x === s.unit) ? s.unit : "px", n = (x: number): string => String(rounded(x, 2));
-    return `${n(toUnit(s.w, u, f))} × ${n(toUnit(s.h, u, f, true))} ${u} @ ${n(s.resUnit === "cm" ? s.res / CM_PER_IN : s.res)} ${s.resUnit === "cm" ? "ppcm" : "ppi"}`;
+    // (lengths of paper to a tenth, as they are printed: A4 is 210 × 297 mm; inches, points and picas to a hundredth)
+    const f = { w: s.w, h: s.h, res: s.res }, u = SIZE_UNITS.some(([x]) => x === s.unit) ? s.unit : "px", n = (x: number, d = u === "mm" || u === "cm" ? 1 : 2): string => String(rounded(x, d));
+    return `${n(toUnit(s.w, u, f))} × ${n(toUnit(s.h, u, f, true))} ${u} @ ${n(s.resUnit === "cm" ? s.res / CM_PER_IN : s.res, 2)} ${s.resUnit === "cm" ? "ppcm" : "ppi"}`;
   };
   const tabs: ReadonlyArray<readonly [string, string]> = [["recent", "Recent"], ["saved", "Saved"], ...DOC_TABS.map((t) => [t.id, t.name] as const)];
   const browse = (): string => {
@@ -1120,15 +1124,17 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
     testid: "painting-new-image",
     okLabel: "Create",
     cancelLabel: "Close",
+    noHeads: true,
     values: v,
     // view-state: (the kind of preset the grid shows; a card picked sets the details, Create makes the painting)
     side: `<div class="pt-new-browse"><div class="seg pg-tabs pt-new-tabs" role="tablist" aria-label="Preset Categories" data-view-state>${tabs.map(([id, name]) => `<button type="button" role="tab" data-n-tab="${id}" aria-selected="${id === st.tab}">${esc(name)}</button>`).join("")}</div><div data-n-browse></div></div>`,
+    above: `<h3 class="dlg-label" data-n-heading>Preset Details</h3>`,
     below: `<dl class="confirm-facts" data-n-facts></dl>`,
     sections: () =>
       st.naming
         ? [{ title: "Save Document Preset", items: [{ k: "presetName", t: "text", label: "Preset Name", def: "", max: 200 }] }]
         : [{ title: "Preset Details", items: [
-          { k: "name", t: "text", label: "Name", tip: "The painting's name (none: Painting and the time)", def: "", max: 200 },
+          { k: "name", t: "text", label: "Name", tip: "The painting's name (none: Painting and the time)", def: "", max: 200, act: { label: "Save Preset", icon: "save" } },
           { k: "w", t: "range", label: "Width", min: rounded(toUnit(16, String(v["unit"]), facts()), 2), max: toUnit(MOST_PX, String(v["unit"]), facts()), step: v["unit"] === "px" ? 1 : 0.01, def: Number(v["w"]), usual: [1, MOST_PX], field: true },
           { k: "h", t: "range", label: "Height", min: rounded(toUnit(16, String(v["unit"]), facts(), true), 2), max: toUnit(MOST_PX, String(v["unit"]), facts(), true), step: v["unit"] === "px" ? 1 : 0.01, def: Number(v["h"]), usual: [1, MOST_PX], field: true },
           { k: "unit", t: "choice", label: "Size unit", opts: SIZE_UNITS, def: "px", dropdown: true },
@@ -1147,7 +1153,6 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
         { k: "description", t: "text", label: "Description", def: "", max: 2000 },
       ] }]),
     },
-    extra: (s) => (s.k === "name" ? ` <button type="button" class="layer-btn" data-n-save aria-label="Save Preset" title="Save these settings as a preset">${ctx.icon("save")}</button>` : ""),
     set: (k, x, vv) => {
       const u = String(vv["unit"]);
       if (k === "w") st.w = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(x), u, facts()))));
@@ -1160,6 +1165,7 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
     },
     shown: (dlg) => {
       dlg.querySelector<HTMLElement>("[data-n-browse]")!.innerHTML = browse();
+      dlg.querySelector<HTMLElement>("[data-n-heading]")!.textContent = st.naming ? "Save Document Preset" : "Preset Details";
       for (const b of dlg.querySelectorAll<HTMLElement>("[data-n-tab]")) b.setAttribute("aria-selected", String(b.dataset["nTab"] === st.tab));
       const mb = Math.max(1, Math.round((st.w * st.h * 4 * Math.max(1, Number(v["layers"]))) / 1048576));
       dlg.querySelector("[data-n-facts]")!.innerHTML = st.naming ? "" : `<dt>Color Mode</dt><dd>RGB Color</dd><dt>Depth</dt><dd>8 bit</dd><dt>Size</dt><dd>${st.w} × ${st.h} px, about ${mb} MB</dd>`;
@@ -1182,7 +1188,7 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
         if (c) take(c);
         return true;
       }
-      if (el.closest("[data-n-save]")) {
+      if (el.closest('[data-row-act="name"]')) {
         st.naming = true;
         let n = 1;
         while (saved.some((p) => p.name === `Saved ${n}`)) n++;

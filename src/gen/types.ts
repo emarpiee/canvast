@@ -28,7 +28,7 @@ export type Setting = Base &
     /** A colour "#rrggbb"; with `hide`, "" means none (the eye of the panel). */
     | { readonly t: "colour"; readonly def: string; readonly hide?: true; /** The colour it takes when a hidden default is shown. */ readonly shown?: string }
     /** A line of text (kept when the field is left or Enter pressed). */
-    | { readonly t: "text"; readonly def: string; readonly max?: number }
+    | { readonly t: "text"; readonly def: string; readonly max?: number; /** A button after the field (a preset saved by its name): `data-row-act` names the row; its owner acts on the click. */ readonly act?: { readonly label: string; readonly icon: string } }
   );
 
 export interface Section {
