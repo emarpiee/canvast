@@ -1783,12 +1783,20 @@ export class Painting {
       this.underUsed++;
       this.drawStack(x, this.nodes.slice(kept.i), b);
     } else {
-      this.fillBackground(x, b);
-      // (the painting drawn: what is under the painted layer kept on the way where this drawing gets it right, so it is not drawn a second
-      // time while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
       const at = this.keepId ?? this.held?.top ?? this.active, u = at ? this.underFor(at, true) : null;
-      if (u && this.seedUnder(x, u, b, this.nodes)) this.drawStack(x, this.nodes.slice(u.i), b);
-      else this.drawStack(x, this.nodes, b);
+      if (u && this.blocksIn(b).every((q) => u.done.has(`${q.x0},${q.y0}`))) {
+        // (what is under the active layer kept already over all of the box, as after a stroke or on an undo: drawn from it, then the
+        // layers over it, as a stroke's step draws them: the same pixels)
+        x.drawImage(u.canvas, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+        this.underUsed++;
+        this.drawStack(x, this.nodes.slice(u.i), b);
+      } else {
+        this.fillBackground(x, b);
+        // (the painting drawn: what is under the painted layer kept on the way where this drawing gets it right, so it is not drawn a
+        // second time while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
+        if (u && this.seedUnder(x, u, b, this.nodes)) this.drawStack(x, this.nodes.slice(u.i), b);
+        else this.drawStack(x, this.nodes, b);
+      }
     }
     x.restore();
   }
@@ -2284,7 +2292,12 @@ export class Painting {
         // (a group drawn holding the layer painted: its layers under that one kept on the way, as `composeInto` keeps the painting's, so
         // they are not drawn a second time while the app rests)
         const at = this.held?.top ?? this.active, seed = at && n.id !== at ? this.innerFor(n, at, true) : null;
-        if (seed && this.seedUnder(cx, seed, b, kids)) this.drawStack(cx, kids.slice(seed.i), b);
+        if (seed && this.blocksIn(b).every((q) => seed.done.has(`${q.x0},${q.y0}`))) {
+          // (all of the box kept already, as after a stroke or on an undo: drawn from it, then the layers over the painted one)
+          cx.drawImage(seed.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          this.innerUsed++;
+          this.drawStack(cx, kids.slice(seed.i), b);
+        } else if (seed && this.seedUnder(cx, seed, b, kids)) this.drawStack(cx, kids.slice(seed.i), b);
         else this.drawStack(cx, kids, b);
       }
       src = c;
