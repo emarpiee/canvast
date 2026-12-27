@@ -204,7 +204,7 @@ interface Step {
   end: number;
   /** The picture where the step changed it, as it was before (`before`) and after (`after`, kept when it is undone): an undo or a redo of
    *  the newest step puts it back, as nothing else changed since, instead of putting the layers together again there. */
-  pics?: { before: Map<string, Canvas>; after: Map<string, Canvas> | null };
+  pics?: { before: Map<string, Canvas>; after: Map<string, Canvas> | null; /** the look's `epoch` they were kept in: another, and they are old */ epoch: number };
 }
 
 /** Cumulative undo, as the original's: older strokes merged into fewer steps (times in ms). */
@@ -1025,7 +1025,7 @@ export class Painting {
       last.after = after;
     } else {
       const now = Date.now();
-      const pics = strokes && this.beforePics && !this.stand && painted.length === 1 ? { before: this.beforePics, after: null } : undefined;
+      const pics = strokes && this.beforePics && !this.stand && painted.length === 1 && this.epoch === this.picsEpoch ? { before: this.beforePics, after: null, epoch: this.epoch } : undefined;
       // (only the newest step keeps its pictures: an undo past it puts the layers together as before)
       for (const st of this.undoSteps) if (st.pics) this.freePics(st);
       this.undoSteps.push({ title, before: this.head, after, strokes, ...(merge ? { merge } : {}), time: strokes ? (this.strokeAt ?? now) : now, end: now, ...(pics ? { pics } : {}) });
@@ -1082,6 +1082,7 @@ export class Painting {
         // (one step from before the first to after the second: the state between them is let go of, by both steps that held it)
         this.drop(src.after);
         this.drop(dst.before);
+        this.freePics(dst);
         st.splice(i - 1, 1, { ...dst, before: src.before, time: src.time, strokes: src.strokes + dst.strokes });
         st.splice(i, 1);
       }
@@ -1147,7 +1148,7 @@ export class Painting {
     if (!s) return null;
     if (this.undoSteps.at(-1)?.later) this.makeLater(s);
     // (the newest step undone just after it, nothing else changed: its picture from before put back)
-    if (s.pics && this.head === s.after) {
+    if (s.pics && this.head === s.after && this.picsGood(s.pics.epoch)) {
       const after = new Map<string, Canvas>();
       for (const k of s.pics.before.keys()) {
         const [x0, y0] = k.split(",").map(Number) as [number, number];
@@ -1184,7 +1185,7 @@ export class Painting {
     this.finishTool();
     const s = this.redoSteps.pop();
     if (!s) return null;
-    if (s.pics?.after && this.head === s.before) {
+    if (s.pics?.after && this.head === s.before && this.picsGood(s.pics.epoch)) {
       if (!this.restore(s.after, s.pics.after)) this.freePics(s);
     } else {
       if (s.pics) this.freePics(s);
@@ -1195,8 +1196,8 @@ export class Painting {
     return s.title;
   }
 
-  /** Make the painting as `s` holds it, redrawing only the squares that differ. */
-  /** With `pics`: the picture as it was in `s` where it differs, put back from them in place of putting the layers together, when only
+  /** Make the painting as `s` holds it, redrawing only the squares that differ.
+   *  With `pics`: the picture as it was in `s` where it differs, put back from them in place of putting the layers together, when only
    *  pixels changed; false when they could not be used (the look changed), the picture then put together as usual. */
   private restore(s: Snapshot, pics?: Map<string, Canvas>): boolean {
     const looked = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
@@ -1240,6 +1241,7 @@ export class Painting {
       this.picsUsed++;
       this.putPieces(pics);
       this.trimPics();
+      if (!this.stand) this.warmUnder();
       return true;
     }
     this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
@@ -1572,6 +1574,7 @@ export class Painting {
     const g = Math.ceil(1 / k), b = clampBox({ x0: Math.floor(box.x0) - g, y0: Math.floor(box.y0) - g, x1: Math.ceil(box.x1) + g, y1: Math.ceil(box.y1) + g }, this.width, this.height);
     if (!b) return null;
     if (this.beforePics) this.keepBefore(b);
+    this.rough = unite(this.rough, b);
     const x = ctxOf(this.compCanvas), w = b.x1 - b.x0, h = b.y1 - b.y0;
     x.save();
     x.globalCompositeOperation = "copy";
@@ -1737,6 +1740,21 @@ export class Painting {
   }
   /** The picture's pieces as they were before the stroke being painted changed them (null: none kept, as it changed too much). */
   beforePics: Map<string, Canvas> | null = null;
+  /** The `epoch` when `beforePics` was begun. */
+  private picsEpoch = 0;
+  /** Where the picture shows a small copy enlarged (`showSmall`), until drawn again there (null: nowhere). */
+  private rough: Box | null = null;
+  /** The pieces a stroke about to be painted changes kept from now on; not while the picture is rough somewhere. */
+  startPics(): void {
+    this.dropBefore();
+    if (this.rough) return;
+    this.beforePics = new Map();
+    this.picsEpoch = this.epoch;
+  }
+  /** Whether pieces kept in `epoch` are still the picture: the same look, nothing shown in place of a layer, nothing rough. */
+  private picsGood(epoch: number): boolean {
+    return epoch === this.epoch && !this.stand && !this.rough;
+  }
   /** How many undos and redos put a step's picture back (for tests). */
   picsUsed = 0;
   /** The pieces of `b` (null: all of the picture) not kept yet copied before they are drawn again; past half of the picture, none. */
@@ -1766,14 +1784,13 @@ export class Painting {
   private putPieces(m: Map<string, Canvas>): void {
     const x = ctxOf(this.compCanvas);
     let box: Box | null = null;
-    x.save();
-    x.globalCompositeOperation = "copy";
+    // (each piece cleared, then drawn: `copy` would empty the picture round it too)
     for (const [k, c] of m) {
       const [x0, y0] = k.split(",").map(Number) as [number, number];
+      x.clearRect(x0, y0, c.width, c.height);
       x.drawImage(c, x0, y0);
       box = unite(box, { x0, y0, x1: x0 + c.width, y1: y0 + c.height });
     }
-    x.restore();
     this.onChange(box);
   }
   private freePics(s: Step): void {
@@ -1862,6 +1879,8 @@ export class Painting {
   private drawComp(box: Box | null, readers: ReadonlySet<LayerMeta> | null = null): void {
     const wide = this.wide(readers);
     const b = box && !wide ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
+    const r = this.rough;
+    if (r && b.x0 <= r.x0 && b.y0 <= r.y0 && b.x1 >= r.x1 && b.y1 >= r.y1) this.rough = null;
     // (a filter layer reading round, as the original's: all drawn as far round the box as the filters reach, on a sheet of its own, and
     // only the box put on the picture: what is round it is right only for the filters under it)
     const reach = box && !wide ? this.filterLayersReach() : 0;
@@ -3133,7 +3152,7 @@ export class StrokeSession {
       // where the stroke went still shows the layer, and a large layer is never copied whole when the pen goes down)
       p.standIn({ id: layer.id, canvas: this.shown, ensure: (b) => this.ensure(b) });
       // (the picture where the stroke will change it, kept as it is now, for its undo)
-      if (layer !== SELECTION_NODE) p.beforePics = new Map();
+      if (layer !== SELECTION_NODE) p.startPics();
     }
   }
 

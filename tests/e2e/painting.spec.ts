@@ -4985,7 +4985,11 @@ test.describe("the Painting view", () => {
       await p.keyboard.press("Control+Shift+z");
       expect(await look(), `${name}: redo`).toBe(after);
     };
+    // (the newest stroke's undo and redo put its kept picture back)
+    const picsUsed = async (): Promise<number> => ((await state(p)) as unknown as { under: { picsUsed: number } }).under.picsUsed;
+    const pics = await picsUsed();
     await undoable("a stroke", () => stroke(p, [[100, 100, 1], [700, 500, 1]]));
+    expect((await picsUsed()) - pics).toBe(2);
     await undoable("a new layer", () => command(p, "painting.layerNew"));
     await undoable("a stroke on it", () => stroke(p, [[100, 500, 1], [700, 100, 1]], { colour: "#0000ff" }));
     // (the blue line softened, then smeared out to its right)
