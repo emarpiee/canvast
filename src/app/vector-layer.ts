@@ -19,11 +19,18 @@ import { addCanvasView, dropBarActions, focusCanvasView, focusedCanvasView, setB
 import { createFocusCycle } from "../interaction/item-navigation";
 import type { TextEditor } from "../ui/text-editor";
 import { pressCommand } from "../commands/registry";
+import { KEY_COMMANDS, comboOfEvent } from "../settings/keymap";
+
+/** Whether one of the canvas's tools listens for a key (the combo its handlers hear, after the keymap). */
+const canvasTakes = (e: KeyboardEvent): boolean => {
+  const c = comboOfEvent(e);
+  return !!c && KEY_COMMANDS.some((k) => k.scope === "canvas" && k.internal.includes(c));
+};
 
 /** Where a painting is seen (the painting's own words, src/painting/app.ts `ViewPose`; not imported: only its host reaches into it). */
 interface ViewPose { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }
 interface VectorEditOptions { stage: HTMLElement; tools: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; picked(hex: string): void; snapBoxes(): ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number }>; posed(p: ViewPose): void }
-interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(): boolean; fill(hex: string): boolean; info(): { tool: string; items: number }; close(): void }
+interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(e?: KeyboardEvent): boolean; fill(hex: string): boolean; info(): { tool: string; items: number }; close(): void }
 
 /** A view of a canvas's parts, as the canvas's wiring takes them (app/main.ts `ViewParts`). */
 export interface VectorViewParts { doc: DocumentStore; view: ViewState; editor: EditorState; index: FrameIndex; focus: { tap(): void }; labels: () => ItemLabel[]; active: () => boolean }
@@ -218,7 +225,8 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
           editor.select(keep.filter((k) => doc.get(k)));
           engine.invalidate();
         },
-        keys: () => here && focusedCanvasView() === id,
+        // (a key none of the canvas's tools listens for, Tab among them, is the painting's view's, but not while text is typed here)
+        keys: (e) => here && focusedCanvasView() === id && (!e || text.isOpen || canvasTakes(e)),
         fill(hex) {
           const sel = [...editor.selection].filter((k) => fillOf(k) !== undefined);
           if (!sel.length) return false;

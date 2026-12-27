@@ -55,7 +55,7 @@ import { cleanSmartPatch, SMART_PATCH_DEFAULTS, type SmartPatchOptions } from ".
 import { cleanShape, SHAPE_DEFAULTS, SHAPE_TOOLS, type ShapeOptions, type ShapeTool } from "./shape-options";
 import { cleanEnclose, cleanFill, cleanSelect, ENCLOSE_DEFAULTS, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type EncloseOptions, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { type LayerClip } from "./ops";
-import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
+import { KEY_GROUPS, PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 import { ConstrainedRect, CROP_DEFAULTS, cleanCrop, decorationLines, handleAt, handleCentres, qRound, type CropOptions, type Handle, type IRect } from "./crop";
 import { exactBox } from "./select-filters";
 import { addPatternFile, addTipFile, brushFromPreset } from "./brush-file";
@@ -284,8 +284,9 @@ export interface VectorEditor {
   pose(p: ViewPose): void;
   /** The items changed outside it (undo, redo). */
   items(json: string): void;
-  /** Whether the app's tools have the keys. */
-  keys(): boolean;
+  /** Whether the app's tools have the keys; with a key, whether they take that one (a key none of their tools listens for is left to the
+   *  painting's view, while no text is typed there). */
+  keys(e?: KeyboardEvent): boolean;
   /** The selected shapes filled with a colour, by the app's own fill (false: nothing is selected there). */
   fill(hex: string): boolean;
   /** For tests: the tool in use there and how many items it holds. */
@@ -6939,7 +6940,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- keys
   /** Whether a key is the view's: while it is shown, wherever the focus is but in a field, a dialog or a menu of the page's. */
   const ours = (e: KeyboardEvent): boolean => {
-    if (vectorEd?.ed.keys()) return false; // (the app's own tools on a vector layer have the keys: theirs, as on the canvas)
+    // (the app's own tools on a vector layer have the keys: theirs, as on the canvas; but the painting's view keys they have no use for
+    // (Tab's Show Canvas Only, Full Screen, the view's turns) stay the painting's, so the view can always be left as it was entered)
+    const ved = vectorEd?.ed;
+    if (ved?.keys() && (ved.keys(e) || keyTable.get(comboOf(e))?.group !== KEY_GROUPS.view)) return false;
     const t = e.target as HTMLElement | null;
     if (!shown || !t) return false;
     // (a field typed in keeps its keys; a slider or a list keeps its arrows and letters, but Ctrl+Z and the other Ctrl keys are the view's,

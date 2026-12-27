@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.549 — Tab leaves Canvas Only on a vector layer (2026-12-27)
+
+- **Fixed:** on a vector layer, `Tab` did not leave **Show Canvas Only**: the vector tools held every key, Tab too. The painting's view keys the vector tools have no use for (Tab, Full Screen, the view's turns) are the painting's again there, unless text is being typed; Canvas Only also hides the vector layer's top bar, as it hides the options bar ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `VectorEditor.keys(e?)`: with a key, whether the canvas's tools take it (`canvasTakes` in src/app/vector-layer.ts: a `canvas`-scope `KEY_COMMANDS` internal combo, or text open); the painting's `ours` keeps a View-group key when they do not. CSS `.pt-view.co-toolbar .pt-vector > #toolbar` hidden. painting.spec.ts: the vector layer test presses Tab twice with the new shape selected.
+
 ## 1.4.548 — New Document laid out as PhotoCraft's (2026-12-27)
 
 - **Changed:** **New painting** opens **New Document** laid out as PhotoCraft's: tabs of presets (Recent with the clipboard's picture and the documents made last, Saved, Photo, Print, Art & Illustration, Web, Mobile, Film & Video) over a grid of cards, each a page of its shape with its size; beside them the details (name and **Save Preset**, width, height and resolution with their units, orientation, colour mode and depth, **Background Contents** with its swatch) and folded **Advanced Options**; **Close** and **Create**. Saved keeps named presets, which can be deleted ([The Painting view](MANUAL.md#the-painting-view)).

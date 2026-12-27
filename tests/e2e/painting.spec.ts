@@ -2462,6 +2462,16 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await own()).items).toBe(1);
     await expect.poll(async () => (await layers()).at(-1)!.items).toBe(1);
+    // (Tab, with the shape just made selected and the vector tools holding the keys: Show Canvas Only hides the layer's bars too, and Tab
+    // again leaves it: the tools have no use for Tab, so it stays the painting's view's)
+    const canvasOnly = async (): Promise<boolean> => ((await state(p)) as unknown as { canvasOnly: boolean }).canvasOnly;
+    await p.keyboard.press("Tab");
+    await expect.poll(canvasOnly).toBe(true);
+    await expect(vec.locator("#toolbar"), "the vector layer's top bar is hidden in canvas only").toBeHidden();
+    await p.keyboard.press("Tab");
+    await expect.poll(canvasOnly).toBe(false);
+    await expect.poll(shownTop, { timeout: 3_000 }).toBe("bar");
+    expect((await own()).items).toBe(1);
     // (the magnet catches on the painting's edges too: a shape begun 4 px in from its corner starts on it)
     const c0 = await screenOf(p, 4, 4), c1 = await screenOf(p, 100, 80);
     await p.mouse.move(c0.x, c0.y);
