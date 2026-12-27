@@ -96,6 +96,8 @@ async function opt(p: Page, role: Parameters<Page["getByRole"]>[0], o: Parameter
     if (!(await pop.count())) return;
     await p.keyboard.press("Escape");
     await expect(pop).toHaveCount(0);
+    // (Escape gives the focus back to the chip: taken off it, so the next key is the painting's, not the chip's)
+    await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   };
   await close();
   const chips = p.locator("[data-optbar] .vchip:not(.vchip-part)");
@@ -3300,7 +3302,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).width).toBe(800);
     await expect.poll(async () => (await crop()).rect).toEqual({ x: 100, y: 100, w: 300, h: 200 });
     // the Crop button in the options bar crops again
-    await p.locator("[data-optbar]").getByRole("button", { name: "Crop" }).click();
+    await p.locator("[data-optbar] .vchip-part").and(p.getByRole("button", { name: "Crop" })).click(); // (the button, not the Crop chip)
     await expect.poll(async () => (await state(p)).width).toBe(300);
     // the right button: the tool's own menu, not the pie
     const m = await screenOf(p, 150, 100);
@@ -6019,7 +6021,7 @@ test.describe("the Painting view", () => {
     await rw.getByRole("button", { name: "Close" }).click();
     // (the layout loads from its file now: it is no longer saved here)
     await command(p, "painting.workspace", { load: "Mine" });
-    expect((await where())["colour"]).toMatch(/^float/);
+    expect((await where())["recorder"]).toMatch(/^float/);
   });
   test("dockers keep their place: a panel scrolled down stays there when a tab of its own or another group is pressed, when it is shown again, and when the panels are drawn again", async ({ app }) => {
     const p = app.page;
