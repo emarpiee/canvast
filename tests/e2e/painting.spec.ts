@@ -720,6 +720,23 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     for (let i = 0; i < 8 && (await state(p)).layers.find((l) => l.id === src)!.masks; i++) await command(p, "painting.undo");
     expect((await state(p)).layers.find((l) => l.id === src)!.masks).toBeUndefined();
+    // a mask dragged onto another layer's row becomes its mask, as the original's; Move up at the top of its masks keeps it there
+    await command(p, "painting.layerPick", { layer: src });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    const tm = (await state(p)).active as string;
+    const other = (await state(p)).layers.find((l) => l.kind === "paint" && l.id !== src && l.name !== "Paper")!.id;
+    expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.layerUp", {}, "test"))).ok).toBe(false);
+    expect((await state(p)).layers.find((l) => l.id === src)!.masks!.map((m) => m.id)).toEqual([tm]);
+    const mFrom = (await panel.locator(`[data-layer="${tm}"] .pt-layer-name`).boundingBox())!, mTo = (await panel.locator(`[data-layer="${other}"] .pt-layer-name`).boundingBox())!;
+    await p.mouse.move(mFrom.x + 5, mFrom.y + mFrom.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(mTo.x + 5, mTo.y + mTo.height / 2, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).layers.find((l) => l.id === other)!.masks?.map((m) => m.id)).toEqual([tm]);
+    expect((await state(p)).layers.find((l) => l.id === src)!.masks).toBeUndefined();
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect((await state(p)).layers.every((l) => !l.masks)).toBe(true);
     // the right-click menu, as in the original
     await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
     const op = p.getByRole("menu", { name: "Layer" });
@@ -4427,7 +4444,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fill", {});
     await command(p, "painting.selectNone", {});
     await command(p, "painting.layerKind", { kind: "clone", source: (await state(p)).active });
-    const shown = async (x: number, y: number): Promise<number> => ((await pixel(p, x, y)) ?? [255, 255, 255, 255])[0]!;
+    const shown = async (x: number, y: number): Promise<number> => ((await pixel(p, x, y)) ?? [255, 255, 255, 255])[1]!; // (green: the paint is red)
     expect(await shown(420, 50)).toBe(255);
     await command(p, "painting.layerShift", { dx: -100, dy: 0 });
     // (the whole painting is drawn again a moment after)

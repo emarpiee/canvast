@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.519 — Masks can be dragged to another layer (2026-12-27)
+
+- **Fixed:** in the painting tool, a mask can be dragged in the Layers panel, as the original's: onto another layer, it becomes that layer's mask; above or below another mask, it changes their order. Masks could not be dragged at all ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, **Move up** on a layer's top mask (or **Move down** on its lowest) leaves it where it is; it was moved out of its layer into the list of layers, where it was no longer drawn ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `moveLayers` sends masks to `moveMasks` (onto a layer, or beside a mask in its layer's list); `moveLayer` stops a mask at either end of its list. layers-panel.ts `dropAt` takes the dragged ids: masks drop onto any layer row or beside a mask row, layers never on a mask row. Extended the Layers panel test (a mask dragged onto another layer, Move up at the top). The Move tool test reads green for its red clone.
+
 ## 1.4.518 — The Fill tool, Clear and filters work on masks (2026-12-27)
 
 - **Fixed:** in the painting tool, a transparency, filter or selection mask can be changed with every tool that changes pixels, as the original's: the Fill tool, the gradient, the shape tools, Enclose and fill, Fill with colour or pattern, Stroke Selection, Clear (`Delete`) and the Filter menu (a blur softens the mask's edge). They said "You cannot use this tool with the selected layer type" or "Pick a paint layer"; only the brushes worked ([The Painting view](MANUAL.md#the-painting-view)).

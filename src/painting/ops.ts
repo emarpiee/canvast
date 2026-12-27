@@ -312,7 +312,8 @@ export function moveLayer(p: Painting, id: string, dir: "up" | "down"): Done {
   if (!f) return no("There is no such layer.");
   const { list, index, parent } = f;
   const next = dir === "up" ? list[index + 1] : list[index - 1];
-  if (!next && !parent) return no(dir === "up" ? "It is at the top already." : "It is at the bottom already.");
+  // (a mask moves among its layer's masks only, as the original's: past the end it stays)
+  if (!next && (!parent || f.node.kind === "mask")) return no(dir === "up" ? "It is at the top already." : "It is at the bottom already.");
   p.change(dir === "up" ? "Move layer up" : "Move layer down", () => {
     list.splice(index, 1);
     if (next?.kind === "group" && next.children) {
@@ -999,6 +1000,8 @@ export function deleteLayers(p: Painting, ids: readonly string[]): Done {
  * it (a group: on top of its layers). Several keep their order. A group never goes into itself.
  */
 export function moveLayers(p: Painting, ids: readonly string[], target: string, where: "above" | "below" | "into"): Done {
+  const masks = ids.filter((id) => id !== target && p.find(id)?.node.kind === "mask");
+  if (masks.length) return moveMasks(p, masks, ids.length - masks.length, target, where);
   const list = outermost(p, ids).filter((id) => id !== target);
   const t = p.find(target);
   if (!t || !list.length) return no("There is no such layer.");
@@ -1019,6 +1022,34 @@ export function moveLayers(p: Painting, ids: readonly string[], target: string, 
       const at = p.find(target)!;
       at.list.splice(where === "above" ? at.index + 1 : at.index, 0, ...nodes);
     }
+  });
+  return { ok: true };
+}
+
+/**
+ * Masks dragged in the Layers panel, as the original's: onto a layer (any part of its row), they become its masks, over those it has;
+ * above or below another mask, they go there among that layer's masks. Several keep their order.
+ */
+function moveMasks(p: Painting, ids: readonly string[], layers: number, target: string, where: "above" | "below" | "into"): Done {
+  if (layers) return no("Move masks or layers, not both at once.");
+  const t = p.find(target);
+  if (!t) return no("There is no such layer.");
+  const onto = t.node.kind === "mask" ? t.parent : t.node;
+  if (!onto) return no("A mask goes on a layer.");
+  // (lowest first, as a layer's masks are kept)
+  const order = (id: string): number => p.find(id)!.index;
+  const list = [...ids].sort((a, b) => order(a) - order(b));
+  p.change(list.length > 1 ? "Move masks" : "Move mask", () => {
+    const nodes = list.map((id) => {
+      const f = p.find(id)!;
+      f.list.splice(f.index, 1);
+      if (f.parent && !f.parent.masks?.length) delete f.parent.masks;
+      return f.node;
+    });
+    if (t.node.kind === "mask") {
+      const at = p.find(target)!;
+      at.list.splice(where === "below" ? at.index : at.index + 1, 0, ...nodes);
+    } else (onto.masks ??= []).push(...nodes);
   });
   return { ok: true };
 }

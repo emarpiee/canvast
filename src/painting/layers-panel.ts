@@ -574,7 +574,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     drag.on = true;
     c.el.classList.add("is-dragging");
     for (const r of c.el.querySelectorAll(".is-drop-above, .is-drop-below, .is-drop-into")) r.classList.remove("is-drop-above", "is-drop-below", "is-drop-into");
-    const hit = dropAt(e.clientX, e.clientY);
+    const hit = dropAt(e.clientX, e.clientY, drag.ids);
     hit?.row.classList.add(`is-drop-${hit.where}`);
   });
   // view-state: (let go: moved there with painting.layersMove)
@@ -584,14 +584,18 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     if (!d?.on) return;
     c.el.classList.remove("is-dragging");
     for (const r of c.el.querySelectorAll(".is-drop-above, .is-drop-below, .is-drop-into")) r.classList.remove("is-drop-above", "is-drop-below", "is-drop-into");
-    const hit = dropAt(e.clientX, e.clientY);
+    const hit = dropAt(e.clientX, e.clientY, d.ids);
     if (hit && !d.ids.includes(hit.id)) c.run("layersMove", { ids: d.ids, target: hit.id, where: hit.where });
   });
-  function dropAt(x: number, y: number): { row: HTMLElement; id: string; where: "above" | "below" | "into" } | null {
+  /** Where dragged layers would go: above, below or into a group; dragged masks onto a layer (into) or above or below another mask. */
+  function dropAt(x: number, y: number, ids: readonly string[]): { row: HTMLElement; id: string; where: "above" | "below" | "into" } | null {
     const p = c.painting();
     const row = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-layer]");
-    if (!row || !p || !c.el.contains(row) || row.classList.contains("is-mask")) return null;
+    if (!row || !p || !c.el.contains(row)) return null;
+    const masks = ids.some((id) => p.find(id)?.node.kind === "mask"), onMask = row.classList.contains("is-mask");
+    if (onMask && !masks) return null;
     const r = row.getBoundingClientRect(), k = (y - r.top) / r.height, id = row.dataset["layer"]!;
+    if (masks && !onMask) return { row, id, where: "into" };
     const isGroup = p.find(id)?.node.kind === "group";
     return { row, id, where: isGroup && k > 0.3 && k < 0.7 ? "into" : k < 0.5 ? "above" : "below" };
   }
