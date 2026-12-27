@@ -812,6 +812,14 @@ export class Painting {
     this.scratchLater();
     return (this.scratchPair ??= [makeCanvas(this.width, this.height), makeCanvas(this.width, this.height)]);
   }
+  /**
+   * The pen over the painting, a stroke may begin: the stroke's sheets kept (made again if let go) and the spare sheets kept a few seconds
+   * more. Let go 3 s after a stroke and made again as the pen went down, every stroke after a rest began late.
+   */
+  keepSheets(): void {
+    this.scratch();
+    if (this.groupPool.length) this.poolLater();
+  }
   private scratchWait = 0;
   /** The stroke's sheets given back a few seconds after the last stroke (as the spare sheets are): a still painting holds none of them. */
   private scratchLater(): void {
@@ -2273,7 +2281,10 @@ export class Painting {
     if (c.width === this.width && c.height === this.height && this.groupPool.length < 8) this.groupPool.push(c);
     // (one more than is kept: its pixels given back at once; left to the browser's clean-up, a big painting's drawing held gigabytes)
     else freeCanvas(c);
-    // (kept for the next draw, given back a few seconds after the last: a still painting holds no spare sheet of its size)
+    this.poolLater();
+  }
+  /** The spare sheets kept for the next draw, given back a few seconds after the last: a still painting holds no spare sheet of its size. */
+  private poolLater(): void {
     clearTimeout(this.poolWait);
     this.poolWait = setTimeout(() => {
       for (const p of this.groupPool) freeCanvas(p);

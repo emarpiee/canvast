@@ -4681,7 +4681,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const idle = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     // (and the stroke's two sheets kept while the pen is over the painting: let go after a rest and made again as the pen went down, every
     // stroke after a rest began late)
-    const run = (): void => void ((copySoon = 0), copyBefore(), !live && !turns.length && painting?.scratch());
+    const run = (): void => void ((copySoon = 0), copyBefore(), !live && !turns.length && painting?.keepSheets());
     copySoon = idle ? idle(run, { timeout: 500 }) : (setTimeout(run, 50) as unknown as number);
   }
   /** Points painted on the preview, shown at the next frame. */
@@ -4754,7 +4754,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!l.s) return;
     const t0 = performance.now(), came = l.s.busy ? l.layingCame : l.came[0], waited = came === undefined ? 0 : t0 - came;
     // (behind the pen: the preview shows it at once; while the pen draws, the stroke in full keeps to a short part of each frame)
-    if (!l.pre && waited > ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs ?? PREVIEW_AFTER_MS)) startPreview(l);
+    // (at once when the copy is ready and as sharp as the view shows the painting: it then looks as the stroke in full; else only once
+    // behind the pen. Begun only once behind, every big brush's stroke began late by that wait)
+    const after = (globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs ?? (pv?.ready && pv.k >= pose.zoom * (window.devicePixelRatio || 1) ? 0 : PREVIEW_AFTER_MS);
+    if (!l.pre && waited >= after) startPreview(l);
     // (with a preview showing it, the stroke in full is out of sight: a short part of each frame always, the view kept smooth; it has
     // no one waiting on it but a command, which waits its turn)
     const paintMs = l.pre ? PAINT_MS : clamp(waited / 2, PAINT_MS, PAINT_MOST), showMs = clamp((paintMs * SHOW_MOST) / PAINT_MOST, SHOW_MS, SHOW_MOST);
