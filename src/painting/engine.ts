@@ -1053,7 +1053,7 @@ export class Painting {
   }
   change<T>(title: string, fn: () => T, strokes = 0, /** Merged into the last step when that step has the same key (a slider dragged), as the original's. */ merge?: string): T {
     this.finishTool();
-    const was = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
+    const was = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join(), headWas = this.head;
     const out = fn();
     const box = this.dirtyBox(), painted = [...this.dirty.keys()];
     for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
@@ -1088,6 +1088,7 @@ export class Painting {
       this.onChange(this.grown(box, this.readersOf(shown.id)));
       if (!this.stand) this.warmUnder();
     } else this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
+    this.follow(headWas, box, painted, changed);
     this.trimPics();
     return out;
   }
@@ -1276,10 +1277,12 @@ export class Painting {
     this.refImages = s.refImages.map(cloneRef);
     this.guides = { ...this.guides, h: [...s.guides.h], v: [...s.guides.v] };
     this.background = [...s.background];
+    const headWas = this.head;
     this.drop(this.head);
     s.refs++;
     this.head = s;
     const changed = this.look() !== looked;
+    this.follow(headWas, box, painted, changed);
     if (pics && !changed) {
       this.picsUsed++;
       this.putPieces(pics);
@@ -1676,7 +1679,46 @@ export class Painting {
     // preview saved, every layer drawn small at once: 14 s on a big file)
     if (this.wide() || this.bank.bytes - this.historyBytes() > PREVIEW_MOST) return null;
     const copy = this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)), true);
+    // (it keeps no undo of its own: its strokes are previews, the painting's undo is the one)
+    copy.undoKept = 0;
+    this.follower = { copy, of: this.head };
     return { copy, ready: copy.ready(false).then((c) => (this.thickInto(c), c)) };
+  }
+  /**
+   * The preview's small copy (`previewCopyLater`) kept the same as this painting from stroke to stroke: each change of pixels alone
+   * (a stroke kept, its undo and redo) is drawn small into it where it changed, so the next stroke's preview needs no new copy (made
+   * again for every stroke, a big brush's strokes each began late by as long as the copy took). Any other change lets it go.
+   */
+  private follower: { copy: Painting; of: Snapshot } | null = null;
+  /** The copy is this painting as it is now (made by `previewCopyLater` and kept the same since). */
+  follows(copy: Painting): boolean {
+    return this.follower?.copy === copy && this.follower.of === this.head && !copy.disposed;
+  }
+  /** The copy brought to the painting's new state `was` → now, where only `painted` layers' pixels changed in `box`; else let go. */
+  private follow(was: Snapshot, box: Box | null, painted: readonly string[], looks: boolean): void {
+    const f = this.follower;
+    if (!f) return;
+    this.follower = null;
+    if (f.of !== was || looks || f.copy.disposed || f.copy.stand) return;
+    if (box && painted.length) {
+      const c = f.copy, kx = c.width / this.width, ky = c.height / this.height;
+      const sb = clampBox({ x0: Math.floor(box.x0 * kx) - 1, y0: Math.floor(box.y0 * ky) - 1, x1: Math.ceil(box.x1 * kx) + 1, y1: Math.ceil(box.y1 * ky) + 1 }, c.width, c.height);
+      const pairs = painted.map((id) => [this.canvases.peek(id), c.canvases.peek(id), id] as const);
+      if (pairs.some(([a, b]) => !a || !b)) return;
+      if (sb)
+        c.change("Follow", () => {
+          for (const [from, to, id] of pairs) {
+            // (the whole layer drawn small inside the box, as the copy was made: the same pixels as a copy made now)
+            clipTo(ctxOf(to!), sb, () => {
+              const x = ctxOf(to!);
+              x.clearRect(sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+              x.drawImage(from!, 0, 0, c.width, c.height);
+            });
+            c.touched(id, sb);
+          }
+        });
+    }
+    this.follower = { copy: f.copy, of: this.head };
   }
   /** The box of a copy `k` times this painting's size (its picture `pic`), shown in place of this picture there, a pixel wider for its
    *  smoothing, until the picture is made again there (`recompose`). */
