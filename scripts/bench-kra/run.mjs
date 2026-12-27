@@ -119,6 +119,8 @@ const stroke = async () => {
 await run("painting.brush", { id: "round-soft" }).catch(() => undefined);
 await run("painting.layerPick", { layer: layers.find((l) => l.name === "Layer 3")?.id ?? layers[0].id }).catch(() => undefined);
 await step("stroke", stroke);
+// (STROKES: more strokes in a row, as a person paints on: what memory they leave, and whether it is given back)
+for (let i = 2; i <= Number(process.env.STROKES ?? 1); i++) await step(`stroke ${i}`, stroke);
 // Each part hidden in turn: the painting drawn without it, a stroke and ten idle seconds; the part that changes them most is the cause
 // (PARTS: only the parts named, comma-separated, as a comparison of two builds runs a few)
 const only = process.env.PARTS ? new Set(process.env.PARTS.split(",")) : null;

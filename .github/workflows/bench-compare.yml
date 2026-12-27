@@ -35,7 +35,8 @@ jobs:
       - name: Time both, this branch first, then the base
         env:
           OPEN_LIMIT: "600000"
-          PARTS: groups,passthrough
+          PARTS: ${{ vars.BENCH_PARTS || 'groups,passthrough' }}
+          STROKES: "12"
         run: |
           for b in head base; do
             echo "=== $b"
