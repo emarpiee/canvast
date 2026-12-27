@@ -4534,7 +4534,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * copy of the painting a half, a quarter or an eighth its size, a dab there as quick as the pen, and shown over the picture; the stroke
    * in full goes on behind it and replaces it once it is all painted. Strokes begun meanwhile are previewed there too, in turn.
    */
-  let pv: { p: Painting; k: number; changed: Box | null; frame: number; ready: boolean; of: object } | null = null;
+  let pv: { p: Painting; k: number; changed: Box | null; frame: number; ready: boolean; stale?: boolean } | null = null;
   /** Commands given while strokes still paint, each run once the stroke before it is kept (`after`), before the strokes begun after it. */
   const afterStrokes: Array<{ after: Live; run: () => void }> = [];
   let runningAfter = false;
@@ -4555,6 +4555,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (l.preBox) box = unite(box, l.preBox);
       dropPreview(l);
     }
+    // (the small copy holds their previews, never kept in full: made again)
+    dropCopy();
     if (box) p.recompose(box);
     for (const l of list) {
       const pts = l.fed.slice(), style = l.style;
@@ -4605,26 +4607,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // in full but missing there was covered by the copy's older picture wherever another stroke's preview showed)
     const cannot = (t: Live): boolean => !!t.style.hands?.length || !!t.style.clone;
     if (l.pre || !p || cannot(l) || turns.some(cannot) || p.onSelection) return;
-    // (a copy made for an earlier state of the painting and not in use: let go, a new one made)
-    if (pv && pv.of !== p.revision && !turns.some((t) => t.pre)) {
-      if (pv.frame) cancelAnimationFrame(pv.frame);
-      pv.p.dispose();
-      pv = null;
-    }
-    const k = pv?.k ?? previewScale(l.style.size);
-    if (!k) return;
-    if (!pv) {
-      // (made while the app is free, a band at a time: until it is, the stroke goes on without a preview, as a small brush's does; a
-      // big file's copy made at once stopped the stroke for as long as its picture took)
-      const made = p.previewCopyLater(k);
-      if (!made) return;
-      const copy = made.copy, v = { p: copy, k, changed: null as Box | null, frame: 0, ready: false, of: p.revision };
-      pv = v;
-      copy.onChange = (b) => void (v.changed = b ? (v.changed ? unite(v.changed, b) : b) : { x0: 0, y0: 0, x1: copy.width, y1: copy.height });
-      void made.ready.then(() => void (v.ready = true));
-      return;
-    }
-    if (!pv.ready) return;
+    // (a copy no longer the painting as it is and not in use: let go; never made while a stroke paints, as it would hold the stroke's first
+    // dabs: it is made before the pen goes down, `copyBefore`)
+    if (pv && (pv.stale || !p.follows(pv.p))) dropCopy();
+    if (!pv?.ready) return;
     // (in the order they were drawn, so they lie over each other there as they will in full)
     for (const t of turns) if (!t.pre) beginPreview(t);
     if (!l.pre) beginPreview(l);
@@ -4645,6 +4631,43 @@ export function createPainting(host: PaintingHost): PaintingApp {
       v.p.change("Preview", () => void pre.end(), 1);
       l.preEnded = true;
     }
+  }
+  /** The small copy let go (marked to be, while another stroke's preview is still on it). */
+  function dropCopy(): void {
+    if (!pv) return;
+    if (turns.some((t) => t.pre)) return void (pv.stale = true);
+    if (pv.frame) cancelAnimationFrame(pv.frame);
+    pv.p.dispose();
+    pv = null;
+  }
+  /**
+   * The small copy made ready before the pen goes down (the pen over the painting with a big brush, then at the latest as it goes down):
+   * kept the same as the painting from stroke to stroke (`Painting.follows`), each stroke's preview begins with its first dabs. Made again
+   * at each stroke, as it was, every big brush's stroke began late by as long as the copy took.
+   */
+  function copyBefore(): void {
+    const p = painting;
+    if (!p || live || turns.length || p.onSelection || brush().kind === "clone") return;
+    const k = previewScale(sizeOf(brush()));
+    if (pv && !pv.stale && p.follows(pv.p) && (pv.k === k || !k)) return;
+    dropCopy();
+    if (!k) return;
+    // (its picture made while the app is free, a band at a time: until it is, a stroke goes on without a preview, as a small brush's
+    // does; a big file's copy made at once stopped the app for as long as its picture took)
+    const made = p.previewCopyLater(k);
+    if (!made) return;
+    const copy = made.copy, v = { p: copy, k, changed: null as Box | null, frame: 0, ready: false };
+    pv = v;
+    copy.onChange = (b) => void (v.changed = b ? (v.changed ? unite(v.changed, b) : b) : { x0: 0, y0: 0, x1: copy.width, y1: copy.height });
+    void made.ready.then(() => void (v.ready = true));
+  }
+  let copySoon = 0;
+  /** `copyBefore` once the app is free (the pen moving over the painting). */
+  function copyWhenFree(): void {
+    if (copySoon) return;
+    const idle = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const run = (): void => void ((copySoon = 0), copyBefore());
+    copySoon = idle ? idle(run, { timeout: 500 }) : (setTimeout(run, 50) as unknown as number);
   }
   /** Points painted on the preview, shown at the next frame. */
   function preview(l: Live, pts: readonly StrokePoint[]): void {
@@ -4692,15 +4715,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       showingPreview = false;
     }
   }
-  /** The preview of a stroke shown in full let go; the small copy too once no stroke has one. */
+  /** The preview of a stroke shown in full let go (the small copy is kept: it follows the painting). */
   function dropPreview(l: Live): void {
     l.pre = null;
     l.preBox = null;
-    if (pv && !turns.some((t) => t.pre)) {
-      if (pv.frame) cancelAnimationFrame(pv.frame);
-      pv.p.dispose();
-      pv = null;
-    }
   }
   function enqueue(l: Live, pts: readonly StrokePoint[]): void {
     const now = performance.now();
@@ -5804,6 +5822,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const cloneFrom = cloneFor(brush(), hx, hy);
     if (typeof cloneFrom === "string") return flash(cloneFrom);
     const style: StrokeStyle = { ...styleNow(), ...(hands ? { hands } : {}), ...(cloneFrom ? { clone: cloneFrom } : {}) };
+    // (the small copy for the preview, of the painting before this stroke)
+    if (!behind) copyBefore();
     const why = behind ? null : p.begin(style);
     if (typeof why === "string") return flash(why);
     const s = why;
@@ -5910,12 +5930,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (its preview let go first: the stroke shown in full replaces it, the picture made again where the preview was)
     const was = l.preBox;
     turns.splice(turns.indexOf(l), 1);
-    // (a small copy still being made misses this stroke where it was made already: made again for the next preview)
-    if (pv && !pv.ready && !l.pre && !turns.some((t) => t.pre)) {
-      if (pv.frame) cancelAnimationFrame(pv.frame);
-      pv.p.dispose();
-      pv = null;
-    }
     dropPreview(l);
     const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
     host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}), ...(l.dyna ? { dynamic: true } : {}) });
@@ -5940,6 +5954,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       turns.shift();
       const box = l.preBox;
       if (l === live) cancelStroke();
+      // (its preview stays on the small copy, the stroke never kept: the copy made again)
+      if (l.pre) (dropPreview(l), dropCopy());
       dropPreview(l);
       if (box) p?.recompose(box);
       runAfter(l);
@@ -5955,7 +5971,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     live = null;
     const box = l.preBox;
     if (turns.includes(l)) turns.splice(turns.indexOf(l), 1);
-    l.pre?.cancel();
+    if (l.pre) {
+      l.pre.cancel();
+      // (what its preview painted on the small copy: the copy made again)
+      dropPreview(l);
+      dropCopy();
+    }
     dropPreview(l);
     if (box) painting?.recompose(box);
     runAfter(l);
@@ -6363,6 +6384,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const r = stage.getBoundingClientRect();
     // (while Shift and a drag change the size, the brush outline stays where the drag began and grows or shrinks there)
     if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (!e.buttons && !live && freehand(tool)) copyWhenFree();
     cursorTilt = e.pointerType === "pen" ? [e.tiltX || 0, e.tiltY || 0] : [0, 0];
     ctrlHeld = e.ctrlKey || e.metaKey;
     notePickKeys(e);
@@ -10967,6 +10989,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         quick.close();
         // (hidden: each open painting keeps only itself, what is made again from it is let go, and the graphics card's copy too)
         for (const d of docs) d.p.rest();
+        dropCopy();
         gl?.free();
         glDirty = "all";
       } else {
