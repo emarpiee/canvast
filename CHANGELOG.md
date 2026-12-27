@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.517 — Merge down keeps what shows (2026-12-27)
+
+- **Fixed:** in the painting tool, Merge down keeps what the two layers show, as the original's: the top layer's masks and style are kept in what it merges (what a mask hid stays hidden; they were dropped), the lower layer's masks no longer cut into the paint merged in (they are kept in what it showed, its local selections stay), and any kind of layer merges down, a group, a fill, filter, file, clone or vector layer, or onto one (they were refused) ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `mergeDown`: the top layer's `layerPicture` (clipped to the lower layer when it inherits alpha, its style through `drawStyled`) drawn with its blend and opacity; the lower layer keeps its own pixels when it is a paint layer with no masks but local selections and no style, else it becomes a paint layer of its `layerPicture` with its name, visibility, opacity, blend, label and local selections. Extended the layers test; the Move tool test's clone moved inside the painting.
+
 ## 1.4.516 — The Move tool moves clone and file layers (2026-12-27)
 
 - **Fixed:** in the painting tool, the Move tool moves a clone layer and a file layer, as the original's: where it shows its picture changes, as one step, inside a moved group too (a clone of a layer moved with it follows that layer, not moved twice). It said they were locked. A file layer's place is saved in the original's file and read from it ([The Painting view](MANUAL.md#the-painting-view)).

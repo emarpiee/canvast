@@ -1,4 +1,4 @@
-import type { LayerStyle } from "./layer-style";
+import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { borderMask, exactBox, featherMask, growMask, shrinkMask, smoothMask, type SelMask } from "./select-filters";
 import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } from "./fill";
 import type { EncloseOptions, FillOptions, Reference, SelectToolOptions } from "./fill-options";
@@ -108,27 +108,56 @@ export function duplicateLayer(p: Painting, id = p.active, copyOf = true): Done 
   return { ok: true, id: copy };
 }
 
-/** Paint the layer onto the paint layer under it, with its blend and opacity; it goes. */
+/**
+ * Merge Down, as the original's: what the layer shows (its masks and style, clipped to the layer under it when it inherits alpha) drawn
+ * with its blend and opacity onto what the layer under it shows, which keeps its own name, opacity and blend; it goes. A layer under it
+ * with masks (but local selections, kept) or a style, or of another kind, becomes a paint layer of what it showed.
+ */
 export function mergeDown(p: Painting, id = p.active): Done {
   const f = p.find(id);
-  if (!f || f.node.kind !== "paint") return no("Pick a paint layer to merge.");
+  if (!f || f.node.kind === "mask") return no("Pick a layer to merge.");
   const below = f.list[f.index - 1];
-  if (!below || below.kind !== "paint") return no("There is no paint layer under it in its list.");
+  if (!below) return no("There is no layer under it in its list.");
   if (below.locked) return no(`“${below.name}” is locked.`);
-  const top = p.canvases.get(id), low = p.canvases.get(below.id);
-  if (!top || !low) return no("There is no such layer.");
-  p.change(`Merge “${f.node.name}” down`, () => {
-    const x = ctxOf(low);
-    if (f.node.blend === "normal" && below.alphaLock) {
-      x.globalAlpha = f.node.visible ? f.node.opacity : 0;
+  const top = f.node, own = below.kind === "paint" && !!p.canvases.get(below.id) && !hasEffects(below.style) && !(below.masks ?? []).some((m) => m.mask !== "selection");
+  const topPic = p.layerPicture(id), lowPic = own ? null : p.layerPicture(below.id);
+  p.change(`Merge “${top.name}” down`, () => {
+    let low = below;
+    if (!own) {
+      // (the layer under it as a paint layer of what it showed: its look kept, its local selections with it)
+      const n = p.addPaintNode(below.name, []), x = ctxOf(p.canvases.get(n.id)!);
+      Object.assign(n, { visible: below.visible, opacity: below.opacity, blend: below.blend, ...(below.inherit ? { inherit: true } : {}), ...(below.label ? { label: below.label } : {}), ...(below.info ? { info: below.info } : {}) });
+      const keep = (below.masks ?? []).filter((m) => m.mask === "selection").map((m) => p.copyNode(m));
+      if (keep.length) n.masks = keep;
+      if (hasEffects(below.style) && !below.inherit) drawStyled(x, lowPic!, below.style!, { opacity: 1, blend: "normal" }, (to, pic, mode, op, box) => drawBlended(to, pic, mode, op, box), (to, pic) => to.drawImage(pic, 0, 0), FULL(p));
+      else x.drawImage(lowPic!, 0, 0);
+      const at = f.list.indexOf(below);
+      p.remove(below.id);
+      f.list.splice(at, 0, n);
+      low = n;
+    }
+    const lowC = p.canvases.get(low.id)!, x = ctxOf(lowC);
+    let pic = topPic;
+    if (top.inherit) {
+      // (shown only where the layer under it has paint)
+      pic = makeCanvas(p.width, p.height);
+      const px = ctxOf(pic);
+      px.drawImage(topPic, 0, 0);
+      px.globalCompositeOperation = "destination-in";
+      px.drawImage(lowC, 0, 0);
+    }
+    const op = top.visible ? top.opacity : 0;
+    if (hasEffects(top.style) && !top.inherit) drawStyled(x, pic, top.style!, { opacity: op, blend: top.blend }, (to, c, mode, o, box) => drawBlended(to, c, mode, o, box), (to, c, box) => drawBlended(to, c, top.blend, op, box), FULL(p));
+    else if (top.blend === "normal" && low.alphaLock) {
+      x.globalAlpha = op;
       x.globalCompositeOperation = "source-atop";
-      x.drawImage(top, 0, 0);
+      x.drawImage(pic, 0, 0);
       x.globalAlpha = 1;
       x.globalCompositeOperation = "source-over";
-    } else drawBlended(x, top, f.node.blend, f.node.visible ? f.node.opacity : 0, FULL(p));
-    p.touched(below.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    } else drawBlended(x, pic, top.blend, op, FULL(p));
+    p.touched(low.id, FULL(p));
     p.remove(id);
-    p.active = below.id;
+    p.active = low.id;
   });
   return { ok: true };
 }
