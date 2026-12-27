@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      VERSIONS: "356:8004bb43 400:4014f18f 470:4235a25c 500:7d135f6c 545:e5e4d1fc 561:d6dc6f9f 569:bc8cedd3"
+      VERSIONS: "500:7d135f6c 509:3fafdb44 518:0b279a33 527:d740acd2 536:82ba8006 545:e5e4d1fc"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
