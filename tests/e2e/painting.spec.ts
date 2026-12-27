@@ -4782,6 +4782,13 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Tab");
     await expect(p.getByTestId("painting-area-right")).toBeHidden();
     await expect(p.getByRole("toolbar", { name: "Painting" })).toBeHidden();
+    await expect(p.locator("[data-optbar]"), "the tool's options bar is hidden too").toBeHidden();
+    // (a panel's key still shows it at the pointer, and puts it back)
+    const here = p.locator(".pt-float").filter({ has: p.getByTestId("painting-panel-layers") });
+    await command(p, "painting.quick", { id: "dock.layers" });
+    await expect(here).toBeVisible();
+    await command(p, "painting.quick", { id: "dock.layers" });
+    await expect(here).toBeHidden();
     await p.locator(".pt-surface").focus();
     await p.keyboard.press("Tab");
     await expect(p.getByTestId("painting-area-right")).toBeVisible();

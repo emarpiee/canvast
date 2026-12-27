@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.538 — Canvas only hides the options bar, shows panels at the pointer (2026-12-27)
+
+- **Fixed before release:** Show Canvas Only (`Tab`) now hides the tool's options bar at the top too, and a panel's key still shows that panel at the pointer while the panels are hidden ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Dock` marks the window of a panel floated at the pointer `.is-here`; the canvas-only and Show Dockers rules hide `.pt-float:not(.is-here)` instead of the whole float layer, and `co-toolbar` hides `.pt-optbar`. painting.spec.ts: the Tab check covers both.
+
 ## 1.4.537 — The start page shows when nothing reopens (2026-12-27)
 
 - **Fixed before release:** with **Reopen last painting** off, the painting tool now shows its start page when it starts; the page was left hidden, as it was drawn only when a painting closed ([The Painting view](MANUAL.md#the-painting-view)).

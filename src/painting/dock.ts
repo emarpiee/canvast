@@ -291,6 +291,7 @@ export class Dock {
     if (!hidden && at && "float" in at.ref) {
       const { x, y, w, h } = this.layout.floats[at.ref.float]!;
       this.borrowed.set(id, { hidden, box: { x, y, w, h } });
+      this.windowOf(id)?.classList.add("is-here");
       return this.windowOf(id);
     }
     const r = hidden ? null : (p.el.closest<HTMLElement>("[data-g]") ?? p.el).getBoundingClientRect();
@@ -340,6 +341,7 @@ export class Dock {
     const was = this.borrowed.get(id);
     if (!this.isBorrowed(id) || !was) return;
     this.borrowed.delete(id);
+    this.windowOf(id)?.classList.remove("is-here");
     this.pins.delete(id);
     const at = this.find(id);
     if (at && "float" in at.ref && !was.box) {
@@ -486,6 +488,8 @@ export class Dock {
       win.dataset["float"] = String(f);
       const pin = g.panels.map((id) => this.pins.get(id)).find((m) => m);
       if (pin) win.dataset["pin"] = pin;
+      // (a panel shown at the pointer: it shows in canvas-only mode and with the dockers hidden too, as asked for there)
+      win.classList.toggle("is-here", g.panels.some((id) => this.borrowed.has(id)));
       // (a window wider than tall lays a strip panel across, as the original's toolbox)
       const place = (): void => {
         Object.assign(win.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
