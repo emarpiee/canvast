@@ -4035,8 +4035,7 @@ test.describe("the Painting view", () => {
     });
     await command(p, "painting.open", { hash: kra.hash });
     const told = await p.evaluate(() => (window as unknown as { openNotices: string[] }).openNotices.filter((t) => t.startsWith("Opening “Night inks.kra”")));
-    expect(told[0]).toBe("Opening “Night inks.kra”");
-    expect(told.some((t) => /^Opening “Night inks\.kra”: reading the file \(\d/.test(t))).toBe(true);
+    expect(told[0]).toMatch(/^Opening “Night inks\.kra”: reading the file \(\d/);
     expect(told.some((t) => /: layer 1 of \d+ 0%$/.test(t))).toBe(true);
     expect(told.some((t) => /: drawing the picture (8\d|9\d|100)%$/.test(t))).toBe(true);
     await expect(p.locator("#notices .notice-text", { hasText: "Opening “Night inks.kra”" })).toHaveCount(0);

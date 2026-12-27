@@ -17,14 +17,16 @@ describe("progress notices", () => {
     expect(e.progressNow).toEqual({ channel: "export", text: "Exporting the backup: reading files (4 of 10) 40%", fraction: 0.4 });
   });
 
-  it("keeps the fraction between 0 and 1 and does not flood: updates inside 80 ms are dropped, except the last (1)", () => {
+  it("keeps the fraction between 0 and 1 and does not flood: a stage's counts inside 80 ms are dropped, except the last (1); a new stage shows at once", () => {
     const e = fakeEditor();
     const p = beginProgress(e, "x", "Job");
-    p.update(5, "over");
+    p.update(5, "layer 1 of 9");
     expect(e.progressNow!.fraction).toBe(1);
     const n = e.changes;
-    p.update(0.5, "too soon");
+    p.update(0.5, "layer 2 of 9");
     expect(e.changes).toBe(n);
+    p.update(0.6, "drawing the picture");
+    expect(e.changes).toBe(n + 1);
     p.update(1, "end of the stage");
     expect(e.progressNow!.text).toContain("end of the stage");
   });
