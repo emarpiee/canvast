@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.569 — A still painting holds less (2026-12-28)
+
+- **Fixed before release:** in the desktop app, the helpers that paint big brushes no longer keep every brush tip they were ever given, so memory no longer grows the longer you paint; a few pictures kept for a quick undo are given back sooner ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- The dab helpers keep at most 32 MiB of tables, the least lately used let go. `Step.pics` are freed by every new step, and `beforePics` on dispose. The idle test now checks that a still painting draws no frames, asks for no timer, and that its heap stays near where it was.
+
 ## 1.4.568 — The opened-picture save test steadied (2026-12-28)
 
 ### For developers

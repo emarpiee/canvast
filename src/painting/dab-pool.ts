@@ -49,14 +49,33 @@ export const dabPool = { on: true };
 
 /** The tables the helpers were sent (a tip's picture, its colours, a texture's pattern), by number: each is sent once. */
 const ids = new WeakMap<Float32Array, number>();
+/** What the helpers hold, by number: its bytes, the least lately used first. Past `KEPT_BYTES` they let go of the oldest (a tip made
+ *  again for each stroke, as a coloured one is, piled up in every helper); one needed again is sent again. */
+const held = new Map<number, number>();
+let heldBytes = 0;
+const KEPT_BYTES = 32 * 1024 * 1024;
 let nextId = 1;
+/** Lets the helpers go of the oldest tables past `KEPT_BYTES`, never one of the dab just laid. */
+function trim(ws: Worker[], tip: NonNullable<DabJob["tip"]>, texture: DabJob["texture"]): void {
+  const drop: number[] = [];
+  for (const [id, bytes] of held) {
+    if (heldBytes <= KEPT_BYTES) break;
+    if (id === tip.table || id === tip.rgb || id === texture?.v) continue;
+    held.delete(id);
+    heldBytes -= bytes;
+    drop.push(id);
+  }
+  if (drop.length) for (const w of ws) w.postMessage({ drop } satisfies DabJob);
+}
 function idOf(v: Float32Array, ws: Worker[]): number {
   let id = ids.get(v);
-  if (!id) {
+  if (!id || !held.has(id)) {
     ids.set(v, (id = nextId++));
     const copy = Float32Array.from(v);
     for (const w of ws) w.postMessage({ tables: [[id, copy]] } satisfies DabJob);
-  }
+    heldBytes += v.byteLength;
+  } else held.delete(id);
+  held.set(id, v.byteLength); // (last in the list: the latest used)
   return id;
 }
 
@@ -97,9 +116,12 @@ export function layShared(tip: NativeTip, parts: DabPart[], size: number, n: num
       // (a helper gone: the page alone from now on)
       for (const w of ws) w.terminate();
       helpers = null;
+      held.clear();
+      heldBytes = 0;
       throw new Error("A dab helper did not answer.");
     }
   }
+  trim(ws, job.tip!, job.texture);
   if (Atomics.load(done, 1)) throw new Error("A dab helper could not lay its share.");
   return true;
 }

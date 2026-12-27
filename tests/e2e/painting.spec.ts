@@ -6802,6 +6802,44 @@ test("idle: how hard the computer works with the app open and nothing done, in t
   await measure("canvas view, painting on, never opened");
   await openPainting(app);
   await measure("Painting view, new painting");
+  // a painting left still after strokes of a big brush draws nothing and asks for no frame or timer, and more strokes of it leave the
+  // page's memory near where it was
+  await command(p, "painting.new", { width: 2000, height: 2000 });
+  await command(p, "painting.brush", { id: "round-soft" });
+  await command(p, "painting.size", { px: 1000 });
+  const still = await p.context().newCDPSession(p);
+  const heap = async (): Promise<number> => {
+    await still.send("HeapProfiler.collectGarbage");
+    return ((await still.send("Runtime.getHeapUsage")) as { usedSize: number }).usedSize / 2 ** 20;
+  };
+  const three = async (): Promise<void> => {
+    for (const y of [300, 900, 1500]) await stroke(p, [[300, y, 0.8], [1700, y + 200, 0.8]]);
+  };
+  await three();
+  await p.waitForTimeout(4000); // (what is put off after a stroke: thumbnails, the panels, spare sheets given back)
+  const before = await heap();
+  await three();
+  await three();
+  await p.waitForTimeout(4000);
+  const atRest = await p.evaluate(async () => {
+    const drawn = async (): Promise<{ frames: number; overs: number }> => ({ ...((await window.__canvastDebug.painting()) as unknown as { drawn: { frames: number; overs: number } }).drawn });
+    const a = await drawn();
+    const asked: string[] = [], w = window as unknown as Record<"requestAnimationFrame" | "setTimeout" | "setInterval", (...x: unknown[]) => number>;
+    const names = ["requestAnimationFrame", "setTimeout", "setInterval"] as const, real = names.map((n) => w[n]);
+    const wait = real[1]!;
+    names.forEach((n, i) => (w[n] = (...x) => (asked.push(`${n} ${String(x[0]).slice(0, 80)}`), real[i]!.apply(window, x))));
+    await new Promise<void>((done) => void wait.call(window, done, 2000));
+    names.forEach((n, i) => (w[n] = real[i]!));
+    const b = await drawn();
+    return { frames: b.frames - a.frames, overs: b.overs - a.overs, asked };
+  });
+  out["still after strokes"] = { ...atRest, "heap before / after, MiB": [before, await heap()] };
+  expect(atRest.frames).toBe(0);
+  expect(atRest.overs).toBe(0);
+  expect(atRest.asked.filter((x) => x.startsWith("requestAnimationFrame"))).toEqual([]);
+  expect(atRest.asked.length).toBeLessThan(5);
+  expect((await heap()) - before).toBeLessThan(30);
+  await still.detach();
   await p.evaluate(() => window.__canvastDebug.setView("canvas"));
   await measure("canvas view after the Painting view");
   await p.goto(p.url().replace(/#.*$/, "") + "#debug-no-painting");

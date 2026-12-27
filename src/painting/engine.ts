@@ -1027,7 +1027,7 @@ export class Painting {
       const now = Date.now();
       const pics = strokes && this.beforePics && !this.stand && painted.length === 1 && this.epoch === this.picsEpoch ? { before: this.beforePics, after: null, epoch: this.epoch } : undefined;
       // (only the newest step keeps its pictures: an undo past it puts the layers together as before)
-      for (const st of this.undoSteps) if (st.pics) this.freePics(st);
+      this.freeUndoPics();
       this.undoSteps.push({ title, before: this.head, after, strokes, ...(merge ? { merge } : {}), time: strokes ? (this.strokeAt ?? now) : now, end: now, ...(pics ? { pics } : {}) });
       if (pics) this.beforePics = null;
       after.refs++;
@@ -1113,6 +1113,7 @@ export class Painting {
     before.refs++;
     this.restore(s);
     s.refs++;
+    this.freeUndoPics();
     this.undoSteps.push({ title, before, after: s, strokes: 0, time: Date.now(), end: Date.now() });
     for (const r of this.redoSteps.splice(0)) this.dropStep(r);
     this.trimHistory();
@@ -1136,6 +1137,7 @@ export class Painting {
   changeLater(title: string, paint: () => void, strokes = 0): void {
     this.finishTool();
     const now = Date.now();
+    this.freeUndoPics();
     this.undoSteps.push({ title, before: this.head, after: this.head, strokes, time: now, end: now, later: paint });
     this.head.refs += 2;
     for (const s of this.redoSteps.splice(0)) this.dropStep(s);
@@ -1792,6 +1794,10 @@ export class Painting {
       box = unite(box, { x0, y0, x1: x0 + c.width, y1: y0 + c.height });
     }
     this.onChange(box);
+  }
+  /** The pictures kept by the steps before a new one given back. */
+  private freeUndoPics(): void {
+    for (const s of this.undoSteps) if (s.pics) this.freePics(s);
   }
   private freePics(s: Step): void {
     for (const m of [s.pics?.before, s.pics?.after]) for (const c of m?.values() ?? []) freeCanvas(c);
@@ -2805,6 +2811,7 @@ export class Painting {
   }
   dispose(): void {
     this.disposed = true;
+    this.dropBefore();
     clearTimeout(this.poolWait);
     clearTimeout(this.scratchWait);
     // (its pictures given back at once, not when the browser next cleans up)

@@ -11,6 +11,8 @@ export interface DabJob {
   module?: WebAssembly.Module;
   /** The tip's table, picture colours and texture pattern when they are new (by their number; kept until another comes). */
   tables?: Array<[id: number, v: Float32Array]>;
+  /** Those to let go of, by number. */
+  drop?: number[];
   tip?: { kind: number; p: number[]; table: number; rgb: number };
   texture?: (Omit<NativeTexture, "v"> & { v: number }) | null;
   lay?: Omit<NativeLay, "texture">;
@@ -28,6 +30,7 @@ scope.onmessage = (e) => {
   const j = e.data;
   if (j.module) views = new StampViews(new WebAssembly.Instance(j.module).exports as unknown as StampExports);
   for (const [id, v] of j.tables ?? []) tables.set(id, v);
+  for (const id of j.drop ?? []) tables.delete(id);
   if (!j.parts || !j.done || !views || !j.tip || !j.lay || !j.dab) return;
   const tip: NativeTip = { kind: j.tip.kind, p: j.tip.p, ...(j.tip.table ? { table: tables.get(j.tip.table)! } : {}), ...(j.tip.rgb ? { rgb: tables.get(j.tip.rgb)! } : {}) };
   const tex = j.texture ? ({ ...j.texture, v: tables.get(j.texture.v)! } as NativeTexture) : null;
