@@ -33,7 +33,17 @@ export class Scene {
   get p(): Page {
     return this.app.page;
   }
-  frame = (): Promise<void> => this.app.frame();
+  /** A drawn frame. In the Painting view the canvas behind it is not drawn, so the app's wait for a sharp canvas picture would last its
+      two seconds every time: two animation frames there. */
+  frame = async (): Promise<void> => {
+    const painted = await this.p.evaluate(async () => {
+      const view = document.querySelector<HTMLElement>('[data-testid="painting-view"]');
+      if (!view?.checkVisibility()) return false;
+      for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+      return true;
+    });
+    if (!painted) await this.app.frame();
+  };
   async settle(ms = 250): Promise<void> {
     await this.frame();
     if (ms) await this.p.waitForTimeout(ms);
@@ -211,14 +221,14 @@ export class Scene {
     await this.p.mouse.move(at[0], at[1]);
     await this.p.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, svg);
     await expect.poll(async () => (await this.ids()).some((i) => !before.has(i))).toBe(true);
-    if (loose) await this.command("Ungroup");
+    if (loose) expect(await this.p.evaluate(() => window.__canvastDebug.runCommand("edit.ungroup", {}, "test"))).toMatchObject({ ok: true });
     await this.settle();
     return (await this.ids()).filter((i) => !before.has(i));
   }
   /** A command of the palette, by its name. */
   async command(name: string): Promise<void> {
     await this.blur();
-    await this.p.keyboard.press("/");
+    await this.p.keyboard.press("Control+Enter"); // (the command palette)
     await this.p.keyboard.type(name);
     await this.p.waitForTimeout(150);
     await this.p.keyboard.press("Enter");

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.571 — The pictures' scripts open the command palette again (2026-12-28)
+
+- **Docs:** the manual's pictures and the animation can be taken again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The showcase script and the shots open the command palette with `Ctrl`+`Enter`, not `/`, and ungroup by the command, so shapes are loose before they are combined.
+- A shot's or a clip's frame in the Painting view waits two animation frames, not for the hidden canvas's sharp picture.
+
 ## 1.4.570 — Pasted from a hidden painting, kept hidden (2026-12-28)
 
 - **Fixed before release:** a new painting made with Paste into New Image from what was copied in a hidden item's painting is hidden too ([The Painting view](MANUAL.md#the-painting-view))

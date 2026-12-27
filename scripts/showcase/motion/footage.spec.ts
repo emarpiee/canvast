@@ -1137,7 +1137,7 @@ test("painting", async ({ scene: s }) => {
   await r.snap({ pop: 1 });
   await r.hold(3);
   // a colour from the Colour panel, then the ink brush
-  const ring = (await p.locator('[data-testid="painting-panel-colour"]').locator(".cp-wheel, .cp-disc, .cp-plane").first().boundingBox())!;
+  const ring = (await p.locator('[data-testid="painting-panel-colour"]').locator(".cp-wheel, .cp-disc, .cp-plane").filter({ visible: true }).first().boundingBox())!;
   const mid: Pt = [ring.x + ring.width / 2, ring.y + ring.height / 2];
   await r.glide(mid, 5);
   await r.drag(mid, [mid[0] + ring.width * 0.18, mid[1] - ring.height * 0.12], 8, 2);

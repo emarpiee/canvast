@@ -43,15 +43,9 @@ const pasteAt = async (w, L, svg) => {
   await cam(w, L);
 };
 const esc = async () => { await p.keyboard.press("Escape"); await p.evaluate(() => document.activeElement?.blur()); await frame(); };
-const command = async (name) => {
-  await p.keyboard.press("/");
-  await p.keyboard.type(name);
-  await p.waitForTimeout(150);
-  await p.keyboard.press("Enter");
-  await frame();
-};
 const menu = async (button, id) => {
-  await command("Ungroup"); // (a paste is one group; only loose shapes combine)
+  const ungrouped = await H(() => window.__canvastDebug.runCommand("edit.ungroup", {}, "test")); // (a paste is one group; only loose shapes combine)
+  if (!ungrouped.ok) throw new Error(`ungroup: ${ungrouped.error}`);
   await p.locator(`[data-ctx="${button}"]`).click();
   await p.locator(`.pop-menu [data-id="${id}"]`).click();
   await p.keyboard.press("Escape");
