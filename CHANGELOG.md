@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.524 — Undo on a painted fill layer, and the layer just picked (2026-12-27)
+
+- **Fixed before release:** in the painting tool, undoing the first stroke on a fill or filter layer shows it everywhere again at once; the picture was not drawn again ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, a command right after another layer or mask is picked (Copy, Cut, Merge, Delete of the picked layers) works on that one; it could still use the layers picked before, until the Layers panel was drawn again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `look`: whether a layer has squares of its own is part of its look (a fill or filter layer given its own pixels, or back without them on undo, is drawn again). layers-panel.ts `picked()` gives the active layer alone when it is not among those picked, as the list draws it.
+
 ## 1.4.523 — Cut and copy from a mask (2026-12-27)
 
 - **Fixed:** in the painting tool, Cut and Copy work on a mask with a selection, as the original's: its greys are taken and paste as a layer, and a cut hides the mask there. They said to pick a layer to cut or copy from ([The Painting view](MANUAL.md#the-painting-view)).

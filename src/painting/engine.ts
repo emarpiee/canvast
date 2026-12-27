@@ -1019,7 +1019,8 @@ export class Painting {
   }
   /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
   private look(): string {
-    return JSON.stringify([this.nodes, this.selVersion, this.background], (k, v: unknown) => (k === "tiles" ? undefined : v));
+    // (a layer's squares are its pixels, not its look; whether it has pixels of its own is: a fill or filter layer painted on shows less)
+    return JSON.stringify([this.nodes, this.selVersion, this.background], (k, v: unknown) => (k === "tiles" ? (v ? 1 : undefined) : v));
   }
   /** The squares touched since the last change, as one box (null: none). */
   private dirtyBox(): Box | null {

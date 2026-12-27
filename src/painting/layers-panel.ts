@@ -829,6 +829,9 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       return true;
     },
     picked: () => {
+      // (the layer picked since the list was last drawn, as the list then shows it: picking another lets the others go)
+      const p = c.painting();
+      if (p && !picked.has(p.active)) return [p.active];
       const o = order();
       return [...picked].sort((a, b) => o.indexOf(a) - o.indexOf(b));
     },
