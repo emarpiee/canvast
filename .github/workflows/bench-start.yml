@@ -1,0 +1,50 @@
+# (bench branch only) How soon a big brush's stroke shows under the pen, scripts/bench-start.mjs against the desktop build of each
+# commit below, two rounds, on one machine. RESULT lines at the end of the log.
+name: Bench start
+
+on:
+  push:
+    branches: ["bench/start*"]
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      VERSIONS: "base:5a724a4f"
+      VARIANTS: "default,after0"
+      ELECTRON_DISABLE_SANDBOX: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # (the original's RGBA brushes, for its impasto preset)
+      - run: BUNDLES_ONLY=1 bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y xvfb && npx playwright install-deps chromium
+      - name: Build each version
+        run: |
+          for x in $VERSIONS; do
+            v=${x%:*}
+            git worktree add /tmp/src-$v ${x#*:}
+            (cd /tmp/src-$v && npm ci && node scripts/build.mjs --readable && npm run build:desktop && cp -r dist-desktop /tmp/desk-$v) || echo "=== build $v failed"
+          done
+      - name: Paint each
+        run: |
+          for round in 1 2; do
+            for x in $VERSIONS; do
+              v=${x%:*}
+              [ -d /tmp/desk-$v ] || continue
+              echo "=== $v round $round"
+              LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 2400 xvfb-run -a node scripts/bench-start.mjs | tee -a results.txt || echo "=== $v ended: $?"
+            done
+          done
+      - if: always()
+        run: grep -E "^(RESULT|PREVIEWS|FAILED)" results.txt
