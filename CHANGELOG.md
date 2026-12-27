@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.565 — Menu rows with their own choices work again (2026-12-28)
+
+- **Fixed:** the Actions bar's menu rows that carry their own choice run with it again: **Trace** (Colour shapes, Contour lines, Subject outline) traces the selected picture instead of saying it needs the picture, and the same for the bend, print, light, recolour and mesh rows ([From a picture to a drawing](MANUAL.md#from-a-picture-to-a-drawing)).
+
+### For developers
+
+- `commandRow` keeps the row's own `run` (its options) instead of always pressing the command bare; commands.spec checks a Trace menu row on the selected picture.
+
 ## 1.4.564 — Two Painting tests steadied (2026-12-28)
 
 - **Docs:** no change in the app; two of its tests of the Painting view bring a short panel's list into sight before using it ([The Painting view](MANUAL.md#the-painting-view))

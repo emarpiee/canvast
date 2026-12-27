@@ -47,13 +47,14 @@ export interface MenuItem {
 
 /**
  * A menu row made from a command (ADR 0205): its name, hint and icon are the command's (`over` may change them, or tick it), it is off with
- * the reason when the command cannot run, and choosing it runs the command. Null when there is no such command.
+ * the reason when the command cannot run, and choosing it runs the command (by `over.run` when the row gives it its own options: its target, a
+ * choice). Null when there is no such command.
  */
 export function commandRow(id: string, over: Partial<MenuItem> = {}): MenuItem | null {
   const c = commands.get(id);
   if (!c) return null;
   const reason = commands.reasonOf(c);
-  return { label: c.title, hint: c.hint ?? "", icon: c.icon ?? "", ...(reason ? { disabled: true, hint: `Not now: ${reason}` } : {}), ...over, id: over.id ?? id, command: id, run: () => void commands.press(id) };
+  return { label: c.title, hint: c.hint ?? "", icon: c.icon ?? "", ...(reason ? { disabled: true, hint: `Not now: ${reason}` } : {}), ...over, id: over.id ?? id, command: id, run: over.run ?? (() => void commands.press(id)) };
 }
 
 /** The rows of these commands that can be listed now (a command that is not there is left out). */

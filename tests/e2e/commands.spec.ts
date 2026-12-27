@@ -1,4 +1,4 @@
-import { command, expect, test } from "./harness";
+import { chooseInMenu, command, expect, test } from "./harness";
 import type { App } from "./harness";
 import { makePng } from "./png";
 import { KEY_COMMANDS } from "../../src/settings/keymap";
@@ -384,6 +384,14 @@ test("read from a picture and bent: its subject's outline, its lines, a mesh fro
   expect(lines).toMatchObject({ ok: true });
   expect(lines.made).toHaveLength(1);
   await run("edit.delete", { ids: lines.made });
+  // (the Trace menu's rows run on the selected picture: a row's own options reach its command)
+  await p.evaluate((i) => window.__canvastDebug.select([i]), pic);
+  const count = () => p.evaluate(() => window.__canvastDebug.objects().length);
+  const n0 = await count();
+  await chooseInMenu(p, "tracemenu", "picture.trace:Contour lines");
+  await expect.poll(count).toBe(n0 + 1);
+  await run("edit.undo");
+  await expect.poll(count).toBe(n0);
   const half = await run("picture.trace", { id: pic, colours: 2, sheet, area: [0, 0, 150, 200] });
   expect(half.value.shapes).toHaveLength(2);
   expect((await run("read.item", { ids: half.made })).value[0].boxOnSheet.w).toBeLessThanOrEqual(151);
