@@ -141,11 +141,11 @@ export const PAINTING_ACTIONS = {
     title: "Fill tool options", hint: "What, with what, how far", kind: "view", icon: "slidersHorizontal",
     options: [{ name: "mode", type: "choice", doc: "selection, contiguous or similar", choices: ["selection", "contiguous", "similar"] }, { name: "source", type: "choice", doc: "fg or bg colour, or the current pattern", choices: ["fg", "bg", "pattern"] }, { name: "patternScale", type: "number", doc: "the pattern's scale, % (0 to 10000)", min: 0, max: 10000 }, { name: "patternRotate", type: "number", doc: "the pattern's turn, degrees clockwise (-180 to 180)", min: -180, max: 180 }, { name: "customBlend", type: "boolean", doc: "its own opacity and blending (not the brush's)" }, { name: "opacity", type: "number", doc: "0 to 100", min: 0, max: 100 }, { name: "blend", type: "text", doc: "normal, multiply…" }, { name: "reference", type: "choice", doc: "current, all or labeled", choices: ["current", "all", "labeled"] }, { name: "labels", type: "json", doc: "colour labels 1 to 8" }, { name: "useActive", type: "boolean", doc: "labeled: the active layer too" }, { name: "region", type: "choice", doc: "flood or boundary", choices: ["flood", "boundary"] }, { name: "boundary", type: "colour", doc: "the boundary colour" }, { name: "threshold", type: "number", doc: "1 to 100", min: 1, max: 100 }, { name: "spread", type: "number", doc: "0 to 100", min: 0, max: 100 }, { name: "closeGap", type: "number", doc: "0 to 32 px", min: 0, max: 32 }, { name: "selectionBoundary", type: "boolean", doc: "the selection as a boundary" }, { name: "antiAlias", type: "boolean", doc: "smooth edges" }, { name: "grow", type: "number", doc: "-400 to 400 px", min: -400, max: 400 }, { name: "stopAtDarkest", type: "boolean", doc: "grow only to the darkest pixels" }, { name: "feather", type: "number", doc: "0 to 400 px", min: 0, max: 400 }, { name: "drag", type: "choice", doc: "off, any or similar", choices: ["off", "any", "similar"] }],
   },
-  colorizeMask: { title: "Colorize mask", hint: "The layer's colorize mask, made if needed", kind: "edit", icon: "colorize" },
+  colorizeMask: { title: "Colourize mask", hint: "The layer's colourize mask, made if needed", kind: "edit", icon: "colorize" },
   colorizeCancel: { title: "Cancel update", hint: "The colours left as they were", kind: "paint", icon: "x" },
   colorizeUpdate: { title: "Update", hint: "The colours flow again from the key strokes", kind: "paint", icon: "refresh", keys: "Enter" },
   colorizeOptions: {
-    title: "Colorize mask options", hint: "Key strokes, output, edges, gaps, clean up", kind: "view", icon: "slidersHorizontal",
+    title: "Colourize mask options", hint: "Key strokes, output, edges, gaps, clean up", kind: "view", icon: "slidersHorizontal",
     options: [{ name: "edit", type: "boolean", doc: "Edit key strokes" }, { name: "showColoring", type: "boolean", doc: "Show output" }, { name: "limit", type: "boolean", doc: "Limit to layer bounds" }, { name: "edgeDetection", type: "boolean", doc: "edge detection on" }, { name: "edgeSize", type: "number", doc: "0 to 100 px: the thinnest lines' width", min: 0, max: 100 }, { name: "gapClose", type: "number", doc: "0 to 1000 px: gaps it closes", min: 0, max: 1000 }, { name: "cleanUp", type: "number", doc: "0 to 100 %", min: 0, max: 100 }],
   },
   colorizeKeyStroke: {
@@ -207,14 +207,14 @@ export const PAINTING_ACTIONS = {
     title: "Horizontal Mirror Tool", hint: "Strokes mirrored across a line down", kind: "view", icon: "mirrorPaintX", words: "mirror painting symmetry horizontal",
     options: [
       { name: "on", type: "boolean", doc: "on or off (default: the other, when nothing else is given)" }, { name: "lock", type: "boolean", doc: "Lock X Line: its handle hidden, it stays" },
-      { name: "hide", type: "boolean", doc: "Hide Mirror X Line: it still mirrors" }, { name: "center", type: "boolean", doc: "Move to Canvas Center X" }, { name: "at", type: "number", doc: "the line's place across, in painting px", min: -1e6, max: 1e6 },
+      { name: "hide", type: "boolean", doc: "Hide Mirror X Line: it still mirrors" }, { name: "center", type: "boolean", doc: "Move to Canvas Centre X" }, { name: "at", type: "number", doc: "the line's place across, in painting px", min: -1e6, max: 1e6 },
     ],
   },
   mirrorY: {
     title: "Vertical Mirror Tool", hint: "Strokes mirrored across a line across", kind: "view", icon: "mirrorPaintY", words: "mirror painting symmetry vertical",
     options: [
       { name: "on", type: "boolean", doc: "on or off (default: the other, when nothing else is given)" }, { name: "lock", type: "boolean", doc: "Lock Y Line: its handle hidden, it stays" },
-      { name: "hide", type: "boolean", doc: "Hide Mirror Y Line: it still mirrors" }, { name: "center", type: "boolean", doc: "Move to Canvas Center Y" }, { name: "at", type: "number", doc: "the line's place down, in painting px", min: -1e6, max: 1e6 },
+      { name: "hide", type: "boolean", doc: "Hide Mirror Y Line: it still mirrors" }, { name: "center", type: "boolean", doc: "Move to Canvas Centre Y" }, { name: "at", type: "number", doc: "the line's place down, in painting px", min: -1e6, max: 1e6 },
     ],
   },
   eraser: { title: "Eraser mode", hint: "Any brush erases with its tip", kind: "view", icon: "eraser", keys: "E (held: while held)", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
@@ -311,7 +311,7 @@ export const PAINTING_ACTIONS = {
   taskSave: { title: "Save task set", hint: "The list kept under a name", kind: "view", icon: "save", options: [{ name: "name", type: "text", doc: "its name (default: asked)" }] },
   taskLoad: { title: "Task sets", hint: "A kept task set in the list", kind: "view", icon: "taskSet", options: [{ name: "name", type: "text", doc: "the set (default: chosen in a list)" }] },
   artistic: {
-    title: "Artistic selector", hint: "The Artistic Color Selector's wheel", kind: "view", icon: "target",
+    title: "Artistic selector", hint: "The Artistic Colour Selector's wheel", kind: "view", icon: "target",
     options: [
       { name: "model", type: "choice", doc: "its colour model", choices: ["hsy", "hsv", "hsl", "hsi"] },
       { name: "pieces", type: "number", doc: "hue steps (1: continuous)", min: 1, max: 48 },
@@ -344,14 +344,14 @@ export const PAINTING_ACTIONS = {
     title: "Gamut mask", hint: "Pick, switch on, turn or delete a mask", kind: "view", icon: "gamutMask",
     options: [
       { name: "file", type: "text", doc: "the mask to use, by its file name" },
-      { name: "on", type: "boolean", doc: "the mask used by the Artistic Color Selector" },
+      { name: "on", type: "boolean", doc: "the mask used by the Artistic Colour Selector" },
       { name: "rotation", type: "number", doc: "its turn in degrees, clockwise", min: 0, max: 360 },
       { name: "remove", type: "text", doc: "a mask taken out of the list, by its file name (the file is kept)" },
       { name: "ask", type: "boolean", doc: "with remove: asked first" },
     ],
   },
   mixer: {
-    title: "Colour mixer", hint: "The Digital Colors Mixer's mixes", kind: "view", icon: "colourMixer",
+    title: "Colour mixer", hint: "The Digital Colours Mixer's mixes", kind: "view", icon: "colourMixer",
     options: [
       { name: "do", type: "choice", doc: "take (that mix as the foreground colour), value (a slider), colour (a column's colour), from or to (the gradient's), reset", choices: ["take", "value", "colour", "from", "to", "reset"], required: true },
       { name: "index", type: "number", doc: "0 to 5 a column, 6 the gradient", min: 0, max: 6 },
@@ -370,7 +370,7 @@ export const PAINTING_ACTIONS = {
   compositionsExport: { title: "Export compositions", hint: "A picture of each ticked composition", kind: "file", icon: "imageDown" },
   snapTo: {
     title: "Snap to", hint: "What else a shape, line or gradient snaps to", kind: "view", icon: "magnet",
-    options: [{ name: "flip", type: "choice", doc: "one turned the other way", choices: ["pixel", "imageBounds", "imageCenter"] }, { name: "pixel", type: "boolean", doc: "Snap Pixel" }, { name: "imageBounds", type: "boolean", doc: "Snap Image Bounds" }, { name: "imageCenter", type: "boolean", doc: "Snap Image Center" }],
+    options: [{ name: "flip", type: "choice", doc: "one turned the other way", choices: ["pixel", "imageBounds", "imageCenter"] }, { name: "pixel", type: "boolean", doc: "Snap Pixel" }, { name: "imageBounds", type: "boolean", doc: "Snap Image Bounds" }, { name: "imageCenter", type: "boolean", doc: "Snap Image Centre" }],
   },
   statusBar: { title: "Show Status Bar", hint: "The bar under the painting", kind: "view", icon: "info", options: [{ name: "on", type: "boolean", doc: "shown (default: the other way)" }] },
   rulers: {
@@ -613,7 +613,7 @@ export const PAINTING_ACTIONS = {
     ],
   },
   selectColorRange: {
-    title: "Color range", hint: "Where the layer has a kind of colour", kind: "edit", icon: "droplets",
+    title: "Colour range", hint: "Where the layer has a kind of colour", kind: "edit", icon: "droplets",
     options: [
       { name: "range", type: "choice", doc: "reds, yellows, greens, cyans, blues, magentas, highlights, midtones or shadows (default: reds)", choices: ["reds", "yellows", "greens", "cyans", "blues", "magentas", "highlights", "midtones", "shadows"] },
       { name: "fuzziness", type: "number", doc: "how near, 0 to 200 (default 100)", min: 0, max: 200 },
@@ -645,7 +645,7 @@ export const PAINTING_ACTIONS = {
     options: [{ name: "x", type: "number", doc: "the rectangle's left, px (default: the Crop tool's rectangle)" }, { name: "y", type: "number", doc: "its top, px" }, { name: "width", type: "number", doc: "px", min: 1, max: 8192 }, { name: "height", type: "number", doc: "px", min: 1, max: 8192 }, { name: "type", type: "choice", doc: "image or the active layer (default: Applies to)", choices: ["image", "layer"] }],
   },
   cropOptions: {
-    title: "Crop tool options", hint: "Rectangle, locks, center, grow, decoration", kind: "view", icon: "crop",
+    title: "Crop tool options", hint: "Rectangle, locks, centre, grow, decoration", kind: "view", icon: "crop",
     options: [{ name: "x", type: "number", doc: "the rectangle's left, px", min: -30000, max: 30000 }, { name: "y", type: "number", doc: "its top, px", min: -30000, max: 30000 }, { name: "width", type: "number", doc: "px", min: 0, max: 30000 }, { name: "height", type: "number", doc: "px", min: 0, max: 30000 }, { name: "ratio", type: "number", doc: "width over height", min: 0, max: 99.99 }, { name: "lockWidth", type: "boolean", doc: "a fixed width" }, { name: "lockHeight", type: "boolean", doc: "a fixed height" }, { name: "lockRatio", type: "boolean", doc: "a fixed ratio" }, { name: "center", type: "boolean", doc: "resized about its middle" }, { name: "grow", type: "boolean", doc: "may go past the image's edges" }, { name: "type", type: "choice", doc: "what a crop applies to", choices: ["image", "layer"] }, { name: "decoration", type: "choice", doc: "the guides over it", choices: ["none", "thirds", "fifths", "passport", "crosshair"] }, { name: "resume", type: "boolean", doc: "the last crop undone to change it (else the whole image)" }],
   },
   cropToSelection: { title: "Crop to selection", hint: "The painting cut to the selection's box", kind: "edit", icon: "crop" },

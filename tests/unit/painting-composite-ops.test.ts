@@ -189,7 +189,7 @@ describe("a layer composited by its mode (alpha unlocked)", () => {
     expect(lay("destination-in", [10, 20, 30, 255], [0, 0, 0, 0])[3]).toBe(0);
   });
   it("lists the modes this space has, by the id a layer keeps", () => {
-    expect(LAYER_BLEND_NAMES.get("color-dodge")).toBe("Color Dodge");
+    expect(LAYER_BLEND_NAMES.get("color-dodge")).toBe("Colour Dodge");
     expect(LAYER_BLEND_NAMES.has("dodge")).toBe(false);
     expect(LAYER_BLEND_NAMES.has("dodge_hdr")).toBe(false);
     expect(LAYER_BLEND_NAMES.get("behind")).toBe("Behind");

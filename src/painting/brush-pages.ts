@@ -190,11 +190,11 @@ const SHAPE_DYNAMICS: BrushPage = {
   ],
 };
 const COLOR_OPTIONS: BrushPage = {
-  id: "colorOptions", label: "Color options", category: "Colour", kind: "mode",
+  id: "colorOptions", label: "Colour options", category: "Colour", kind: "mode",
   rows: [
     tick("ColorOption/useRandomHSV", "Random HSV"), range("ColorOption/hue", "Hue", -180, 180, 1, 0), range("ColorOption/saturation", "Saturation", -100, 100, 1, 0), range("ColorOption/value", "Value", -100, 100, 1, 0),
-    tick("ColorOption/useRandomOpacity", "Random opacity"), tick("ColorOption/colorPerParticle", "Color per particle"), tick("ColorOption/fillBackground", "Fill background"),
-    tick("ColorOption/sampleInputColor", "Sample Input layer"), tick("ColorOption/mixBgColor", "Mix with background color"),
+    tick("ColorOption/useRandomOpacity", "Random opacity"), tick("ColorOption/colorPerParticle", "Colour per particle"), tick("ColorOption/fillBackground", "Fill background"),
+    tick("ColorOption/sampleInputColor", "Sample Input layer"), tick("ColorOption/mixBgColor", "Mix with background colour"),
   ],
 };
 
@@ -234,7 +234,7 @@ const HATCHING_OPTIONS: BrushPage = {
 };
 const HATCHING_PREFERENCES: BrushPage = {
   id: "hatchingPreferences", label: "Hatching preferences", category: "General", kind: "mode",
-  rows: [tick("Hatching/bool_antialias", "Antialiased lines"), tick("Hatching/bool_subpixelprecision", "Subpixel precision"), tick("Hatching/bool_opaquebackground", "Color background")],
+  rows: [tick("Hatching/bool_antialias", "Antialiased lines"), tick("Hatching/bool_subpixelprecision", "Subpixel precision"), tick("Hatching/bool_opaquebackground", "Colour background")],
 };
 /** A choice a brush file keeps as one tick per answer (the first that is on is the one), by the choice's own key. */
 export const TICK_CHOICES: Readonly<Record<string, readonly string[]>> = {
@@ -258,7 +258,7 @@ const DEFORM_SIZE: BrushPage = {
 const DEFORM_OPTIONS: BrushPage = {
   id: "deformOptions", label: "Deform Options", category: "Colour", kind: "mode",
   rows: [
-    { k: "Deform/deformAction", t: "choice", label: "Deform Mode", def: "1", opts: [["1", "Grow"], ["2", "Shrink"], ["4", "Swirl CCW"], ["3", "Swirl CW"], ["5", "Move"], ["8", "Color deformation"], ["6", "Lens zoom out"], ["7", "Lens zoom in"]], dropdown: true },
+    { k: "Deform/deformAction", t: "choice", label: "Deform Mode", def: "1", opts: [["1", "Grow"], ["2", "Shrink"], ["4", "Swirl CCW"], ["3", "Swirl CW"], ["5", "Move"], ["8", "Colour deformation"], ["6", "Lens zoom out"], ["7", "Lens zoom in"]], dropdown: true },
     range("Deform/deformAmount", "Deform amount", 0, 1, 0.01, 0.2), tick("Deform/bilinear", "Bilinear interpolation"), tick("Deform/useOldData", "Use undeformed image"),
   ],
 };
@@ -368,8 +368,8 @@ const MP_BASIC: BrushPage = {
   ],
 };
 const MP_COLOR: BrushPage = {
-  id: "mpColor", label: "Color", category: "Colour", kind: "mode",
-  rows: [mp("change_color_h", "Change Color H"), mp("change_color_l", "Change Color L"), mp("change_color_v", "Change Color V"), mp("change_color_hsl_s", "Change Color HSL S"), mp("change_color_hsv_s", "Change Color HSV S"), mp("colorize", "Colorize")],
+  id: "mpColor", label: "Colour", category: "Colour", kind: "mode",
+  rows: [mp("change_color_h", "Change Colour H"), mp("change_color_l", "Change Colour L"), mp("change_color_v", "Change Colour V"), mp("change_color_hsl_s", "Change Colour HSL S"), mp("change_color_hsv_s", "Change Colour HSV S"), mp("colorize", "Colourize")],
 };
 const MP_SPEED: BrushPage = {
   id: "mpSpeed", label: "Speed", category: "General", kind: "mode",

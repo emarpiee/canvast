@@ -141,8 +141,8 @@ const GREY = "#808080", DARK = "#323232", LIGHT = "#c8c8c8", SEL_DARK = "#1e1e1e
 const QT_GRAY = "#a0a0a4";
 
 export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: number; s: number; x: number; piece: number; ring: number; light: number } } {
-  c.bar.innerHTML = `${maskBarHtml(c.icon)}<button type="button" class="pt-btn" data-art-wheel data-view-state aria-haspopup="menu" aria-label="Color wheel preferences" title="Color wheel preferences">${c.icon("target")}</button><button type="button" class="pt-btn" data-art-dock data-view-state aria-haspopup="menu" aria-label="Docker settings" title="Docker settings">${c.icon("settings")}</button>`;
-  c.el.innerHTML = `<canvas class="pt-artistic" data-artistic aria-label="Artistic color selector: a click on a piece takes its colour, the strip at the left its value; the right button sets the background colour"></canvas>`;
+  c.bar.innerHTML = `${maskBarHtml(c.icon)}<button type="button" class="pt-btn" data-art-wheel data-view-state aria-haspopup="menu" aria-label="Colour wheel preferences" title="Colour wheel preferences">${c.icon("target")}</button><button type="button" class="pt-btn" data-art-dock data-view-state aria-haspopup="menu" aria-label="Docker settings" title="Docker settings">${c.icon("settings")}</button>`;
+  c.el.innerHTML = `<canvas class="pt-artistic" data-artistic aria-label="Artistic colour selector: a click on a piece takes its colour, the strip at the left its value; the right button sets the background colour"></canvas>`;
   const cv = c.el.querySelector<HTMLCanvasElement>("[data-artistic]")!;
   // (the colour shown, its piece, ring and value step, as the original keeps them while it is used)
   let sel = { h: 0, s: 0, x: 0.5 }, piece = -1, ring = -1, light = -1, own = false, fgSeen = "";
@@ -437,14 +437,14 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
     const s = st(), notHsy = s.model !== "hsy" ? { off: "Only for HSY" } : {};
     const MODELS: Array<[ArtModel, string]> = [["hsy", "HSY"], ["hsv", "HSV"], ["hsl", "HSL"], ["hsi", "HSI"]];
     return [
-      { name: "Show background color indicator", icon: "settings", hint: "The corner at the bottom right", checked: s.showBg, does: ["artistic", { showBg: !s.showBg }] },
+      { name: "Show background colour indicator", icon: "settings", hint: "The corner at the bottom right", checked: s.showBg, does: ["artistic", { showBg: !s.showBg }] },
       { name: "Show numbered value scale", icon: "settings", hint: "A grey scale in % by the strip", checked: s.numbers, does: ["artistic", { numbers: !s.numbers }] },
-      { name: "Color Space", icon: "settings", hint: "", heading: true, sep: true },
+      { name: "Colour Space", icon: "settings", hint: "", heading: true, sep: true },
       ...MODELS.map(([m, n]): PaintMenuRow => ({ name: n, icon: "settings", hint: m === "hsy" ? "Value as perceived brightness" : m === "hsi" ? "Value as the channels' mean" : m === "hsv" ? "Value as the brightest channel" : "Value as lightness", checked: s.model === m, does: ["artistic", { model: m }] })),
       { name: "Luma Coefficients", icon: "settings", hint: "", heading: true, sep: true },
       ...(["Red'", "Green'", "Blue'"] as const).map((n, i): PaintMenuRow => ({ name: n, icon: "settings", hint: "Its weight in the luma", does: ["artistic"], range: { min: 0, max: 1, step: 0.0001, value: s.luma[i]!, default: LUMA[i]!, option: ["lumaR", "lumaG", "lumaB"][i]! }, ...notHsy })),
       { name: "Gamma", icon: "settings", hint: "The luma's gamma", does: ["artistic"], range: { min: 0.1, max: 10, step: 0.01, value: s.luma[3], default: 2.2, option: "gamma" }, ...notHsy },
-      { name: "Gamut Mask Behavior", icon: "settings", hint: "", heading: true, sep: true },
+      { name: "Gamut Mask Behaviour", icon: "settings", hint: "", heading: true, sep: true },
       { name: "Enforce gamut mask", icon: "gamutMask", hint: "Only colours inside it", checked: s.enforce, does: ["artistic", { enforce: true }] },
       { name: "Just show the shapes", icon: "gamutMask", hint: "Its shapes over the wheel", checked: !s.enforce, does: ["artistic", { enforce: false }] },
       { name: "Default Selector Steps Settings", icon: "settings", hint: "", heading: true, sep: true },
@@ -457,7 +457,7 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
   // view-state: (opens the panel's menus; their rows run painting.artistic)
   c.bar.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, w = t.closest<HTMLElement>("[data-art-wheel]"), d = t.closest<HTMLElement>("[data-art-dock]");
-    if (w) c.menu(w, "Color wheel preferences", wheelRows);
+    if (w) c.menu(w, "Colour wheel preferences", wheelRows);
     if (d) c.menu(d, "Docker settings", dockRows);
   });
 

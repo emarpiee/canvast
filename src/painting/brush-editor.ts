@@ -398,7 +398,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
         range("rotation", "Rotation", 0, 360, 1, 0),
         range("spacing", "Spacing", 0.02, 10, 0.01, 0.1, 3),
         { k: "#tip.auto", t: "toggle", label: "Auto", def: false },
-        ...(colour ? [{ k: "#tip.application", t: "choice", label: "Brush mode", def: "stamp", opts: [["mask", "Alpha Mask"], ["stamp", "Color Image"], ["lightness", "Lightness Map"], ["gradient", "Gradient Map"]], dropdown: true } as PaintSetting] : []),
+        ...(colour ? [{ k: "#tip.application", t: "choice", label: "Brush mode", def: "stamp", opts: [["mask", "Alpha Mask"], ["stamp", "Colour Image"], ["lightness", "Lightness Map"], ["gradient", "Gradient Map"]], dropdown: true } as PaintSetting] : []),
         ...(mapped
           ? [range("brightness", "Brightness", -100, 100, 1, 0), range("contrast", "Contrast", -100, 100, 1, 0), range("mid", "Neutral Point", 0, 255, 1, 127), { k: "#tip.autoMid", t: "toggle", label: "Auto neutral point", def: false, tip: "The picture's own average grey as the neutral point" } as PaintSetting]
           : []),

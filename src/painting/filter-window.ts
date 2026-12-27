@@ -38,7 +38,7 @@ export interface FilterFieldsCtx {
 
 type ResourceKind = "gradient" | "palette" | "image" | "pattern";
 /** A widget's own name in the window (the original's labels). */
-const WIDGET_LABEL: Record<ResourceKind | "colours", string> = { gradient: "Gradient", palette: "Palette", colours: "Colors", image: "Reference image", pattern: "Pattern" };
+const WIDGET_LABEL: Record<ResourceKind | "colours", string> = { gradient: "Gradient", palette: "Palette", colours: "Colours", image: "Reference image", pattern: "Pattern" };
 
 /**
  * The filter's settings in `el`: its widgets' rows and editors (a channel's curve, a gradient, a palette, a list of colours, a picture),
@@ -232,13 +232,13 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
       return `<div class="adj-group" data-f-grid="${esc(w.key)}">${g.rows
         .map((name, y) => `<div class="adj-row pg-line"><span class="adj-label">${esc(name)}</span><div class="pg-colour">${Array.from({ length: g.cols }, (_, x) => {
           const i = y * g.cols + x, c = cells[i] ?? "-#000000", on = !c.startsWith("-"), hex = c.replace(/^-/, "");
-          return `<input type="checkbox" data-f-cell="${i}" aria-label="${esc(name)} ${x + 1}"${on ? " checked" : ""}><button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="${esc(name)} ${x + 1} color" title="${esc(hex.toUpperCase())}" style="background:${esc(hex)}"${on ? "" : " disabled"}></button>`;
+          return `<input type="checkbox" data-f-cell="${i}" aria-label="${esc(name)} ${x + 1}"${on ? " checked" : ""}><button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="${esc(name)} ${x + 1} colour" title="${esc(hex.toUpperCase())}" style="background:${esc(hex)}"${on ? "" : " disabled"}></button>`;
         }).join("")}</div></div>`)
         .join("")}</div>`;
     }
     if (w.kind === "colours") {
       const list = v ? v.split(",") : [];
-      return `<div class="adj-row pg-line" data-f-colours="${esc(w.key)}"><span class="adj-label">${WIDGET_LABEL.colours}</span><div class="pg-colour">${list.map((c, i) => `<button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="Color ${i + 1}" title="${esc(c.toUpperCase())}" style="background:${esc(c)}"></button>`).join("")}<button type="button" class="layer-btn" data-f-add aria-label="Add color" title="Add color">${ctx.icon("plus")}</button><button type="button" class="layer-btn" data-f-remove aria-label="Remove color" title="Remove the last color"${list.length ? "" : " disabled"}>${ctx.icon("minus")}</button></div></div>`;
+      return `<div class="adj-row pg-line" data-f-colours="${esc(w.key)}"><span class="adj-label">${WIDGET_LABEL.colours}</span><div class="pg-colour">${list.map((c, i) => `<button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="Colour ${i + 1}" title="${esc(c.toUpperCase())}" style="background:${esc(c)}"></button>`).join("")}<button type="button" class="layer-btn" data-f-add aria-label="Add colour" title="Add colour">${ctx.icon("plus")}</button><button type="button" class="layer-btn" data-f-remove aria-label="Remove colour" title="Remove the last colour"${list.length ? "" : " disabled"}>${ctx.icon("minus")}</button></div></div>`;
     }
     const name = v ? ctx.nameOf(w.kind, v) : "";
     return resourceRowHtml(WIDGET_LABEL[w.kind], w.key, w.kind, name);
@@ -341,7 +341,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     const sw0 = grid && t.closest<HTMLButtonElement>("[data-f-swatch]");
     if (grid && sw0 && !sw0.disabled) {
       const k = grid.dataset["fGrid"]!, cells = String(run().values[k] ?? "").split(","), i = Number(sw0.dataset["fSwatch"]);
-      ctx.chooseColour(sw0, sw0.getAttribute("aria-label") ?? "Color", (cells[i] ?? "#000000").replace(/^-/, ""), (hex) => {
+      ctx.chooseColour(sw0, sw0.getAttribute("aria-label") ?? "Colour", (cells[i] ?? "#000000").replace(/^-/, ""), (hex) => {
         cells[i] = hex.slice(0, 7);
         run().values[k] = cells.join(",");
         sw0.style.background = cells[i]!;
@@ -355,7 +355,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
       const sw = t.closest<HTMLElement>("[data-f-swatch]");
       if (sw) {
         const i = Number(sw.dataset["fSwatch"]);
-        ctx.chooseColour(sw, `Color ${i + 1}`, list[i] ?? "#000000", (hex) => {
+        ctx.chooseColour(sw, `Colour ${i + 1}`, list[i] ?? "#000000", (hex) => {
           list[i] = hex.slice(0, 7);
           run().values[k] = list.join(",");
           sw.style.background = list[i]!;

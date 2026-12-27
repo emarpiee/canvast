@@ -41,7 +41,7 @@
    "file": "adjust-shadow.webp",
    "section": "#adjust",
    "use": "Give studies a soft drop shadow so they read as prints laid on a table.",
-   "alt": "Three color studies with a soft drop shadow, the shadow settings of the Adjust panel open"
+   "alt": "Three colour studies with a soft drop shadow, the shadow settings of the Adjust panel open"
   },
   {
    "file": "sheets.webp",
@@ -515,7 +515,7 @@
    "file": "switcher.webp",
    "section": "#boards-and-canvases",
    "use": "Keep a project's boards and canvases in one place and jump between them.",
-   "alt": "The board and canvas menu: the workspace at the top with Rename and its ⋯, then a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Value studies and Color studies"
+   "alt": "The board and canvas menu: the workspace at the top with Rename and its ⋯, then a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Value studies and Colour studies"
   },
   {
    "file": "bookmarks.webp",
@@ -593,7 +593,7 @@
    "file": "export-each.webp",
    "section": "#export",
    "use": "Export several pictures at once: leave some out, name the files by a pattern, and add a 2× copy of each.",
-   "alt": "Export with four color studies selected, in More options: three ticked and one left out, faded to grey, the title counting only what goes, the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies"
+   "alt": "Export with four colour studies selected, in More options: three ticked and one left out, faded to grey, the title counting only what goes, the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies"
   },
   {
    "file": "zip-view.webp",
@@ -731,7 +731,7 @@
    "file": "panel-buttons.webp",
    "section": "#the-interface",
    "use": "Open the panels from the right edge: they dock beside the column of their buttons.",
-   "alt": "The panels' buttons in a column on the right edge under the Settings button, the Layers panel docked beside them listing three color studies"
+   "alt": "The panels' buttons in a column on the right edge under the Settings button, the Layers panel docked beside them listing three colour studies"
   },
   {
    "file": "art-pictures.webp",

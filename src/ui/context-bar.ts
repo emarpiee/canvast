@@ -350,7 +350,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("item.editNote", "Open in view", "A note, a PDF or a 3D model in its own view", ICONS.filePenLine, () => actions.editNote(), can(() => { const f = actions.fileSelection(); return !!f && (f.note || f.view); }, "Select a note, a PDF or a model.")),
     cmd("item.makeNotes", "Make note file", "A note file for each selected note card", ICONS.fileInput, () => actions.makeNoteFiles(), can(() => actions.canMakeNoteFiles(), "Select note cards.")),
     cmd("item.attach", "Attach", "Make it follow another object", ICONS.link, () => actions.attach()),
-    cmd("picture.vectorise", "Vectorise", "Make the SVG pictures shapes you can edit", ICONS.vectorPolygon, () => actions.vectorise(), can(() => actions.svgPicture(), "Select an SVG picture.")),
+    cmd("picture.vectorise", "Vectorize", "Make the SVG pictures shapes you can edit", ICONS.vectorPolygon, () => actions.vectorise(), can(() => actions.svgPicture(), "Select an SVG picture.")),
     cmd("picture.adjust", "Adjust the picture", "Exposure, contrast, colour and more", ICONS.slidersVertical, () => actions.toggleAdjust(), can(() => !!actions.adjustState(), "Select a picture.")),
     cmd("picture.resetAdjust", "Reset adjustments", "The picture as it was", ICONS.listRestart, () => actions.resetAdjust(), can(() => !!actions.adjustState()?.adjusted, "The picture has no adjustments.")),
     cmd("picture.copyAdjust", "Copy adjustments", "To paste on other pictures", ICONS.clipboardList, () => actions.copyAdjust(), picture),

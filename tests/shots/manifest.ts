@@ -20,7 +20,7 @@ export const SHOTS: Record<string, ShotSpec> = {
   "flip": { section: "#pictures", use: "Mirror a drawing to see its proportions with fresh eyes.", alt: "Random sketch beside a mirrored copy, labelled original and flipped under them, Flip horizontally on in the Flip chip's options above the copy" },
   "corners": { section: "#pictures", use: "Give a study rounded corners and a thin outline, as a card on a mood board.", alt: "Random sketch, color study with rounded corners and a brown outline, the corner radius in the Shape chip's options above it" },
   "adjust-values": { section: "#adjust", use: "Make a value study: the same picture in grey with more contrast, to read its light and dark masses.", alt: "Take me back to November, NFT beside a greyscale copy with high contrast, labelled colour and values, the Adjust panel open" },
-  "adjust-shadow": { section: "#adjust", use: "Give studies a soft drop shadow so they read as prints laid on a table.", alt: "Three color studies with a soft drop shadow, the shadow settings of the Adjust panel open" },
+  "adjust-shadow": { section: "#adjust", use: "Give studies a soft drop shadow so they read as prints laid on a table.", alt: "Three colour studies with a soft drop shadow, the shadow settings of the Adjust panel open" },
   "sheets": { section: "#sheets", use: "Put a study and its label on a sheet: the sheet holds them, moves them as one and cuts what goes past its edges.", alt: "Yellow fruit, color study and its label on a cream sheet, the sheet selected with its ratio in the Size chip's options above it" },
   "auto-layout": { section: "#auto-layout", use: "Let a sheet lay its pictures out in a grid that stays tidy as you add more.", alt: "A sheet of six studies of 2022 selected, in a three-column grid, the gap and padding handles on it, the Layout chip's options open above it" },
   "layout-masonry": { section: "#auto-layout", use: "Pack references of every shape into tidy columns with no holes.", alt: "Twelve studies in four masonry columns of one width on a light sheet" },
@@ -114,7 +114,7 @@ export const SHOTS: Record<string, ShotSpec> = {
   "deep-zoom": { section: "#try-the-showcase-powers-of-two", use: "Zoom in past any limit: one million levels below home, everything still works.", alt: "A heart one million zoom levels below the Solar System, with the title One million zoom levels" },
   "zoom-out": { section: "#try-the-showcase-powers-of-two", use: "Zoom out as far as in: the multiverse a thousand levels above.", alt: "The multiverse, a thousand zoom levels above the Solar System: bubbles of universes, ours marked" },
   "tour": { section: "#bookmarks-and-tours", use: "Play a canvas's bookmarks as a tour, for a talk or a review.", alt: "A tour of the showcase's bookmarks, in the light theme: the bookmark list and the tour's bar at the bottom" },
-  "switcher": { section: "#boards-and-canvases", use: "Keep a project's boards and canvases in one place and jump between them.", alt: "The board and canvas menu: the workspace at the top with Rename and its ⋯, then a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Value studies and Color studies" },
+  "switcher": { section: "#boards-and-canvases", use: "Keep a project's boards and canvases in one place and jump between them.", alt: "The board and canvas menu: the workspace at the top with Rename and its ⋯, then a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Value studies and Colour studies" },
   "bookmarks": { section: "#bookmarks-and-tours", use: "Bookmark each study on a long reference canvas to go back to it in one click.", alt: "The Bookmarks panel listing four bookmarks of a canvas of studies, each named with its study's title and with its picture" },
   "canvas-search": { section: "#search-on-the-canvas", use: "Find the studies tagged #sketch on a busy canvas.", alt: "Search on the canvas for #sketch, the tagged sketches found" },
   "command-palette": { section: "#the-command-palette", use: "Run any command by name: typing flip finds the flip commands for the selected picture.", alt: "The command palette with flip typed, listing the flip commands, Take me back to November, NFT selected behind it" },
@@ -129,7 +129,7 @@ export const SHOTS: Record<string, ShotSpec> = {
   "take-over": { section: "#several-tabs", use: "A second tab on the same workspace follows the first and can take over.", alt: "A second tab on the same canvas, read-only, offering Take over" },
   // Exporting and sharing
   "export": { section: "#export", use: "Export a page at print size, as PNG, WebP, JPEG or PDF.", alt: "The Export dialog for a page of four studies: a large preview, the format, the size, the background and the name, with the file it makes listed under it, and More options" },
-  "export-each": { section: "#export", use: "Export several pictures at once: leave some out, name the files by a pattern, and add a 2× copy of each.", alt: "Export with four color studies selected, in More options: three ticked and one left out, faded to grey, the title counting only what goes, the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies" },
+  "export-each": { section: "#export", use: "Export several pictures at once: leave some out, name the files by a pattern, and add a 2× copy of each.", alt: "Export with four colour studies selected, in More options: three ticked and one left out, faded to grey, the title counting only what goes, the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies" },
 
   // PDFs, 3D models and backups
   "zip-view": { section: "#zips-and-comic-books", use: "Look through a pack of studies someone sent you, and take only the ones you want into the library.", alt: "A ZIP of studies of 2022 open in the Library's ZIP view: its files listed, two of the studies selected, and Import in the bar" },
@@ -159,7 +159,7 @@ export const SHOTS: Record<string, ShotSpec> = {
 
   // The interface
   "view-buttons": { section: "#the-interface", use: "Go between the Library, the Notes and the canvas from the top left.", alt: "The view buttons at the top left: Library, Notes, Paint and the canvas with its name Studies" },
-  "panel-buttons": { section: "#the-interface", use: "Open the panels from the right edge: they dock beside the column of their buttons.", alt: "The panels' buttons in a column on the right edge under the Settings button, the Layers panel docked beside them listing three color studies" },
+  "panel-buttons": { section: "#the-interface", use: "Open the panels from the right edge: they dock beside the column of their buttons.", alt: "The panels' buttons in a column on the right edge under the Settings button, the Layers panel docked beside them listing three colour studies" },
   "art-pictures": { section: "#art-files", use: "Show a Photoshop file sharp on the canvas: its whole merged picture instead of the small one it keeps.", alt: "The Art file pictures row of Settings, Performance: Quick or Full size" },
 
   // canvast tools

@@ -605,7 +605,7 @@ test.describe("the Painting view", () => {
     // Split Layer: one layer per colour in a "Color" group (second from the bottom, as the original puts it); one undo step
     await command(p, "painting.layerSplit", { layer: (await state(p)).layers[2]!.id });
     const split = (await state(p)).layers;
-    expect(split.map((l) => l.name).slice(0, 2)).toEqual(["Paper", "Color"]);
+    expect(split.map((l) => l.name).slice(0, 2)).toEqual(["Paper", "Colour"]);
     expect(split[2]!.name).toMatch(/^Red \d+ Green \d+ Blue \d+ Alpha 255$/);
     expect(split.map((l) => l.name).slice(3)).toEqual(["Layer 1", "Shadows"]);
     expect((await state(p)).undo).toBe("Split Layer");
@@ -691,7 +691,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).layers.length).toBe(3);
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
     const add = p.getByRole("menu", { name: "Add" });
-    await expect.poll(() => namesOf(add.locator('[role^="menuitem"]'))).toEqual(["Paint layer", "Group layer", "Clone layer", "Vector layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colorize mask", "Colour overlay mask", "Transform mask", "Local selection"]);
+    await expect.poll(() => namesOf(add.locator('[role^="menuitem"]'))).toEqual(["Paint layer", "Group layer", "Clone layer", "Vector layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colourize mask", "Colour overlay mask", "Transform mask", "Local selection"]);
     await expect(add.getByRole("menuitem", { name: "Local selection" })).toBeDisabled(); // (only with a selection)
     // a fill layer opens its properties; OK keeps it, and it covers what is under it in its colour
     await add.getByRole("menuitem", { name: "Fill layer…" }).click();
@@ -998,7 +998,7 @@ test.describe("the Painting view", () => {
     const near = async (want: number): Promise<void> => void expect(Math.abs((await selected(p)) * area - want)).toBeLessThan(area * 0.002);
     await p.getByRole("button", { name: "Select", exact: true }).click();
     const menu = p.getByRole("menu", { name: "Select" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Select all", "Deselect", "Reselect", "Invert selection", "Select opaque", "Feather selection…", "Grow selection…", "Shrink selection…", "Border selection…", "Smooth", "Color Range…", "Display Selection", "Show Global Selection Mask", "Scale…", "Convert to Shape", "Enable selection actions bar"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Select all", "Deselect", "Reselect", "Invert selection", "Select opaque", "Feather selection…", "Grow selection…", "Shrink selection…", "Border selection…", "Smooth", "Colour Range…", "Display Selection", "Show Global Selection Mask", "Scale…", "Convert to Shape", "Enable selection actions bar"]);
     // (with nothing selected there is nothing to change)
     await expect(menu.getByRole("menuitem", { name: "Grow selection…" })).toBeDisabled();
     await p.keyboard.press("Escape");
@@ -1038,10 +1038,10 @@ test.describe("the Painting view", () => {
     expect(await cr.evaluate((d) => d.matches(":modal"))).toBe(false);
     await expect(cr.getByRole("button", { name: "Deselect" })).toBeDisabled();
     await cr.getByRole("button", { name: "Select", exact: true }).click();
-    await expect.poll(async () => (await state(p)).undo).toBe("Color Range Selection");
+    await expect.poll(async () => (await state(p)).undo).toBe("Colour Range Selection");
     await expect(cr.getByRole("button", { name: "Deselect" })).toBeEnabled();
     await cr.getByRole("button", { name: "Cancel" }).click();
-    await expect.poll(async () => (await state(p)).undo).not.toBe("Color Range Selection");
+    await expect.poll(async () => (await state(p)).undo).not.toBe("Colour Range Selection");
     await near(300 * 200);
     // Display Selection (Ctrl+H): only its outline hidden, the selection kept
     await command(p, "painting.selectDisplay", { on: false });
@@ -1143,7 +1143,7 @@ test.describe("the Painting view", () => {
     expect(await isRed(150, 100)).toBe(true);
     await p.getByRole("button", { name: "Image", exact: true }).click();
     const menu = p.getByRole("menu", { name: "Image" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Image Background Color and Transparency…", "Convert Image Color Space…", "Trim to Image Size", "Trim to Current Layer", "Trim to Selection", "Purge Unused Image Data", "Rotate", "Shear Image…", "Mirror Image Horizontally", "Mirror Image Vertically", "Scale Image To New Size…", "Offset Image…", "Resize Canvas…", "Image Split…", "Wavelet Decompose…", "Separate Image…"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Image Background Colour and Transparency…", "Convert Image Colour Space…", "Trim to Image Size", "Trim to Current Layer", "Trim to Selection", "Purge Unused Image Data", "Rotate", "Shear Image…", "Mirror Image Horizontally", "Mirror Image Vertically", "Scale Image To New Size…", "Offset Image…", "Resize Canvas…", "Image Split…", "Wavelet Decompose…", "Separate Image…"]);
     await expect(menu.getByRole("menuitem", { name: "Trim to Image Size" })).toBeDisabled();
     // Mirror from the menu: one step on the painting
     await menu.getByRole("menuitem", { name: "Mirror Image Horizontally" }).click();
@@ -1218,7 +1218,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: paper, visible: false });
     await command(p, "painting.imageBackground", { colour: "#00ff00", opacity: 1 });
     await command(p, "painting.imageBackground", { opacity: 0.5 });
-    expect((await state(p)).undo).toBe("Change projection color");
+    expect((await state(p)).undo).toBe("Change projection colour");
     const bgPx = await pixel(p, 700, 500);
     expect(bgPx?.slice(1, 4)).toEqual([255, 0, 128]);
     await command(p, "painting.imageProperties");
@@ -1726,14 +1726,14 @@ test.describe("the Painting view", () => {
     // a press on the layer makes its colorize mask (behind the line art: the layer is mostly clear)
     const at = await screenOf(p, 400, 300);
     await p.mouse.click(at.x, at.y);
-    await expect.poll(async () => (await state(p)).undo).toBe("New colorize mask");
+    await expect.poll(async () => (await state(p)).undo).toBe("New colourize mask");
     expect((await cz())!.op).toBe("behind");
     await opt(p, "checkbox", { name: "Edit key strokes" }, (l) => expect(l).toBeChecked());
     await opt(p, "spinbutton", { name: "Gap close hint value" }, (l) => expect(l).toHaveValue("30"));
     // a red key stroke inside, a blue one outside: two key strokes, the colouring out of date
     await command(p, "painting.colour", { hex: "#ff0000" });
     await stroke(p, [[390, 300, 1], [410, 300, 1]]);
-    expect((await state(p)).undo).toBe("Colorize Mask Key Stroke");
+    expect((await state(p)).undo).toBe("Colourize Mask Key Stroke");
     await command(p, "painting.colour", { hex: "#0000ff" });
     await stroke(p, [[240, 140, 1], [260, 140, 1]]);
     expect((await cz())!.strokes.map((s) => s.colour)).toEqual(["#ff0000", "#0000ff"]);
@@ -3308,7 +3308,7 @@ test.describe("the Painting view", () => {
     const m = await screenOf(p, 150, 100);
     await p.mouse.click(m.x, m.y, { button: "right" });
     const menu = p.getByRole("menu", { name: "Crop Tool Actions" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Center", "Grow", "Lock Width", "Lock Height", "Lock Ratio"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Centre", "Grow", "Lock Width", "Lock Height", "Lock Ratio"]);
     await expect(p.getByTestId("painting-pie")).toBeHidden();
     await p.keyboard.press("Escape");
     // applied to the layer: the painting keeps its size, the layer is cleared outside
@@ -3444,7 +3444,7 @@ test.describe("the Painting view", () => {
     // the Spray engine: its pages in the original's order; one dab of 50 pixel particles lands inside its area (the brush's size), no more
     // than 50 pixels and none outside
     await command(p, "painting.brushNew", { engine: "spraybrush" });
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Spray Area", "Spray Shape", "Brush Tip", "Opacity", "Size", "Blending Mode", "Shape dynamics", "Rotation", "Color options", "Airbrush", "Rate", "Painting Mode"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Spray Area", "Spray Shape", "Brush Tip", "Opacity", "Size", "Blending Mode", "Shape dynamics", "Rotation", "Colour options", "Airbrush", "Rate", "Painting Mode"]);
     await command(p, "painting.brushSettings", { set: { "SprayShape/shape": "3", "Spray/particleCount": "50" } });
     await command(p, "painting.layerNew", {});
     const sp = (await state(p)).active;
@@ -3472,7 +3472,7 @@ test.describe("the Painting view", () => {
     // the Grid engine: its pages; one dab fills the 2 × 2 divisions of the canvas-fixed cell under the pen (x 400 to 425, y 475 to 500)
     // with ellipses, and nothing outside it
     await command(p, "painting.brushNew", { engine: "gridbrush" });
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush size", "Particle type", "Blending Mode", "Color options", "Painting Mode"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush size", "Particle type", "Blending Mode", "Colour options", "Painting Mode"]);
     await command(p, "painting.layerNew", {});
     const gd = (await state(p)).active;
     await stroke(p, [[400, 480, 1]], { size: 25, colour: "#000000" });
@@ -3570,7 +3570,7 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 675, 360, hb))![3]).toBe(0);
     // the MyPaint engine: its pages, grouped as the original's; a stroke laid in its own dabs, nothing far from it
     await command(p, "painting.brushNew", { engine: "mypaintbrush" });
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Basic", "Speed", "Dabs", "Tracking", "Stroke", "Custom", "Color", "Opacity", "Smudge"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Basic", "Speed", "Dabs", "Tracking", "Stroke", "Custom", "Colour", "Opacity", "Smudge"]);
     await command(p, "painting.layerNew", {});
     const mpl = (await state(p)).active;
     await stroke(p, [[500, 450, 1], [600, 450, 1]], { size: 20, opacity: 1, colour: "#0000ff" });
@@ -4347,7 +4347,7 @@ test.describe("the Painting view", () => {
     await expect(nw).toContainText("1748 × 1240 px");
     await nw.getByRole("combobox", { name: "Background Contents" }).selectOption("transparent");
     await nw.getByRole("button", { name: "Advanced Options" }).click();
-    await nw.getByRole("button", { name: "As canvas color" }).click();
+    await nw.getByRole("button", { name: "As canvas colour" }).click();
     await nw.getByRole("spinbutton", { name: "Layers value" }).fill("3");
     await nw.getByRole("spinbutton", { name: "Layers value" }).press("Tab");
     await nw.getByRole("textbox", { name: "Name" }).fill("Study");
@@ -5234,7 +5234,7 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     expect((await mirror()).at[0]).toBe(was);
     await p.locator('[data-mirror-menu="x"]').click();
-    await p.getByRole("menuitem", { name: /Move to Canvas Center X/ }).click();
+    await p.getByRole("menuitem", { name: /Move to Canvas Centre X/ }).click();
     await expect.poll(async () => (await mirror()).at[0]).toBe(width / 2);
     // Wrap Around Mode (Shift+W): a stroke across the right edge comes in at the left
     await command(p, "painting.mirrorX", { on: false });
@@ -5283,7 +5283,7 @@ test.describe("the Painting view", () => {
     await pal.locator('[data-pal-cell="|2|0"]').click();
     await expect(pal.locator("[data-pal-name]")).toHaveText("* Study Colours");
     await command(p, "painting.paletteAdd", { group: "", colour: "#ff0000", name: "Red" });
-    expect((await state(p)).palette!.swatches.map((s) => [s.col, s.row, s.hex, s.name])).toEqual([[0, 0, "#ff0000", "Red"], [2, 0, "#336699", "Color 1"]]);
+    expect((await state(p)).palette!.swatches.map((s) => [s.col, s.row, s.hex, s.name])).toEqual([[0, 0, "#ff0000", "Red"], [2, 0, "#336699", "Colour 1"]]);
     await pal.getByRole("gridcell", { name: "Red" }).click();
     await expect.poll(async () => (await state(p)).colour).toBe("#ff0000");
     // the palette's own undo, apart from the painting's
@@ -5297,7 +5297,7 @@ test.describe("the Painting view", () => {
     await bar.getByRole("button", { name: "Save palette" }).click();
     await expect(pal.locator("[data-pal-name]")).toHaveText("Study Colours");
     await command(p, "painting.paletteLoad", { name: "Study Colours" });
-    expect((await state(p)).palette).toMatchObject({ file: "Study_Colours.kpl", modified: false, groups: ["", "Skin"], swatches: [{ hex: "#ff0000", name: "Red" }, { hex: "#336699", name: "Color 1" }] });
+    expect((await state(p)).palette).toMatchObject({ file: "Study_Colours.kpl", modified: false, groups: ["", "Skin"], swatches: [{ hex: "#ff0000", name: "Red" }, { hex: "#336699", name: "Colour 1" }] });
     // locked, nothing changes it
     await bar.getByRole("button", { name: "Lock palette" }).click();
     await expect(bar.getByRole("button", { name: "Add swatch" })).toBeDisabled();
@@ -5702,7 +5702,7 @@ test.describe("the Painting view", () => {
     }
     await menu.getByRole("menuitem", { name: "Adjust", exact: true }).click();
     const adjust = p.getByRole("menu", { name: "Adjust" });
-    await expect.poll(async () => (await namesOf(adjust.locator('[role^="menuitem"]'))).filter((x) => ["Invert", "HSV Adjustment…", "Color Adjustment curves…", "Levels…"].includes(x))).toEqual(["HSV Adjustment…", "Invert", "Levels…", "Color Adjustment curves…"]);
+    await expect.poll(async () => (await namesOf(adjust.locator('[role^="menuitem"]'))).filter((x) => ["Invert", "HSV Adjustment…", "Colour Adjustment curves…", "Levels…"].includes(x))).toEqual(["HSV Adjustment…", "Invert", "Levels…", "Colour Adjustment curves…"]);
     // Invert has nothing to set: it runs at once, one undo step
     await adjust.getByRole("menuitem", { name: "Invert" }).click();
     await expect.poll(() => rgb()).toEqual([0xcc, 0x99, 0x66]);
@@ -5773,7 +5773,7 @@ test.describe("the Painting view", () => {
     // Color Adjustment curves (Ctrl+M): a point of the all-channels curve dragged up makes the view lighter; OK keeps it
     await p.locator(".pt-surface").focus();
     await p.keyboard.press("Control+m");
-    await expect(win).toHaveAttribute("aria-label", "Filter: Color Adjustment");
+    await expect(win).toHaveAttribute("aria-label", "Filter: Colour Adjustment");
     const curve = win.locator("[data-f-curve]");
     const cb = (await curve.boundingBox())!;
     await p.mouse.move(cb.x + cb.width * 0.5, cb.y + cb.height * 0.5);
@@ -5839,7 +5839,7 @@ test.describe("the Painting view", () => {
     // its sections in the original's order, each with its tools in order
     // (a family of tools is one button, as the canvas view's Shape, its tools in the bar beside it)
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll(":scope > button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Brushes", "Shapes"], ["Transform", "Move", "Crop"], ["Gradient", "Colorize mask", "Smart patch", "Fills"], ["Assistant", "Measure", "Reference Images"], ["Selections"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Brushes", "Shapes"], ["Transform", "Move", "Crop"], ["Gradient", "Colourize mask", "Smart patch", "Fills"], ["Assistant", "Measure", "Reference Images"], ["Selections"], ["Zoom", "Pan"]]);
     const kinds = (fam: string): Promise<string[]> => box.locator(`[data-tfly="${fam}"] button`).evaluateAll((els) => els.map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, "")));
     expect(await kinds("shapes")).toEqual(["Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path"]);
     // (the selection tools are one family, as the original's one section, the freehand lasso first: the one it starts on)
@@ -6210,7 +6210,7 @@ test.describe("the Painting view", () => {
     // the right-click menu: Forget, Clear History, the behaviour and the number shown, as the original's
     await p.locator(`[data-brush-preset="${a}"]`).click({ button: "right" });
     const menu = p.getByRole("menu", { name: "Brush Preset History" });
-    await expect(menu).toContainText("History Behavior:");
+    await expect(menu).toContainText("History Behaviour:");
     await expect(menu.getByRole("menuitemradio", { name: "Bubble Up on Repeated Use" })).toHaveAttribute("aria-checked", "true");
     await menu.getByRole("menuitem", { name: /^Forget/ }).click();
     await expect.poll(ids).toEqual(["round-soft", b, "round-hard"]);

@@ -296,7 +296,7 @@ export const CROP_ROWS: readonly PaintSetting[] = [
   { k: "cropW", t: "range", label: "Width", min: 0, max: 30000, step: 1, def: 0, usual: [0, 4000], tip: "Width", exp: 3 },
   { k: "cropH", t: "range", label: "Height", min: 0, max: 30000, step: 1, def: 0, usual: [0, 4000], tip: "Height", exp: 3 },
   { k: "cropRatio", t: "range", label: "Ratio", min: 0, max: 99.99, step: 0.1, def: 1, usual: [0, 10], tip: "Aspect ratio", exp: 3 },
-  { k: "center", t: "toggle", label: "Center", def: false, tip: "Resize keeping center fixed" },
+  { k: "center", t: "toggle", label: "Centre", def: false, tip: "Resize keeping centre fixed" },
   { k: "grow", t: "toggle", label: "Grow", def: true, tip: "Allow growing the image by dragging outside its bounds" },
   { k: "type", t: "choice", label: "Applies to", def: "image", opts: [["image", "Image"], ["layer", "Layer"]] },
   { k: "decoration", t: "choice", label: "Decoration", def: "thirds", opts: [["none", "None"], ["thirds", "Thirds"], ["fifths", "Fifths"], ["passport", "Passport photo"], ["crosshair", "Crosshair"]] },

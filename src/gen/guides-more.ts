@@ -355,7 +355,7 @@ const valueScale = guide("value-scale", "Value Scale", "Art study", "Steps from 
 });
 
 const HARMONY: Record<string, readonly number[]> = { none: [], complement: [0, 180], split: [0, 150, 210], triad: [0, 120, 240], square: [0, 90, 180, 270], analogous: [-30, 0, 30] };
-const colourWheel = guide("colour-wheel", "Color Wheel", "Art study", "Hues round a wheel, with the lines of a colour harmony", [R("segments", "Hues", 3, 72, 12), R("wheelRings", "Rings", 1, 6, 3), Ch("harmony", "Harmony", [["none", "None"], ["complement", "Complement"], ["split", "Split"], ["triad", "Triad"], ["square", "Square"], ["analogous", "Analogous"]], "triad"), R("hue", "Start hue", 0, 360, 0), T("wheel", "Colours shown", true)], (p, { n, s, b }) => {
+const colourWheel = guide("colour-wheel", "Colour Wheel", "Art study", "Hues round a wheel, with the lines of a colour harmony", [R("segments", "Hues", 3, 72, 12), R("wheelRings", "Rings", 1, 6, 3), Ch("harmony", "Harmony", [["none", "None"], ["complement", "Complement"], ["split", "Split"], ["triad", "Triad"], ["square", "Square"], ["analogous", "Analogous"]], "triad"), R("hue", "Start hue", 0, 360, 0), T("wheel", "Colours shown", true)], (p, { n, s, b }) => {
   const k = n("segments"), rim = Math.min(p.w, p.h) / 2, rings = n("wheelRings");
   if (b("wheel")) for (let i = 0; i < k; i++) for (let j = 0; j < rings; j++) {
     const [a0, a1] = [(i / k) * Math.PI * 2 - Math.PI / 2, ((i + 1) / k) * Math.PI * 2 - Math.PI / 2], [r0, r1] = [(j / rings) * rim, ((j + 1) / rings) * rim];

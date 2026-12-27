@@ -606,7 +606,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "dyna", name: "Dynamic brush", icon: "penLine", key: "", section: "shape", place: 10 },
   { id: "multibrush", name: "Multibrush", icon: "snowflake", key: "Q", section: "shape", place: 11 },
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
-  { id: "colorize", name: "Colorize mask", icon: "colorize", key: "", section: "fill", place: 3 },
+  { id: "colorize", name: "Colourize mask", icon: "colorize", key: "", section: "fill", place: 3 },
   { id: "smartPatch", name: "Smart patch", icon: "smartPatch", key: "", section: "fill", place: 4 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
   { id: "enclose", name: "Enclose and fill", icon: "encloseFill", key: "", section: "fill", place: 15 },
@@ -1170,8 +1170,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
       </div>
       <div class="pt-group" role="group" aria-label="Mirror painting" data-tb="mirror">
-        ${actBtn("mirrorX", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="x" aria-label="Horizontal mirror options" title="Hide, lock or center the line">${I("chevronDown")}</button>
-        ${actBtn("mirrorY", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="y" aria-label="Vertical mirror options" title="Hide, lock or center the line">${I("chevronDown")}</button>
+        ${actBtn("mirrorX", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="x" aria-label="Horizontal mirror options" title="Hide, lock or centre the line">${I("chevronDown")}</button>
+        ${actBtn("mirrorY", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="y" aria-label="Vertical mirror options" title="Hide, lock or centre the line">${I("chevronDown")}</button>
         ${actBtn("wrapAround", 'aria-pressed="false"')}
       </div>
       <div class="pt-group pt-values" data-tb="values">
@@ -2342,7 +2342,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("selectShrink", "Shrink selection…", { ask: true }, none),
       row("selectBorder", "Border selection…", { ask: true }, none),
       row("selectSmooth", "Smooth", undefined, none),
-      row("selectColorRange", "Color Range…", { ask: true }, { sep: true }),
+      row("selectColorRange", "Colour Range…", { ask: true }, { sep: true }),
       row("selectDisplay", "Display Selection", { on: !selShown }, { sep: true, checked: selShown }),
       row("selectGlobalMask", "Show Global Selection Mask", { on: !painting?.showGlobalSelection }, { checked: !!painting?.showGlobalSelection }),
       row("selectScale", "Scale…", { ask: true }, none),
@@ -2376,21 +2376,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
       off("Paste Shape Style", "clipboardPaste", "Vector layers use the canvas's own styles"),
       row("layerStylePaste", "Paste Layer Style", undefined, !styleClip ? { off: "No layer style was copied" } : !styleTarget() ? { off: "A mask has no layer style" } : {}),
       row("clear", "Clear", undefined, { sep: true }),
-      row("fill", "Fill with Foreground Color", undefined, { sep: true, hint: "Shift+Backspace" }),
-      row("fill", "Fill with Background Color", { second: true }, { hint: "Backspace" }),
+      row("fill", "Fill with Foreground Colour", undefined, { sep: true, hint: "Shift+Backspace" }),
+      row("fill", "Fill with Background Colour", { second: true }, { hint: "Backspace" }),
       row("fill", "Fill with Pattern", { pattern: true }),
       {
         name: "Fill Special", icon: PAINTING_ACTIONS.fill.icon, hint: "At the brush's opacity",
         sub: [
-          row("fill", "Fill with Foreground Color (Opacity)", { opacity: true }, { hint: "Ctrl+Shift+Backspace" }),
-          row("fill", "Fill with Background Color (Opacity)", { second: true, opacity: true }, { hint: "Ctrl+Backspace" }),
+          row("fill", "Fill with Foreground Colour (Opacity)", { opacity: true }, { hint: "Ctrl+Shift+Backspace" }),
+          row("fill", "Fill with Background Colour (Opacity)", { second: true, opacity: true }, { hint: "Ctrl+Backspace" }),
           row("fill", "Fill with Pattern (Opacity)", { pattern: true, opacity: true }),
         ],
       },
       off("Stroke selected shapes", "penLine", "Vector layers use the canvas's own styles", { sep: true }),
       row("strokeSelection", "Stroke Selection…", { ask: true }, has ? {} : { off: "Nothing is selected" }),
-      row("sampleScreen", "Sample Screen Color", undefined, { sep: true, ...(eyedrop ? {} : { off: "This browser cannot sample the screen" }) }),
-      off("Sample Screen Color (Sample Real Canvas)", "pipette", "The browser's screen sampler does not say where it sampled"),
+      row("sampleScreen", "Sample Screen Colour", undefined, { sep: true, ...(eyedrop ? {} : { off: "This browser cannot sample the screen" }) }),
+      off("Sample Screen Colour (Sample Real Canvas)", "pipette", "The browser's screen sampler does not say where it sampled"),
     ];
   };
   /** The Image menu, in the original's order (what it lists that has no use here is off, saying why). */
@@ -2403,8 +2403,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const off = (name: string, icon: string, why: string, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon, hint: "", off: why, ...extra });
     return [
       row("imageProperties", "Properties…"),
-      row("imageBackground", "Image Background Color and Transparency…", { ask: true }),
-      off("Convert Image Color Space…", "droplets", "Paintings here are 8-bit sRGB; colour spaces come with colour management"),
+      row("imageBackground", "Image Background Colour and Transparency…", { ask: true }),
+      off("Convert Image Colour Space…", "droplets", "Paintings here are 8-bit sRGB; colour spaces come with colour management"),
       off("Trim to Image Size", "crop", "Layers here hold nothing outside the image", { sep: true }),
       row("imageTrimLayer", "Trim to Current Layer"),
       row("cropToSelection", "Trim to Selection", undefined, has ? {} : { off: "Nothing is selected" }),
@@ -2811,7 +2811,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         { name: "Snap To Grid", icon: "magnet", hint: "Ctrl+Shift+;", checked: !!painting?.grid.snap && painting.grid.type === "rectangle", does: ["grid", { snap: !painting?.grid.snap }], ...(!painting ? { off: "Open a painting first" } : painting.grid.type !== "rectangle" ? { off: "A rectangular grid only" } : {}) },
         { name: "Snap Pixel", icon: "magnet", hint: "", checked: prefs.snap.toPixel, does: ["snapTo", { pixel: !prefs.snap.toPixel }] },
         { name: "Snap Image Bounds", icon: "magnet", hint: "", checked: prefs.snap.imageBounds, does: ["snapTo", { imageBounds: !prefs.snap.imageBounds }] },
-        { name: "Snap Image Center", icon: "magnet", hint: "", checked: prefs.snap.imageCenter, does: ["snapTo", { imageCenter: !prefs.snap.imageCenter }] },
+        { name: "Snap Image Centre", icon: "magnet", hint: "", checked: prefs.snap.imageCenter, does: ["snapTo", { imageCenter: !prefs.snap.imageCenter }] },
       ],
     },
     { name: "Show Painting Assistants", icon: "draftingCompass", hint: "", sep: true, checked: assistView.assistants, does: ["assistantView", { assistants: !assistView.assistants }] },
@@ -2842,7 +2842,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     { name: "Tip of the Day", icon: "graduationCap", hint: "A tip on painting here", does: ["helpTip", {}], sep: true },
     { name: "Show system information for bug reports", icon: "tabAbout", hint: "Saved as a diagnostic report", does: ["helpAbout", {}] },
     { name: "Show canvast log for bug reports", icon: "circleAlert", hint: "This session's errors", does: ["helpLog", {}] },
-    { name: "Show color management information", icon: "info", hint: "How colours are kept", does: ["helpColour", {}] },
+    { name: "Show colour management information", icon: "info", hint: "How colours are kept", does: ["helpColour", {}] },
     { name: "Show crash log for bug reports", icon: "circleAlert", hint: "Not in a browser", off: "A browser keeps no crash log: the errors are in the log above" },
     { name: "About canvast", icon: "tabAbout", hint: "Its version and licences", does: ["helpAbout", {}], sep: true },
   ];
@@ -2862,7 +2862,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.menu(mm, `${ax === "X" ? "Horizontal" : "Vertical"} mirror`, [
         { name: `Hide Mirror ${ax} Line`, icon: "eyeOff", hint: "It still mirrors", checked: hide, does: [cmd, { hide: !hide }] },
         { name: `Lock ${ax} Line`, icon: "lock", hint: "Its handle hidden", checked: lock, does: [cmd, { lock: !lock }] },
-        { name: `Move to Canvas Center ${ax}`, icon: "locateFixed", hint: "", does: [cmd, { center: true }], ...(painting ? {} : { off: "Open a painting first" }) },
+        { name: `Move to Canvas Centre ${ax}`, icon: "locateFixed", hint: "", does: [cmd, { center: true }], ...(painting ? {} : { off: "Open a painting first" }) },
       ]);
     }
     const svm = t.closest<HTMLElement>("[data-save-menu]");
@@ -5181,7 +5181,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
     const rows = (): PaintMenuRow[] => [
       ...(cropHave ? [{ name: "Crop", icon: "crop", hint: "", does: ["crop"] } as PaintMenuRow] : []),
-      { name: "Center", icon: "focus", hint: "", does: ["cropOptions", { center: !prefs.crop.center }], checked: prefs.crop.center, sep: cropHave },
+      { name: "Centre", icon: "focus", hint: "", does: ["cropOptions", { center: !prefs.crop.center }], checked: prefs.crop.center, sep: cropHave },
       { name: "Grow", icon: "maximize", hint: "", does: ["cropOptions", { grow: !prefs.crop.grow }], checked: prefs.crop.grow },
       { name: "Lock Width", icon: "lock", hint: "", does: ["cropOptions", { lockWidth: !cropBox.widthLocked }], checked: cropBox.widthLocked, sep: true },
       { name: "Lock Height", icon: "lock", hint: "", does: ["cropOptions", { lockHeight: !cropBox.heightLocked }], checked: cropBox.heightLocked },
@@ -7309,7 +7309,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const t0 = performance.now();
         const hs = o["hands"];
         if (hs !== undefined && (!Array.isArray(hs) || hs.length > 200 || !hs.every((m) => Array.isArray(m) && m.length === 6 && m.every((v) => typeof v === "number" && Number.isFinite(v))))) return fail('"hands" is a list of [a, b, c, d, e, f] transforms.');
-        const hands = hs as Hand[] | undefined, onKeys = p!.find(p!.active)?.node.mask === "colorize", label = onKeys ? "Colorize Mask Key Stroke" : hands ? "Multibrush Stroke" : o["dynamic"] === true ? "Dynamic Brush Stroke" : "Stroke";
+        const hands = hs as Hand[] | undefined, onKeys = p!.find(p!.active)?.node.mask === "colorize", label = onKeys ? "Colourize Mask Key Stroke" : hands ? "Multibrush Stroke" : o["dynamic"] === true ? "Dynamic Brush Stroke" : "Stroke";
         // (a stroke on a colorize mask: its colour a key stroke, in the same step)
         const keyed = (colour: string, erase: boolean): void => void (onKeys && ops.colorizeAfterStroke(p!, p!.active, colour, erase));
         if (token && lifted?.token === token) {
@@ -7439,7 +7439,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return act("colour", { hex: s.hex }, allowPaint);
         }
         const n = colourCount(palDoc) + 1;
-        const r = palChange((d) => setSwatch(palGroup(d, at)!, at.col, at.row, { hex: prefs.colour, name: `Color ${n}`, id: String(n), spot: false }));
+        const r = palChange((d) => setSwatch(palGroup(d, at)!, at.col, at.row, { hex: prefs.colour, name: `Colour ${n}`, id: String(n), spot: false }));
         if (!r.ok) palettePanel.draw();
         return r;
       }
@@ -7449,13 +7449,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!HEX.test(hex)) return fail('"colour" is #rrggbb.');
         if (str(o["group"]) === undefined) {
           if (palLocked.has(palFile)) return fail(`“${palDoc.name}” is locked.`);
-          openSwatchWindow(palWindows, palDoc.groups.map((g) => g.name), { hex, name: `Color ${n}`, id: String(n), spot: false }, (s, group) => host.runCommand("paletteAdd", { group, colour: s.hex, name: s.name, id: s.id, spot: s.spot }));
-          return { ok: true, what: "Add a new Color Swatch" };
+          openSwatchWindow(palWindows, palDoc.groups.map((g) => g.name), { hex, name: `Colour ${n}`, id: String(n), spot: false }, (s, group) => host.runCommand("paletteAdd", { group, colour: s.hex, name: s.name, id: s.id, spot: s.spot }));
+          return { ok: true, what: "Add a new Colour Swatch" };
         }
         return palChange((d) => {
           const g = palGroup(d, o);
           if (!g) return "There is no such group.";
-          const [col, row] = addSwatch(d, g, { hex, name: str(o["name"]) ?? `Color ${n}`, id: str(o["id"]) ?? String(n), spot: o["spot"] === true });
+          const [col, row] = addSwatch(d, g, { hex, name: str(o["name"]) ?? `Colour ${n}`, id: str(o["id"]) ?? String(n), spot: o["spot"] === true });
           palSel = { group: g.name, col, row };
         });
       }
@@ -7897,7 +7897,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const r = ops.selectColorRange(p!, (str(o["range"]) ?? "reds") as ColorRange, Math.round(clamp(num(o["fuzziness"]) ?? 100, 0, 200)), o["invert"] === true, mode);
         if (!r.ok) return fail(r.error);
         changed();
-        return { ok: true, what: "Color Range Selection" };
+        return { ok: true, what: "Colour Range Selection" };
       }
       case "helpWhatsThis":
         whatsThis = typeof o["on"] === "boolean" ? o["on"] : !whatsThis;
@@ -8911,13 +8911,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         const cz = p!.find(p!.active)?.node.colorize;
-        if (!cz) return fail("Pick a colorize mask.");
+        if (!cz) return fail("Pick a colourize mask.");
         const next: Record<string, unknown> = {};
         for (const k of ["edit", "showColoring", "limit", "edgeDetection"] as const) if (typeof o[k] === "boolean") next[k] = o[k];
         if (num(o["edgeSize"]) !== undefined) next["edgeSize"] = num(o["edgeSize"]);
         if (num(o["gapClose"]) !== undefined) next["fuzzyRadius"] = 0.5 * Math.round(clamp(num(o["gapClose"])!, 0, 1000));
         if (num(o["cleanUp"]) !== undefined) next["cleanUp"] = Math.round(clamp(num(o["cleanUp"])!, 0, 100)) / 100;
-        const title = "edit" in next ? "Edit Key Strokes" : "showColoring" in next ? "Show Output" : "Colorize Mask Options";
+        const title = "edit" in next ? "Edit Key Strokes" : "showColoring" in next ? "Show Output" : "Colourize Mask Options";
         const r = ops.colorizeSet(p!, p!.active, title, next as Partial<ColorizeMeta>);
         if (r.ok) {
           colorizeSoon();
@@ -10108,14 +10108,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         if (o["ask"] === true) {
           openImageBackground(imageCtx, now);
-          return { ok: true, what: "Image Background Color and Transparency" };
+          return { ok: true, what: "Image Background Colour and Transparency" };
         }
         const hex = str(o["colour"]) ?? now.hex, op = typeof o["opacity"] === "number" ? o["opacity"] : now.opacity;
         if (!/^#[0-9a-f]{6}$/i.test(hex) || !(op >= 0 && op <= 1)) return fail('"colour" is #rrggbb and "opacity" 0 to 1.');
         const next: [number, number, number, number] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(Math.round(op * 255)) as [number, number, number, number];
         if (next.every((x, i) => x === q.background[i])) return { ok: true, what: "Unchanged" };
         // (one step while it is changed again and again, as the original merges them)
-        q.change("Change projection color", () => void (q.background = next), 0, "projection");
+        q.change("Change projection colour", () => void (q.background = next), 0, "projection");
         changed();
         return { ok: true, what: `${hex}, ${Math.round(op * 100)}%` };
       }

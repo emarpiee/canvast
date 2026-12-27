@@ -157,14 +157,14 @@ export const DEFAULT_LABELS: EditorLabels = {
   today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", now: "Now",
   rowGroup: "Row", colGroup: "Column", alignGroup: "Align", sortGroup: "Sort", turnGroup: "Turn into", deleteTable: "Delete table",
   rowAbove: "Add row above", rowBelow: "Add row below", colBefore: "Add column before", colAfter: "Add column after", rowUp: "Move row up", rowDown: "Move row down",
-  colLeft: "Move column left", colRight: "Move column right", dupRow: "Duplicate row", dupCol: "Duplicate column", alignLeft: "Align left", alignCenter: "Align center",
+  colLeft: "Move column left", colRight: "Move column right", dupRow: "Duplicate row", dupCol: "Duplicate column", alignLeft: "Align left", alignCenter: "Align centre",
   alignRight: "Align right", sortUp: "Sort column (A → Z)", sortDown: "Sort column (Z → A)", delRow: "Delete row", delCol: "Delete column", copyTable: "Copy table as Markdown",
   duplicateTable: "Duplicate table", tableToList: "Turn into bulleted list", tableToNumbered: "Turn into numbered list", tableToTasks: "Turn into task list", tableToLines: "Turn into text", calloutTypes: "Callout type",
   page: "Page", pickDate: "Date…", dateLabel: "Pick any date", insertDate: "Insert",
   open: "Open link", openNote: "Open note", copyLink: "Copy link", highlightIn: "Highlight:", removeHighlight: "Remove highlight", cut: "Cut", copy: "Copy", paste: "Paste",
   toCallout: "Turn into callout…", calloutType: "Change callout type…", removeCallout: "Remove callout", selectAll: "Select all", undo: "Undo", redo: "Redo", history: "Undo and redo", menu: "Edit",
   create: "Create note", missing: "No note is named “{name}” yet.", close: "Close", detected: "detected",
-  default: "Default", yellow: "Yellow", orange: "Orange", red: "Red", pink: "Pink", purple: "Purple", blue: "Blue", green: "Green", gray: "Gray", clearFormat: "Clear formatting",
+  default: "Default", yellow: "Yellow", orange: "Orange", red: "Red", pink: "Pink", purple: "Purple", blue: "Blue", green: "Green", gray: "Grey", clearFormat: "Clear formatting",
 };
 
 /** The callout types `> [!` offers (callouts.ts: one table for the editor), with what each is for. */

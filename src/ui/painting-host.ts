@@ -110,7 +110,7 @@ const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.re
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
 const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "layers", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", layers: "Layers", versions: "Checkpoints", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer", artistic: "Artistic Color Selector", gamut: "Gamut Masks", brushHud: "On-Canvas Brush Editor", taskSets: "Task Sets", touch: "Touch" };
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", layers: "Layers", versions: "Checkpoints", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colours Mixer", artistic: "Artistic Colour Selector", gamut: "Gamut Masks", brushHud: "On-Canvas Brush Editor", taskSets: "Task Sets", touch: "Touch" };
 /** Each panel's icon and what it is for, in the Panels menu (the icon of the same thing elsewhere in the app). */
 const PANEL_HELP: Record<PanelId, readonly [keyof typeof ICONS, string]> = {
   tools: ["blocks", "Every tool, by its icon"], brushes: ["penBrush", "Brushes, size and pressure"], colour: ["rainbow", "The colour you paint with"],
@@ -1563,7 +1563,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       case "helpColour": {
         // (the original's colour management information: here what the app keeps and what the screen can show)
         const wide = typeof matchMedia === "function" && matchMedia("(color-gamut: p3)").matches;
-        listDialog({ title: "Color management", testid: "painting-colour-info", lines: ["Paintings are kept as 8-bit sRGB: every layer, mask and saved file.", `This screen ${wide ? "can show wider colours than sRGB (Display P3); sRGB is shown as the browser maps it" : "shows sRGB"}.`, "There are no colour profiles, soft proofing or other colour spaces."], body: () => "" });
+        listDialog({ title: "Colour management", testid: "painting-colour-info", lines: ["Paintings are kept as 8-bit sRGB: every layer, mask and saved file.", `This screen ${wide ? "can show wider colours than sRGB (Display P3); sRGB is shown as the browser maps it" : "shows sRGB"}.`, "There are no colour profiles, soft proofing or other colour spaces."], body: () => "" });
         return { ok: true };
       }
       case "helpAbout":

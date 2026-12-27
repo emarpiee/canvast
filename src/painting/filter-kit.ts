@@ -12,7 +12,7 @@ export type FilterValues = Record<string, FilterValue>;
 /** The groups of the Filter menu, in the original's order (its menu file). */
 export const FILTER_GROUP_IDS = ["adjust", "artistic", "blur", "color", "edge", "emboss", "enhance", "map", "other"] as const;
 export type FilterGroup = (typeof FILTER_GROUP_IDS)[number];
-export const FILTER_GROUP_NAMES: Record<FilterGroup, string> = { adjust: "Adjust", artistic: "Artistic", blur: "Blur", color: "Colors", edge: "Edge Detection", emboss: "Emboss", enhance: "Enhance", map: "Map", other: "Other" };
+export const FILTER_GROUP_NAMES: Record<FilterGroup, string> = { adjust: "Adjust", artistic: "Artistic", blur: "Blur", color: "Colours", edge: "Edge Detection", emboss: "Emboss", enhance: "Enhance", map: "Map", other: "Other" };
 
 /** A setting that the app's rows cannot draw: drawn by the filter window itself. With `when` ([key, value, value…]), shown only while that
  *  row's value is one of those (and that row is shown), as a row's own `when`. */

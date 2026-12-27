@@ -487,7 +487,7 @@ const HSV_ROWS: readonly PaintSetting[] = [
     const [min, max] = hsvRange(t, c);
     return { k: hsvKey(t), t: "range", label: HSV_RANGE[t].label, min, max, step: 1, def: 0, usual: [min, max], when: ["hsvView", `${type}${c ? "c" : "r"}`] };
   }))),
-  { k: "colorize", t: "toggle", label: "Colorize", def: false },
+  { k: "colorize", t: "toggle", label: "Colourize", def: false },
   { k: "compatibilityMode", t: "toggle", label: "Legacy mode", def: false, when: ["hsvView", "0r", "1r", "2r", "3r"] },
 ];
 /** A slider's value as the original's filter reads it (scale): over its range's top. */
@@ -742,11 +742,11 @@ export const ADJUST_FILTERS: readonly FilterDef[] = [
   { id: "autocontrast", name: "Auto Contrast", menu: "Auto Contrast", group: "adjust", run: autoContrast },
   { id: "burn", name: "Burn...", menu: "Burn", group: "adjust", rows: DODGE_BURN_ROWS, run: dodgeBurn(false) },
   {
-    id: "perchannel", name: "Color Adjustment", menu: "Color Adjustment curves", group: "adjust", keys: "Ctrl+M", asks: true,
+    id: "perchannel", name: "Colour Adjustment", menu: "Colour Adjustment curves", group: "adjust", keys: "Ctrl+M", asks: true,
     widgets: [{ kind: "curves", channels: CURVE_CHANNELS }], hidden: curveHidden(CURVE_IDENTITY, { activeCh: 0 }), run: perChannel,
   },
   {
-    id: "crosschannel", name: "Cross-channel color adjustment", menu: "Cross-channel adjustment curves", group: "adjust", asks: true,
+    id: "crosschannel", name: "Cross-channel colour adjustment", menu: "Cross-channel adjustment curves", group: "adjust", asks: true,
     widgets: [{ kind: "crossCurves", channels: CURVE_CHANNELS }],
     hidden: curveHidden(CURVE_HALF, { activeCh: CH_SAT, ...Object.fromEntries(DRIVER_KEYS.map((k) => [k, CH_LIGHT])) }), run: crossChannel,
   },
@@ -758,7 +758,7 @@ export const ADJUST_FILTERS: readonly FilterDef[] = [
   { id: "dodge", name: "Dodge...", menu: "Dodge", group: "adjust", rows: DODGE_BURN_ROWS, run: dodgeBurn(true) },
   { id: "hsvadjustment", name: "HSV/HSL Adjustment", menu: "HSV Adjustment", group: "adjust", keys: "Ctrl+U", rows: HSV_ROWS, run: hsvAdjust,
     view: (v) => ({ hsvView: `${hsvType(v)}${bool(v, "colorize") ? "c" : "r"}` }), follow: hsvFollow, track: hsvTrack },
-  { id: "colorbalance", name: "Color Balance", menu: "Color Balance", group: "adjust", keys: "Ctrl+B", rows: BALANCE_ROWS, run: colorBalance },
+  { id: "colorbalance", name: "Colour Balance", menu: "Colour Balance", group: "adjust", keys: "Ctrl+B", rows: BALANCE_ROWS, run: colorBalance },
   { id: "invert", name: "Invert", menu: "Invert", group: "adjust", keys: "Ctrl+I", run: (io) => applyTables(io, INVERT, INVERT, INVERT) },
   { id: "levels", name: "Levels", menu: "Levels", group: "adjust", keys: "Ctrl+L", widgets: [{ kind: "levels", key: "mode" }], hidden: LEVELS_HIDDEN, run: levels },
   {

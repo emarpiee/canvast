@@ -502,15 +502,15 @@ export function mountLevels(box: HTMLElement, ctx: LevelsCtx, values: () => Filt
           { k: "shadows", t: "range", label: "Shadows clipping", min: 0, max: 10, step: 0.1, def: 0.1, usual: [0, 10] },
           { k: "highlights", t: "range", label: "Highlights clipping", min: 0, max: 10, step: 0.1, def: 0.1, usual: [0, 10] },
           { k: "offset", t: "range", label: "Maximum offset", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] },
-          { k: "dark", t: "colour", label: "Shadows color", def: "#000000" },
-          { k: "bright", t: "colour", label: "Highlights color", def: "#ffffff" },
+          { k: "dark", t: "colour", label: "Shadows colour", def: "#000000" },
+          { k: "bright", t: "colour", label: "Highlights colour", def: "#ffffff" },
         ],
       },
       {
         title: "Midtones",
         items: [
           { k: "mid", t: "choice", label: "Midtones method", opts: [["none", "Don't adjust the midtones"], ["median", "Use the median to adjust the midtones"], ["mean", "Use the mean value to adjust the midtones"]], def: "none", dropdown: true },
-          { k: "midColour", t: "colour", label: "Midtones color", def: "#808080" },
+          { k: "midColour", t: "colour", label: "Midtones colour", def: "#808080" },
           { k: "amount", t: "range", label: "Amount", min: 0, max: 100, step: 1, def: 50, usual: [0, 100] },
         ],
       },

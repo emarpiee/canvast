@@ -102,7 +102,7 @@ export function createPresetHistoryPanel(c: PresetHistoryCtx): { draw(): void } 
     c.menu(li ?? c.el, [
       ...(li ? [row(`Forget "${c.name(li.dataset["brushPreset"]!)}"`, { forget: li.dataset["brushPreset"] })] : []),
       row("Clear History", { clear: true }),
-      { name: "History Behavior:", icon: "", hint: "", heading: true },
+      { name: "History Behaviour:", icon: "", hint: "", heading: true },
       order("static", "Static Positions"),
       order("top", "Move to Top on Use"),
       order("bubble", "Bubble Up on Repeated Use"),

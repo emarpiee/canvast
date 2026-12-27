@@ -32,7 +32,7 @@ export const HUD_PROPS: Record<string, readonly HudProp[]> = {
     ...BRUSH_BASED,
     { id: "smudge_mode", label: "Smudge Mode", key: "SmudgeRateMode", t: "choice", opts: [["0", "Smearing"], ["1", "Dulling"]], def: "0" },
     range("smudge_length", "Smudge Length", "SmudgeRateValue", 0, 100, 1, 50, 100),
-    range("smudge_color_rate", "Color Rate", "ColorRateValue", 0, 100, 1, 50, 100),
+    range("smudge_color_rate", "Colour Rate", "ColorRateValue", 0, 100, 1, 50, 100),
     tick("smudge_smear_alpha", "Smear Alpha", "SmudgeRateSmearAlpha", true),
   ],
   duplicate: [...BRUSH_BASED, tick("clone_healing", "Healing", "Duplicateop/Healing"), tick("clone_movesource", "Move Source", "Duplicateop/MoveSourcePoint", true)],
@@ -41,7 +41,7 @@ export const HUD_PROPS: Record<string, readonly HudProp[]> = {
   deformbrush: [
     ...BASE,
     range("deform_amount", "Amount", "Deform/deformAmount", 0.01, 1, 0.01, 0.2),
-    { id: "deform_mode", label: "Deform Mode", key: "Deform/deformAction", t: "choice", opts: [["1", "Grow"], ["2", "Shrink"], ["3", "Swirl CW"], ["4", "Swirl CCW"], ["5", "Move"], ["6", "Lens Zoom In"], ["7", "Lens Zoom Out"], ["8", "Color Deformation"]], def: "1" },
+    { id: "deform_mode", label: "Deform Mode", key: "Deform/deformAction", t: "choice", opts: [["1", "Grow"], ["2", "Shrink"], ["3", "Swirl CW"], ["4", "Swirl CCW"], ["5", "Move"], ["6", "Lens Zoom In"], ["7", "Lens Zoom Out"], ["8", "Colour Deformation"]], def: "1" },
   ],
   experimentbrush: [...BASE, range("shape_speed", "Speed", "Experiment/speed", 0, 100, 1, 30), range("shape_smooth", "Smooth", "Experiment/smoothingValue", 0, 100, 1, 20), range("shape_displace", "Displace", "Experiment/displacement", 0, 100, 1, 30), tick("shape_windingfill", "Winding Fill", "Experiment/windingFill", true), tick("shape_hardedge", "Hard Edge", "Experiment/hardEdge")],
   gridbrush: [...BASE, range("grid_divisionlevel", "Division Level", "Grid/divisionLevel", 1, 25, 1, 2)],

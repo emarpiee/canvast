@@ -41,7 +41,7 @@ describe("Halftone as the original registers it", () => {
     expect(v["color_model_id"]).toBe("RGBA");
     // the generator list: None, then the built generators ordered by id
     const gen = def.rows!.find((r) => r.k === "intensity_generator")!;
-    expect(gen.t === "choice" && gen.opts.map((o) => o[1])).toEqual(["None", "Color", "Gradient", "Multigrid", "Pattern", "Screentone", "Simplex Noise"]);
+    expect(gen.t === "choice" && gen.opts.map((o) => o[1])).toEqual(["None", "Colour", "Gradient", "Multigrid", "Pattern", "Screentone", "Simplex Noise"]);
   });
   it("shows a generator's rows with its page's generator, and the page with its mode", () => {
     const row = (k: string) => def.rows!.find((r) => r.k === k)!;

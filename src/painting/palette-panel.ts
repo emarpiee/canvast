@@ -173,18 +173,18 @@ function formWindow(
 export function openSwatchWindow(ctx: PaletteWindowCtx, groups: readonly string[] | null, s: Swatch, done: (s: Swatch, group: string) => void): void {
   const values: Record<string, number | string | boolean> = { colour: s.hex, spot: s.spot, group: groups?.[0] ?? "" };
   formWindow(ctx, {
-    title: "Add a new Color Swatch",
+    title: "Add a new Colour Swatch",
     testid: "painting-swatch",
-    texts: [{ k: "id", label: "Swatch ID", value: s.id }, { k: "name", label: "Color swatch name", value: s.name }],
+    texts: [{ k: "id", label: "Swatch ID", value: s.id }, { k: "name", label: "Colour swatch name", value: s.name }],
     values,
-    sections: () => [{ title: "", items: [...(groups ? [{ k: "group", t: "choice" as const, label: "Swatch Group", opts: groups.map((g) => [g, g || "Default"] as const), def: groups[0] ?? "", dropdown: true as const }] : []), { k: "colour", t: "colour", label: "Color", def: s.hex }, { k: "spot", t: "toggle", label: "Spot color", def: false, tip: "A spot color is a color that the printer is able to print without mixing the paints it has available to it. The opposite is called a process color." }] }],
+    sections: () => [{ title: "", items: [...(groups ? [{ k: "group", t: "choice" as const, label: "Swatch Group", opts: groups.map((g) => [g, g || "Default"] as const), def: groups[0] ?? "", dropdown: true as const }] : []), { k: "colour", t: "colour", label: "Colour", def: s.hex }, { k: "spot", t: "toggle", label: "Spot colour", def: false, tip: "A spot colour is a colour that the printer is able to print without mixing the paints it has available to it. The opposite is called a process colour." }] }],
     ok: (v, t) => done({ hex: String(v["colour"]), spot: v["spot"] === true, id: t["id"] ?? "", name: t["name"] ?? "" }, String(v["group"] ?? "")),
   });
 }
 
 /** Removing Swatch Group: whether its colours are kept (moved into the palette's own group). */
 export function openRemoveGroup(ctx: PaletteWindowCtx, done: (keep: boolean) => void): void {
-  formWindow(ctx, { title: "Removing Swatch Group", testid: "painting-remove-group", values: { keep: false }, sections: () => [{ title: "", items: [{ k: "keep", t: "toggle", label: "Keep the Colors", def: false }] }], ok: (v) => done(v["keep"] === true) });
+  formWindow(ctx, { title: "Removing Swatch Group", testid: "painting-remove-group", values: { keep: false }, sections: () => [{ title: "", items: [{ k: "keep", t: "toggle", label: "Keep the Colours", def: false }] }], ok: (v) => done(v["keep"] === true) });
 }
 
 /** A new palette: its name and its kind of file, as the original asks. */

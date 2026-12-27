@@ -87,7 +87,7 @@ const plain = (id: string, name: string, supportVal: number, intSupportVal: numb
 /** In the original's registry order (Nearest Neighbor answers to "Box" too). */
 export const FILTERS: readonly FilterStrategy[] = [
   {
-    id: "NearestNeighbor", name: "Nearest Neighbor", description: "Replicate pixels in the image. Preserves all the original detail, but can produce jagged effects.",
+    id: "NearestNeighbor", name: "Nearest Neighbour", description: "Replicate pixels in the image. Preserves all the original detail, but can produce jagged effects.",
     support: (wps) => 0.51 * wps,
     intSupport: (wps) => Math.ceil(129 * wps),
     intValueAt: (t, wps) => (t >= -128 * wps && t < 128 * wps ? 255 : 0),
@@ -101,11 +101,11 @@ export const FILTERS: readonly FilterStrategy[] = [
     if (t < 256) return to8(Math.trunc(((3 * t - 5 * 256) * t * t) / 2) + (256 << 16));
     if (t < 512) return to8((Math.trunc(((-t + 5 * 256) * t) / 2) - 4 * 256 * 256) * t + ((2 * 256) << 16));
     return 0;
-  }, "Adds pixels using the color of surrounding pixels. Produces smoother tonal gradations than Bilinear."),
+  }, "Adds pixels using the colour of surrounding pixels. Produces smoother tonal gradations than Bilinear."),
   plain("Bilinear", "Bilinear", 1, 256, (t) => {
     if (t < 0) t = -t;
     return t < 256 ? (t >= 128 ? 256 - t : 255 - t) : 0;
-  }, "Adds pixels averaging the color values of surrounding pixels. Produces medium quality results when the image is scaled from half to two times the original size."),
+  }, "Adds pixels averaging the colour values of surrounding pixels. Produces medium quality results when the image is scaled from half to two times the original size."),
   plain("Bell", "Bell", 1.5, 128 + 256, fromValue((t) => {
     if (t < 0) t = -t;
     if (t < 0.5) return 0.75 - t * t;

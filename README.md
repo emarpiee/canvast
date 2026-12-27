@@ -1,17 +1,17 @@
-<p align="center">
+<p align="centre">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/header-logo-dark.png">
     <img src="docs/brand/header-logo-light.png" width="536" alt="canvast">
   </picture>
 </p>
 
-<h3 align="center">An endless canvas for drawing and references</h3>
+<h3 align="centre">An endless canvas for drawing and references</h3>
 
-<p align="center">One HTML file, or a desktop app for Linux. It works offline, with no account.</p>
+<p align="centre">One HTML file, or a desktop app for Linux. It works offline, with no account.</p>
 
-<p align="center"><a href="https://emarpiee.github.io/canvast/"><b>Try it in your browser</b></a> · <a href="https://github.com/emarpiee/canvast/releases/latest/download/canvast.html">Download canvast.html</a></p>
+<p align="centre"><a href="https://emarpiee.github.io/canvast/"><b>Try it in your browser</b></a> · <a href="https://github.com/emarpiee/canvast/releases/latest/download/canvast.html">Download canvast.html</a></p>
 
-<p align="center">
+<p align="centre">
   <a href="https://github.com/emarpiee/canvast/actions/workflows/ci.yml"><img src="https://github.com/emarpiee/canvast/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/emarpiee/canvast/releases/latest"><img src="https://img.shields.io/github/v/release/emarpiee/canvast?label=release&color=71685E" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/emarpiee/canvast?color=71685E" alt="Licence: GPL-3.0"></a>

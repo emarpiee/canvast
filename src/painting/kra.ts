@@ -593,7 +593,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     const col = await device(`${dir}/colorize-coloring`, ox, oy, false);
     // (a colouring never made, all clear, is left to its Update)
     if (col && ctxOf(col).getImageData(0, 0, W, H).data.some((v, i) => i % 4 === 3 && v > 0)) colorings.set(id, col);
-    return { id, name: (a["name"] ?? "").slice(0, 120) || "Colorize Mask", kind: "mask", mask: "colorize", visible: a["visible"] !== "0", locked: a["locked"] === "1", alphaLock: false, opacity: 1, blend: "normal", tiles: new Map(), colorize };
+    return { id, name: (a["name"] ?? "").slice(0, 120) || "Colourize Mask", kind: "mask", mask: "colorize", visible: a["visible"] !== "0", locked: a["locked"] === "1", alphaLock: false, opacity: 1, blend: "normal", tiles: new Map(), colorize };
   };
   const read = async (t: Tag): Promise<LayerMeta | null> => {
     if (t.name !== "layer") return null;

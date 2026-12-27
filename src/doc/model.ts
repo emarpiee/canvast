@@ -734,7 +734,7 @@ export function validateObject(o: CanvasObject): CanvasObject {
     if (o.points.length < 2 || o.points.length % 2 !== 0) throw new InvalidObjectError("stroke needs at least one point");
     o.points.forEach((v, i) => finite(v, `point[${i}]`));
     positive(o.width, "width");
-    if (!COLOR_RE.test(o.color)) throw new InvalidObjectError(`bad color ${o.color}`);
+    if (!COLOR_RE.test(o.color)) throw new InvalidObjectError(`bad colour ${o.color}`);
     if (o.pen !== undefined && !penValid(o.pen, o.points.length / 2)) throw new InvalidObjectError("bad pen");
   } else if (o.kind === "image") {
     if (!HASH_RE.test(o.assetId)) throw new InvalidObjectError(`bad asset id ${o.assetId}`);
@@ -831,7 +831,7 @@ export function validateObject(o: CanvasObject): CanvasObject {
     if (o.assetId !== undefined && !HASH_RE.test(o.assetId)) throw new InvalidObjectError("bad font");
     if (o.align !== undefined && !(o.align === "center" || o.align === "right" || o.align === "justify")) throw new InvalidObjectError("bad alignment");
     if (o.autoWidth !== undefined && o.autoWidth !== true) throw new InvalidObjectError("bad auto width");
-    if (!TEXT_COLOR_RE.test(o.color)) throw new InvalidObjectError(`bad color ${o.color}`);
+    if (!TEXT_COLOR_RE.test(o.color)) throw new InvalidObjectError(`bad colour ${o.color}`);
     if (o.gradient !== undefined && !(typeof o.gradient === "object" && isPaint(o.gradient, "objects"))) throw new InvalidObjectError("bad text gradient");
     if (o.outline !== undefined && !(TEXT_COLOR_RE.test(o.outline.c) && Number.isFinite(o.outline.w) && o.outline.w > 0 && o.outline.w <= 1)) throw new InvalidObjectError("bad text outline");
     if (o.card !== undefined && !(typeof o.card === "object" && o.card !== null && TEXT_COLOR_RE.test(o.card.fill) && Number.isFinite(o.card.pad) && o.card.pad >= 0 && o.card.pad <= 5 && Number.isFinite(o.card.radius) && o.card.radius >= 0 && o.card.radius <= 5)) throw new InvalidObjectError("bad text card");

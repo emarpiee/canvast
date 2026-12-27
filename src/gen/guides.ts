@@ -166,7 +166,7 @@ export const diagonalGrid = guide("diagonal-grid", "Diagonal Grid", "Composition
   if (other) p.line(p.x1, p.y0, p.x0, p.y1, true);
 });
 
-export const safeMarks = guide("safe-marks", "Center and Safe Marks", "Composition", "A centre cross and the boxes kept safe on a screen", [R("action", "Action safe", 50, 100, 93), R("title", "Title safe", 50, 100, 90), T("cross", "Centre cross", true), R("crossSize", "Cross size", 1, 50, 8)], (p, { n, b }) => {
+export const safeMarks = guide("safe-marks", "Centre and Safe Marks", "Composition", "A centre cross and the boxes kept safe on a screen", [R("action", "Action safe", 50, 100, 93), R("title", "Title safe", 50, 100, 90), T("cross", "Centre cross", true), R("crossSize", "Cross size", 1, 50, 8)], (p, { n, b }) => {
   for (const [k, strong] of [["action", false], ["title", true]] as const) {
     const f = n(k) / 100;
     p.rect(p.cx - (p.w * f) / 2, p.cy - (p.h * f) / 2, p.w * f, p.h * f, strong);

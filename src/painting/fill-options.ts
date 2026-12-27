@@ -114,7 +114,7 @@ export function cleanSelect(t: SelectTool, o: Partial<Record<keyof SelectToolOpt
 
 // ---- their rows in Tool Options
 
-const REFERENCE_NAMES: ReadonlyArray<readonly [Reference, string]> = [["current", "Active layer"], ["all", "All layers"], ["labeled", "Labeled layers"]];
+const REFERENCE_NAMES: ReadonlyArray<readonly [Reference, string]> = [["current", "Active layer"], ["all", "All layers"], ["labeled", "Labelled layers"]];
 const REGION_NAMES: ReadonlyArray<readonly [string, string]> = [["flood", "Similar to clicked"], ["boundary", "Up to a colour"]];
 /** Fill with, as the original's: the colours or the pattern, the pattern's scale and turn shown only for it. */
 const SOURCE_ROWS: readonly PaintSetting[] = [

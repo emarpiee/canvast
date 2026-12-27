@@ -46,7 +46,7 @@ export function openBundleManager(ctx: ImageWindowCtx, d: BundleManagerDeps): { 
     const info = f ? await f.info().catch(() => null) : null;
     if (picked !== (f?.file ?? "")) return;
     if (info?.title) $("[data-bun-title]").textContent = info.title;
-    const facts: Array<[string, string]> = f ? [["Type", "Bundle"], ["Author", info?.author ?? ""], ["License", info?.license ?? ""], ["Website", info?.website ?? ""], ["Email", info?.email ?? ""], ["Created", info?.created ?? ""], ["Updated", info?.updated ?? ""]] : [];
+    const facts: Array<[string, string]> = f ? [["Type", "Bundle"], ["Author", info?.author ?? ""], ["Licence", info?.license ?? ""], ["Website", info?.website ?? ""], ["Email", info?.email ?? ""], ["Created", info?.created ?? ""], ["Updated", info?.updated ?? ""]] : [];
     $("[data-bun-facts]").innerHTML = facts.map(([k, v]) => `<dt>${k}:</dt><dd>${esc(v)}</dd>`).join("") + (info?.description ? `<dd class="pt-resman-about" data-bun-about>${esc(info.description)}</dd>` : "");
     if (url) URL.revokeObjectURL(url);
     url = info?.preview ? URL.createObjectURL(new Blob([info.preview as BlobPart], { type: "image/png" })) : "";

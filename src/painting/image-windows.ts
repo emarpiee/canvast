@@ -260,7 +260,7 @@ export function openExportAdvanced(ctx: ImageWindowCtx, name: string, f: ImageFa
         { title: "Picture", items: [
           ...(type === "jpeg" ? [] : [{ k: "alpha", t: "toggle", label: "Keep transparency", def: true, tip: "Store alpha channel; off: filled with the colour below" } as PaintSetting]),
           ...(type === "png" ? [] : [{ k: "quality", t: "range", label: "Quality", min: 0, max: 100, step: 1, def: 80, usual: [0, 100] } as PaintSetting]),
-          ...(fill ? [{ k: "background", t: "colour", label: "Fill colour", def: "#ffffff", tip: "Transparent pixel fill color" } as PaintSetting] : []),
+          ...(fill ? [{ k: "background", t: "colour", label: "Fill colour", def: "#ffffff", tip: "Transparent pixel fill colour" } as PaintSetting] : []),
         ] },
         { title: "Size", items: [
           { k: "w", t: "range", label: "Width", min: 1, max: 90000, step: 1, def: f.w, usual: [1, f.w * 2], field: true, tip: "Pixels" } as PaintSetting,
@@ -583,7 +583,7 @@ export function openSplitLayer(ctx: ImageWindowCtx): void {
     title: "Split Layer",
     testid: "painting-split-layer",
     values: { ...splitKept },
-    above: `<p>Creates a new layer for every color in the active layer. Names come from the Palette panel's palette.</p>`,
+    above: `<p>Creates a new layer for every colour in the active layer. Names come from the Palette panel's palette.</p>`,
     sections: (v) => [{ title: "Split Layer", items: [
       { k: "mode", t: "choice", label: "Mode", opts: [["layers", "Split Into Layers"], ["masks", "Split Into Local Selection Masks"]], def: "layers", dropdown: true },
       ...(v["mode"] === "masks" ? [] : [
@@ -619,11 +619,11 @@ export function openColorRange(ctx: ImageWindowCtx, names: ReadonlyArray<readonl
   };
   let deselect: HTMLButtonElement | null = null;
   openForm(ctx, {
-    title: "Color Range",
+    title: "Colour Range",
     testid: "painting-color-range",
     free: true,
     values: { range: "reds", fuzziness: 100, invert: false, mode: "add" },
-    sections: () => [{ title: "Color Range", items: [
+    sections: () => [{ title: "Colour Range", items: [
       { k: "range", t: "choice", label: "Select", opts: names, def: "reds", dropdown: true },
       { k: "fuzziness", t: "range", label: "Fuzziness", min: 0, max: 200, step: 10, def: 100, usual: [0, 200] },
       { k: "mode", t: "choice", label: "Selection mode", opts: [["add", "Add"], ["subtract", "Subtract"]], def: "add" },
@@ -942,7 +942,7 @@ export interface Background {
 const COLOR_SPACE = "RGB/Alpha, 8-bit integer/channel, sRGB";
 
 const backgroundRows = (): PaintSection["items"] => [
-  { k: "colour", t: "colour", label: "Background Color", def: "#000000" },
+  { k: "colour", t: "colour", label: "Background Colour", def: "#000000" },
   { k: "opacity", t: "range", label: "Background Opacity", min: 0, max: 1, step: 0.05, def: 0, usual: [0, 1] },
 ];
 
@@ -952,7 +952,7 @@ const backgroundRows = (): PaintSection["items"] => [
  */
 export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layers: number; background: Background }): void {
   const res = f.res.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const facts: Array<[string, string]> = [["Width", `${f.w}`], ["Height", `${f.h}`], ["Resolution", `${res} ppi`], ["Number of Layers", `${f.layers}`], ["Image Color Space", COLOR_SPACE]];
+  const facts: Array<[string, string]> = [["Width", `${f.w}`], ["Height", `${f.h}`], ["Resolution", `${res} ppi`], ["Number of Layers", `${f.layers}`], ["Image Colour Space", COLOR_SPACE]];
   const v: Values = { colour: f.background.hex, opacity: f.background.opacity };
   openForm(ctx, {
     title: "Image Properties",
@@ -1033,7 +1033,7 @@ const DOC_TABS: ReadonlyArray<{ id: string; name: string; presets: readonly DocP
 /** What Recent shows when nothing was made yet: the default size and HDTV 1080p. */
 const DEFAULT_RECENT: readonly DocPreset[] = [DOC_TABS[0]!.presets[0]!, DOC_TABS[5]!.presets[0]!];
 const SIZE_UNITS: ReadonlyArray<readonly [string, string]> = [["px", "Pixels"], ["in", "Inches"], ["cm", "Centimeters"], ["mm", "Millimeters"], ["pt", "Points"], ["pi", "Picas"]];
-const CONTENTS: ReadonlyArray<readonly [NewDocSettings["contents"], string]> = [["white", "White"], ["black", "Black"], ["second", "Background Color"], ["transparent", "Transparent"], ["custom", "Custom…"]];
+const CONTENTS: ReadonlyArray<readonly [NewDocSettings["contents"], string]> = [["white", "White"], ["black", "Black"], ["second", "Background Colour"], ["transparent", "Transparent"], ["custom", "Custom…"]];
 const MOST_PX = 8192;
 /** The most presets the Saved tab keeps. */
 export const MOST_SAVED = 100;
@@ -1155,10 +1155,10 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
         ] }],
     more: {
       label: "Advanced Options",
-      facts: `<dl class="confirm-facts"><dt>Color Profile</dt><dd>sRGB</dd></dl>`,
+      facts: `<dl class="confirm-facts"><dt>Colour Profile</dt><dd>sRGB</dd></dl>`,
       sections: () => (st.naming ? [] : [{ title: "Advanced Options", items: [
         { k: "layers", t: "range", label: "Layers", tip: "How many, the background layer counted", min: 1, max: 64, step: 1, def: 2, usual: [1, 10], field: true },
-        { k: "place", t: "choice", label: "Background", opts: [["layer", "As first layer"], ["canvas", "As canvas color"]], def: "layer" },
+        { k: "place", t: "choice", label: "Background", opts: [["layer", "As first layer"], ["canvas", "As canvas colour"]], def: "layer" },
         { k: "description", t: "text", label: "Description", def: "", max: 2000 },
       ] }]),
     },
@@ -1177,7 +1177,7 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
       dlg.querySelector<HTMLElement>("[data-n-heading]")!.textContent = st.naming ? "Save Document Preset" : "Preset Details";
       for (const b of dlg.querySelectorAll<HTMLElement>("[data-n-tab]")) b.setAttribute("aria-selected", String(b.dataset["nTab"] === st.tab));
       const mb = Math.max(1, Math.round((st.w * st.h * 4 * Math.max(1, Number(v["layers"]))) / 1048576));
-      dlg.querySelector("[data-n-facts]")!.innerHTML = st.naming ? "" : `<dt>Color Mode</dt><dd>RGB Color</dd><dt>Depth</dt><dd>8 bit</dd><dt>Size</dt><dd>${st.w} × ${st.h} px, about ${mb} MB</dd>`;
+      dlg.querySelector("[data-n-facts]")!.innerHTML = st.naming ? "" : `<dt>Colour Mode</dt><dd>RGB Colour</dd><dt>Depth</dt><dd>8 bit</dd><dt>Size</dt><dd>${st.w} × ${st.h} px, about ${mb} MB</dd>`;
       const ok = dlg.querySelector<HTMLButtonElement>("[data-i-ok]")!, empty = st.tab === "saved" && !saved.length;
       ok.textContent = st.naming ? "Save Preset" : "Create";
       dlg.querySelector<HTMLButtonElement>("[data-i-cancel]")!.textContent = st.naming ? "Cancel" : "Close";
@@ -1270,7 +1270,7 @@ export function openDocInfo(ctx: ImageWindowCtx, info: DocInfo): void {
     title: "Document Information",
     testid: "painting-doc-info",
     values: v,
-    above: `<h3 class="confirm-sub">About</h3>${field("title", "Title")}${field("subject", "Subject")}${field("keywords", "Keywords")}${field("license", "License/Rights")}<div class="adj-row has-select"><label class="adj-label" for="pt-di-description">Description</label><textarea class="prompt-input" id="pt-di-description" data-di="description" rows="3">${esc(String(v["description"]))}</textarea></div><div data-di-about>${facts(about())}</div><div class="confirm-actions pt-image-more"><button type="button" data-di-reset title="Start the revision number, creation date and editing time again">Reset</button></div>
+    above: `<h3 class="confirm-sub">About</h3>${field("title", "Title")}${field("subject", "Subject")}${field("keywords", "Keywords")}${field("license", "Licence/Rights")}<div class="adj-row has-select"><label class="adj-label" for="pt-di-description">Description</label><textarea class="prompt-input" id="pt-di-description" data-di="description" rows="3">${esc(String(v["description"]))}</textarea></div><div data-di-about>${facts(about())}</div><div class="confirm-actions pt-image-more"><button type="button" data-di-reset title="Start the revision number, creation date and editing time again">Reset</button></div>
       <h3 class="confirm-sub">Author</h3>${who.length ? facts(who) : `<p class="confirm-facts">Anonymous: no author was saved with it.</p>`}`,
     sections: () => [],
     shown: (dlg) => {
@@ -1295,7 +1295,7 @@ export function openImageBackground(ctx: ImageWindowCtx, was: Background): void 
   const v: Values = { colour: was.hex, opacity: was.opacity };
   let changed = false;
   const dlg = openForm(ctx, {
-    title: "Image Background Color and Transparency",
+    title: "Image Background Colour and Transparency",
     testid: "painting-image-background",
     values: v,
     sections: () => [{ title: "Background", items: backgroundRows() }],
@@ -1323,11 +1323,11 @@ export function openSeparateImage(ctx: ImageWindowCtx): void {
     title: "Separate Image",
     testid: "painting-separate-image",
     values: v,
-    above: `<dl class="confirm-facts"><dt>Current color model</dt><dd>RGB/Alpha (8-bit integer/channel)</dd></dl>`,
+    above: `<dl class="confirm-facts"><dt>Current colour model</dt><dd>RGB/Alpha (8-bit integer/channel)</dd></dl>`,
     sections: () => [
       { title: "Source", items: [{ k: "source", t: "choice", label: "Source", dropdown: true, def: "layer", opts: [["layer", "Current layer"], ["all", "Flatten all layers before separation"]] }] },
       { title: "Alpha Options", items: [{ k: "alpha", t: "choice", label: "Alpha Options", dropdown: true, def: "discard", opts: [["copy", "Copy alpha channel to each separated channel as an alpha channel"], ["discard", "Discard alpha channel"], ["separate", "Create separate separation from alpha channel"]] }] },
-      { title: "Output", items: [{ k: "toColor", t: "toggle", label: "Output to color, not grayscale", def: false }] },
+      { title: "Output", items: [{ k: "toColor", t: "toggle", label: "Output to colour, not greyscale", def: false }] },
     ],
     ok: (x) => {
       Object.assign(separateKept, x);
@@ -1441,13 +1441,13 @@ export function openStrokeSelection(ctx: ImageWindowCtx, fg: string, bg: string)
     sections: (x) => [
       { title: "Stroke", items: [
         { k: "type", t: "choice", label: "Type", def: "line", opts: [["brush", "Current Brush"], ["line", "Solid line"]] },
-        { k: "line", t: "choice", label: "Line", dropdown: true, def: "fg", opts: [["fg", "Foreground color"], ["bg", "Background color"], ["custom", "Custom color"]] },
-        { k: "colour", t: "colour", label: "Color", def: "#000000" },
+        { k: "line", t: "choice", label: "Line", dropdown: true, def: "fg", opts: [["fg", "Foreground colour"], ["bg", "Background colour"], ["custom", "Custom colour"]] },
+        { k: "colour", t: "colour", label: "Colour", def: "#000000" },
         ...(x["type"] === "line" ? [
           { k: "width", t: "range", label: "Width", min: 1, max: 1000000, step: 1, def: 1, usual: [1, 100], exp: 3 },
           { k: "unit", t: "choice", label: "Unit", def: "px", opts: [["px", "px"], ["mm", "mm"], ["inch", "inch"]] },
-          { k: "fill", t: "choice", label: "Fill", dropdown: true, def: "none", opts: [["none", "None"], ["paint", "Line color"], ["bg", "Background color"], ["custom", "Custom color"], ["fg", "Foreground color"]] },
-          ...(x["fill"] !== "none" ? [{ k: "fillColour", t: "colour", label: "Color", def: "#000000" }] : []),
+          { k: "fill", t: "choice", label: "Fill", dropdown: true, def: "none", opts: [["none", "None"], ["paint", "Line colour"], ["bg", "Background colour"], ["custom", "Custom colour"], ["fg", "Foreground colour"]] },
+          ...(x["fill"] !== "none" ? [{ k: "fillColour", t: "colour", label: "Colour", def: "#000000" }] : []),
         ] as PaintSection["items"] : []),
       ] },
     ],

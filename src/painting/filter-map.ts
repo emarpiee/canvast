@@ -80,8 +80,8 @@ function ditherOf(io: FilterIO, p: string): Threshold {
 /** Color Transfer: moves the layer's colours toward another picture's, matching each Lab channel's mean and spread (the original's fast transfer). */
 const colorTransfer: FilterDef = {
   id: "colortransfer",
-  name: "Color Transfer",
-  menu: "Color Transfer",
+  name: "Colour Transfer",
+  menu: "Colour Transfer",
   group: "color",
   widgets: [{ kind: "image", key: "filename" }],
   run(io) {
@@ -118,11 +118,11 @@ const colorTransfer: FilterDef = {
 /** Color to Alpha: makes a colour transparent, and the colours near it partly, taking the colour out of what stays (the original's inverse "over"). */
 const colorToAlpha: FilterDef = {
   id: "colortoalpha",
-  name: "Color to Alpha",
-  menu: "Color to Alpha",
+  name: "Colour to Alpha",
+  menu: "Colour to Alpha",
   group: "color",
   rows: [
-    { k: "targetcolor", t: "colour", label: "Color", def: "#ffffff" },
+    { k: "targetcolor", t: "colour", label: "Colour", def: "#ffffff" },
     { k: "threshold", t: "range", label: "Threshold", min: 1, max: 255, step: 1, def: 100, usual: [1, 255] },
   ],
   run(io) {
@@ -163,14 +163,14 @@ const minMax = (id: "maximize" | "minimize", name: string, max: boolean): Filter
  *  of its blend-mode box, each run as the original's 8-bit composite op). */
 const fastColorOverlay: FilterDef = {
   id: "fastcoloroverlay",
-  name: "Fast Color Overlay",
-  menu: "Fast Color Overlay",
+  name: "Fast Colour Overlay",
+  menu: "Fast Colour Overlay",
   group: "color",
   rows: [
-    { k: "color", t: "colour", label: "Color", def: "#3e8cec" },
+    { k: "color", t: "colour", label: "Colour", def: "#3e8cec" },
     { k: "compositeop", t: "choice", label: "Blend Mode", opts: [["normal", "Normal (layers with transparency)"], ["tint", "Tint (opaque layers)"], ["custom", "Custom"]], def: "normal" },
     { k: "compositeopCustom", t: "choice", label: "Custom", opts: COMPOSITE_LIST, def: COMPOSITE_DEFAULT, dropdown: true, tip: "Set the blend mode for the layer", when: ["compositeop", "custom"] },
-    { k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100], tip: "Set the master opacity for the overlay color" },
+    { k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100], tip: "Set the master opacity for the overlay colour" },
   ],
   run(io) {
     const s = rgbOf(str(io.v, "color")), opacity = f32(num(io.v, "opacity") / 100), d = io.out;
@@ -184,14 +184,14 @@ const fastColorOverlay: FilterDef = {
 /** Propagate Colors: grows the painted colours out into the transparent parts, each taking its nearest colour (the original's two-pass distance sweep). */
 const propagateColors: FilterDef = {
   id: "propagatecolors",
-  name: "Propagate Colors",
-  menu: "Propagate Colors",
+  name: "Propagate Colours",
+  menu: "Propagate Colours",
   group: "color",
   rows: [
-    { k: "distanceMetric", t: "choice", label: "Expansion Pattern", opts: [["chessboard", "Rectangle"], ["cityBlock", "Diamond"], ["euclidean", "Octagon"]], def: "euclidean", tip: "Rectangle: Expand the colors in a rectangular-like way. Diamond: Expand the colors in a diamond-like way. Octagon: Expand the colors in a octagonal-like way" },
-    { k: "expansionMode", t: "choice", label: "Expansion Distance", opts: [["unbounded", "Unrestricted"], ["bounded", "Restricted"]], def: "unbounded", tip: "Unrestricted: Expand the colors all the way until all transparent regions are filled. Restricted: Expand the colors only until a specific distance" },
+    { k: "distanceMetric", t: "choice", label: "Expansion Pattern", opts: [["chessboard", "Rectangle"], ["cityBlock", "Diamond"], ["euclidean", "Octagon"]], def: "euclidean", tip: "Rectangle: Expand the colours in a rectangular-like way. Diamond: Expand the colours in a diamond-like way. Octagon: Expand the colours in a octagonal-like way" },
+    { k: "expansionMode", t: "choice", label: "Expansion Distance", opts: [["unbounded", "Unrestricted"], ["bounded", "Restricted"]], def: "unbounded", tip: "Unrestricted: Expand the colours all the way until all transparent regions are filled. Restricted: Expand the colours only until a specific distance" },
     { k: "expansionAmount", t: "range", label: "Maximum Distance", min: 0, max: 500, step: 0.01, def: 10, usual: [0, 50], tip: "Specify the maximum distance to expand when the restricted mode is active" },
-    { k: "alphaChannelMode", t: "choice", label: "Transparency Behavior", opts: [["expand", "Expand"], ["preserve", "Preserve"]], def: "expand", tip: "Expand: Expand the alpha channel as well as the color. Preserve: Expand only the color, leaving the alpha channel untouched" },
+    { k: "alphaChannelMode", t: "choice", label: "Transparency Behaviour", opts: [["expand", "Expand"], ["preserve", "Preserve"]], def: "expand", tip: "Expand: Expand the alpha channel as well as the colour. Preserve: Expand only the colour, leaving the alpha channel untouched" },
   ],
   margin: (v) => (str(v, "expansionMode") === "bounded" ? Math.ceil(num(v, "expansionAmount")) : 0),
   run(io) {
@@ -277,7 +277,7 @@ const gradientMap: FilterDef = {
   group: "map",
   widgets: [{ kind: "gradient", key: "gradient" }, ditherPattern("dither/")],
   hidden: ditherHidden("dither/"),
-  rows: [{ k: "colorMode", t: "choice", label: "Color Mode", opts: [["0", "Blend"], ["1", "Nearest"], ["2", "Dither"]], def: "0" }, ...ditherRows("dither/", ["colorMode", "2"])],
+  rows: [{ k: "colorMode", t: "choice", label: "Colour Mode", opts: [["0", "Blend"], ["1", "Nearest"], ["2", "Dither"]], def: "0" }, ...ditherRows("dither/", ["colorMode", "2"])],
   run(io) {
     const g = io.res["gradient"] as Gradient | null | undefined;
     if (!g) return;
@@ -365,9 +365,9 @@ const palettize: FilterDef = {
   widgets: [{ kind: "palette", key: "palette" }, ditherPattern("dither/"), ditherPattern("alphaDither/")],
   hidden: { ...ditherHidden("dither/"), ...ditherHidden("alphaDither/") },
   rows: [
-    { k: "colorspace", t: "choice", label: "Color Space", opts: [["0", "Lab"], ["1", "RGB"]], def: "0" },
+    { k: "colorspace", t: "choice", label: "Colour Space", opts: [["0", "Lab"], ["1", "RGB"]], def: "0" },
     { k: "ditherEnabled", t: "toggle", label: "Dither", def: false },
-    { k: "dither/colorMode", t: "choice", label: "Color Mode", opts: [["0", "Per Channel Offset"], ["1", "Nearest Colors"]], def: "0", when: ["ditherEnabled", "true"] },
+    { k: "dither/colorMode", t: "choice", label: "Colour Mode", opts: [["0", "Per Channel Offset"], ["1", "Nearest Colours"]], def: "0", when: ["ditherEnabled", "true"] },
     { k: "dither/offsetScale", t: "range", label: "Offset Scale", min: 0, max: 1, step: 0.001, def: 0.125, usual: [0, 1], when: ["dither/colorMode", "0"] },
     ...ditherRows("dither/", ["ditherEnabled", "true"]),
     { k: "alphaEnabled", t: "toggle", label: "Alpha", def: true },
@@ -468,7 +468,7 @@ const phongBumpmap: FilterDef = {
       const on = [`illuminantIsEnabled${i}`, "true"];
       return [
         { k: `illuminantIsEnabled${i}`, t: "toggle", label: `Light Source ${i + 1}`, def: l.on, section: "Light Sources" },
-        { k: `illuminantColor${i}`, t: "colour", label: "Color", def: l.colour, when: on, section: "Light Sources" },
+        { k: `illuminantColor${i}`, t: "colour", label: "Colour", def: l.colour, when: on, section: "Light Sources" },
         { k: `Azimuth${i}`, t: "range", label: "Azimuth", min: 0, max: 359, step: 1, def: l.azimuth, usual: [0, 359], tip: AZIMUTH_TIP, when: on, section: "Light Sources" },
         { k: `Inclination${i}`, t: "range", label: "Inclination", min: 0, max: 90, step: 1, def: l.inclination, usual: [0, 90], tip: INCLINATION_TIP, when: on, section: "Light Sources" },
       ];

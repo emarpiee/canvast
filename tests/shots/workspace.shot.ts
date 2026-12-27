@@ -46,7 +46,7 @@ async function studio(s: Scene): Promise<void> {
   await op("newBoard");
   const refs = (await tree()).at(-1)!;
   await op("renameBoard", refs.id, "References");
-  await fill(refs.id, ["Value studies", "Color studies"]);
+  await fill(refs.id, ["Value studies", "Colour studies"]);
 }
 
 test("hero", async ({ scene: s }) => {

@@ -711,8 +711,8 @@ const SCREENTONE: GeneratorDef = {
 
 const COLOR: GeneratorDef = {
   id: "color",
-  name: "Color",
-  rows: [{ k: "color", t: "colour", label: "Color", def: "#000000" }],
+  name: "Colour",
+  rows: [{ k: "color", t: "colour", label: "Colour", def: "#000000" }],
   fill(io) {
     const [r, g, b] = colourOf(str(io.v, (io.p ?? "") + "color"), !!io.gray), out = io.out;
     for (let i = 0; i < io.w * io.h * 4; i += 4) {
@@ -1396,7 +1396,7 @@ function inPolygon(poly: readonly Pt2[], x: number, y: number): boolean {
   return wn !== 0;
 }
 
-const SHAPES = "Shapes", LINES = "Lines", COLORS = "Colors";
+const SHAPES = "Shapes", LINES = "Lines", COLORS = "Colours";
 const MULTIGRID: GeneratorDef = {
   id: "multigrid",
   name: "Multigrid",
@@ -1405,13 +1405,13 @@ const MULTIGRID: GeneratorDef = {
     range("divisions", "Divisions", 0, 100, 1, 5, [0, 100], { section: SHAPES }),
     range("offset", "Offset", 0.01, 0.49, 0.01, 0.2, [0.01, 0.49], { section: SHAPES }),
     range("lineWidth", "Line Width", 0, 99, 1, 1, [0, 99], { section: LINES }),
-    { k: "connectorType", t: "choice", label: "Type", opts: [["0", "No Connectors"], ["1", "Acute Angles"], ["2", "Obtuse Angles"], ["3", "Cross Shape"], ["4", "Center Dot"], ["5", "Corner Dot"]], def: "0", dropdown: true, section: `${LINES} › Connector Lines` },
+    { k: "connectorType", t: "choice", label: "Type", opts: [["0", "No Connectors"], ["1", "Acute Angles"], ["2", "Obtuse Angles"], ["3", "Cross Shape"], ["4", "Centre Dot"], ["5", "Corner Dot"]], def: "0", dropdown: true, section: `${LINES} › Connector Lines` },
     range("connectorWidth", "Width", 0, 99, 1, 1, [0, 99], { section: `${LINES} › Connector Lines` }),
     { k: "lineColor", t: "colour", label: "Lines", def: "#000000", section: COLORS },
     { k: "connectorColor", t: "colour", label: "Connector", def: "#000000", section: COLORS },
-    range("colorRatio", "Ratio", -2, 2, 0.01, 1, [-2, 2], { section: `${COLORS} › Color Factors` }),
-    range("colorIntersect", "Intersect", -2, 2, 0.01, 0, [-2, 2], { section: `${COLORS} › Color Factors` }),
-    range("colorIndex", "Index", -2, 2, 0.01, 0, [-2, 2], { section: `${COLORS} › Color Factors` }),
+    range("colorRatio", "Ratio", -2, 2, 0.01, 1, [-2, 2], { section: `${COLORS} › Colour Factors` }),
+    range("colorIntersect", "Intersect", -2, 2, 0.01, 0, [-2, 2], { section: `${COLORS} › Colour Factors` }),
+    range("colorIndex", "Index", -2, 2, 0.01, 0, [-2, 2], { section: `${COLORS} › Colour Factors` }),
   ],
   // (the original edits its gradient in place; here it is a gradient resource picked, green to blue while none is)
   widgets: [{ kind: "gradient", key: "gradient" }],

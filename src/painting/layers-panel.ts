@@ -303,7 +303,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       { name: "File layer…", icon: "fileImage", hint: "A picture of the library, as it is there", does: ["layerKind", { kind: "file", pick: true }] },
       { name: "Transparency mask", icon: "droplets", hint: "Black hides, white shows", does: ["maskNew", { mask: "transparency" }], sep: true },
       { name: "Filter mask…", icon: "slidersHorizontal", hint: "A filter of the layer alone", does: ["maskNew", { mask: "filter", filter: filt("levels"), props: true }] },
-      { name: "Colorize mask", icon: "colorize", hint: "Colours flowing from key strokes", does: ["maskNew", { mask: "colorize" }] },
+      { name: "Colourize mask", icon: "colorize", hint: "Colours flowing from key strokes", does: ["maskNew", { mask: "colorize" }] },
       { name: "Colour overlay mask", icon: "paintSolid", hint: "The layer's paint in one colour", does: ["maskNew", { mask: "overlay", props: true }] },
       { name: "Transform mask", icon: "scaling", hint: "Moved, scaled or turned; pixels kept", does: ["maskNew", { mask: "transform", props: true }] },
       { name: "Local selection", icon: "boxSelect", hint: sel ? "Keeps the selection with the layer" : "Select something first", does: ["maskNew", { mask: "selection" }], ...(sel ? {} : { off: "Select something first" }) },
@@ -638,7 +638,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       // (the original's Active Channels, for a layer: red, green, blue and alpha, in its order)
       if (n.kind !== "mask") CHANNEL_NAMES.forEach((name, i) => out.push({ k: `ch:${i}`, t: "toggle", label: name, def: true }));
       // (a fill layer's generator, as the original's list: Color, or one that paints the layer; its settings follow, as a filter layer's)
-      if (n.kind === "fill") out.push({ k: "gen", t: "choice", label: "Generator", opts: [["", "Color"], ...GENERATOR_IDS.map((id) => [id, GENERATOR_DEFS[id]!.name] as const)], def: "", dropdown: true });
+      if (n.kind === "fill") out.push({ k: "gen", t: "choice", label: "Generator", opts: [["", "Colour"], ...GENERATOR_IDS.map((id) => [id, GENERATOR_DEFS[id]!.name] as const)], def: "", dropdown: true });
       if (n.kind === "clone" && others.length) out.push({ k: "source", t: "choice", label: "Shows", opts: others.map((x) => [x.id, x.name] as const), def: others[0]!.id, dropdown: true });
       if (draft.filter) {
         const fl = draft.filter;

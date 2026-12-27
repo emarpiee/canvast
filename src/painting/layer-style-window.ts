@@ -39,7 +39,7 @@ const PAGES: ReadonlyArray<{ id: PageId; name: string; fx?: FxKey; under?: true;
   { id: "contour", name: "Contour", fx: "bevel", under: true, tick: "contourOn" },
   { id: "texture", name: "Texture", fx: "bevel", under: true, tick: "textureOn" },
   { id: "satin", name: "Satin", fx: "satin" },
-  { id: "colorOverlay", name: "Color Overlay", fx: "colorOverlay" },
+  { id: "colorOverlay", name: "Colour Overlay", fx: "colorOverlay" },
   { id: "gradientOverlay", name: "Gradient Overlay", fx: "gradientOverlay" },
   { id: "patternOverlay", name: "Pattern Overlay", fx: "patternOverlay" },
   { id: "stroke", name: "Stroke", fx: "stroke" },
@@ -61,7 +61,7 @@ function fillRows(fill: string, o: LayerStyle["gradientOverlay"]): PaintSetting[
       { ...range("scale", "Scale", 0, 100, o.scale), tip: "Set size of gradation" },
     ];
   if (fill === "pattern") return [range("scale", "Scale", 0, 100, o.scale), { k: "align", t: "toggle", label: "Link with Layer", def: o.align }];
-  return [{ k: "colour", t: "colour", label: "Color", def: o.colour }];
+  return [{ k: "colour", t: "colour", label: "Colour", def: o.colour }];
 }
 /** A page's rows, as the original's page shows them (its group boxes and labels); `now` is the effect as it is set. */
 function pageSections(page: PageId, d: LayerStyle, now: LayerStyle): PaintSection[] {
@@ -75,8 +75,8 @@ function pageSections(page: PageId, d: LayerStyle, now: LayerStyle): PaintSectio
         title: "Shading",
         items: [
           range("angle", "Angle", -179, 180, b.angle), { k: "globalLight", t: "toggle", label: "Use global light", def: b.globalLight }, range("altitude", "Altitude", 0, 90, b.altitude), { k: "glossAntiAliased", t: "toggle", label: "Anti-aliased", tip: "Smooth the gloss contour", def: b.glossAntiAliased },
-          { k: "highlightBlend", t: "choice", label: "Highlight Mode", opts: BLEND_OPTS, def: b.highlightBlend, dropdown: true }, { k: "highlightColour", t: "colour", label: "Highlight Color", def: b.highlightColour }, range("highlightOpacity", "Highlight Opacity", 0, 100, b.highlightOpacity),
-          { k: "shadowBlend", t: "choice", label: "Shadow Mode", opts: BLEND_OPTS, def: b.shadowBlend, dropdown: true }, { k: "shadowColour", t: "colour", label: "Shadow Color", def: b.shadowColour }, range("shadowOpacity", "Shadow Opacity", 0, 100, b.shadowOpacity),
+          { k: "highlightBlend", t: "choice", label: "Highlight Mode", opts: BLEND_OPTS, def: b.highlightBlend, dropdown: true }, { k: "highlightColour", t: "colour", label: "Highlight Colour", def: b.highlightColour }, range("highlightOpacity", "Highlight Opacity", 0, 100, b.highlightOpacity),
+          { k: "shadowBlend", t: "choice", label: "Shadow Mode", opts: BLEND_OPTS, def: b.shadowBlend, dropdown: true }, { k: "shadowColour", t: "colour", label: "Shadow Colour", def: b.shadowColour }, range("shadowOpacity", "Shadow Opacity", 0, 100, b.shadowOpacity),
         ],
       },
     ];
@@ -84,7 +84,7 @@ function pageSections(page: PageId, d: LayerStyle, now: LayerStyle): PaintSectio
   const fx: FxKey = page;
   if (fx === "satin") {
     const o = d.satin;
-    return [{ title: "Structure", items: [{ k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, { k: "colour", t: "colour", label: "Color", def: o.colour }, range("opacity", "Opacity", 0, 100, o.opacity), range("angle", "Angle", -179, 180, o.angle), range("distance", "Distance", 0, 250, o.distance), range("size", "Size", 0, 250, o.size), { k: "antiAliased", t: "toggle", label: "Anti-aliased", tip: "Smooth the contour", def: o.antiAliased }, { k: "invert", t: "toggle", label: "Invert", def: o.invert }] }];
+    return [{ title: "Structure", items: [{ k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, { k: "colour", t: "colour", label: "Colour", def: o.colour }, range("opacity", "Opacity", 0, 100, o.opacity), range("angle", "Angle", -179, 180, o.angle), range("distance", "Distance", 0, 250, o.distance), range("size", "Size", 0, 250, o.size), { k: "antiAliased", t: "toggle", label: "Anti-aliased", tip: "Smooth the contour", def: o.antiAliased }, { k: "invert", t: "toggle", label: "Invert", def: o.invert }] }];
   }
   if (fx === "gradientOverlay" || fx === "patternOverlay") {
     const o = d[fx], kind = fx === "gradientOverlay" ? "gradient" : "pattern";
@@ -99,11 +99,11 @@ function pageSections(page: PageId, d: LayerStyle, now: LayerStyle): PaintSectio
   }
   if (fx === "colorOverlay") {
     const o = d.colorOverlay;
-    return [{ title: "Color", items: [{ k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, { k: "colour", t: "colour", label: "Color", def: o.colour }, range("opacity", "Opacity", 0, 100, o.opacity)] }];
+    return [{ title: "Colour", items: [{ k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, { k: "colour", t: "colour", label: "Colour", def: o.colour }, range("opacity", "Opacity", 0, 100, o.opacity)] }];
   }
   const f = d[fx];
   const blend: PaintSetting = { k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: f.blend, dropdown: true };
-  const colour: PaintSetting = { k: "colour", t: "colour", label: "Color", def: f.colour };
+  const colour: PaintSetting = { k: "colour", t: "colour", label: "Colour", def: f.colour };
   const noise = range("noise", "Noise", 0, 100, f.noise), aa: PaintSetting = { k: "antiAliased", t: "toggle", label: "Anti-aliased", def: f.antiAliased };
   if (fx === "dropShadow" || fx === "innerShadow") {
     return [
@@ -118,7 +118,7 @@ function pageSections(page: PageId, d: LayerStyle, now: LayerStyle): PaintSectio
       title: "Elements",
       items: [
         { k: "technique", t: "choice", label: "Technique", opts: [["softer", "Softer"], ["precise", "Precise"]], def: f.technique, dropdown: true },
-        ...(fx === "innerGlow" ? [{ k: "source", t: "choice" as const, label: "Source", opts: [["center", "Center"], ["edge", "Edge"]] as const, def: f.source, dropdown: true as const }] : []),
+        ...(fx === "innerGlow" ? [{ k: "source", t: "choice" as const, label: "Source", opts: [["center", "Centre"], ["edge", "Edge"]] as const, def: f.source, dropdown: true as const }] : []),
         range("spread", fx === "innerGlow" ? "Choke" : "Spread", 0, 100, f.spread),
         range("size", "Size", 0, 250, f.size),
       ],

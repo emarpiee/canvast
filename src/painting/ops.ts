@@ -289,7 +289,7 @@ export function splitLayer(p: Painting, id: string, o: SplitOptions): Done {
       }
       let into = f.list;
       if (o.group) {
-        if (!colorGroup) f.list.splice(1, 0, (colorGroup = group("Color")));
+        if (!colorGroup) f.list.splice(1, 0, (colorGroup = group("Colour")));
         into = colorGroup.children!;
       }
       if (o.separate) {
@@ -881,7 +881,7 @@ export function selectColorRange(p: Painting, range: ColorRange, fuzziness: numb
   const c = p.canvases.get(p.active);
   if (!c) return no("Pick a layer with pixels.");
   const px = ctxOf(c).getImageData(0, 0, p.width, p.height).data;
-  return selectMask(p, "Color Range Selection", mode, colorRangeMask(px, range, fuzziness, invert));
+  return selectMask(p, "Colour Range Selection", mode, colorRangeMask(px, range, fuzziness, invert));
 }
 
 export function selectAll(p: Painting): Done {
@@ -1530,7 +1530,7 @@ export function addGroup(p: Painting): Done {
 }
 
 export type NewMask = "transparency" | "filter" | "overlay" | "transform" | "selection" | "colorize";
-export const MASK_NAMES: Record<NewMask, string> = { transparency: "Transparency mask", filter: "Filter mask", colorize: "Colorize mask", overlay: "Colour overlay mask", transform: "Transform mask", selection: "Local selection" };
+export const MASK_NAMES: Record<NewMask, string> = { transparency: "Transparency mask", filter: "Filter mask", colorize: "Colourize mask", overlay: "Colour overlay mask", transform: "Transform mask", selection: "Local selection" };
 
 /**
  * A mask on the active layer (on the layer of an active mask). A transparency mask starts from the selection (all of it shows when
@@ -1854,7 +1854,7 @@ export function colorizeUpdate(p: Painting, id: string): Done {
 /** Update in slices: it yields how far it is (0 to 1); what it read is kept from its start, so the work may go on between slices. */
 export function* colorizeUpdateSteps(p: Painting, id: string): Generator<number, Done> {
   const f = p.find(id), cz0 = f?.node.colorize;
-  if (!f || !cz0 || !f.parent) return no("Pick a colorize mask.");
+  if (!f || !cz0 || !f.parent) return no("Pick a colourize mask.");
   const cz = { ...cz0, strokes: cz0.strokes.map((s) => ({ ...s })) }, parentId = f.parent.id;
   const parentRev = p.revOf(parentId), keyRev = p.revOf(id);
   const W = p.width, H = p.height;
@@ -1882,7 +1882,7 @@ export function* colorizeUpdateSteps(p: Painting, id: string): Generator<number,
     }
     x.putImageData(img, 0, 0);
   }
-  if (!p.find(id)?.node.colorize) return no("The colorize mask is gone.");
+  if (!p.find(id)?.node.colorize) return no("The colourize mask is gone.");
   const st = p.colorizing.get(id) ?? { coloring: null, parentRev: -1, keyRev: -1, sig: "", filtered: null, filterRev: -1, filterSig: "" };
   st.coloring = coloring;
   st.parentRev = parentRev;
@@ -1896,7 +1896,7 @@ export function* colorizeUpdateSteps(p: Painting, id: string): Generator<number,
 /** A colorize mask's options changed, as one step to undo. */
 export function colorizeSet(p: Painting, id: string, title: string, o: Partial<ColorizeMeta>): Done {
   const f = p.find(id);
-  if (!f?.node.colorize) return no("Pick a colorize mask.");
+  if (!f?.node.colorize) return no("Pick a colourize mask.");
   p.change(title, () => {
     f.node.colorize = cleanColorize({ ...f.node.colorize, ...o });
   });
@@ -1919,7 +1919,7 @@ export function colorizeAfterStroke(p: Painting, id: string, colour: string, era
 /** A key stroke made the transparent one (or not), or taken away with its pixels, as the original's Transparent and Remove. */
 export function colorizeKeyStroke(p: Painting, id: string, colour: string, o: { transparent?: boolean; remove?: boolean }): Done {
   const n = p.find(id)?.node, cz = n?.colorize, c = colour.toLowerCase();
-  if (!n || !cz) return no("Pick a colorize mask.");
+  if (!n || !cz) return no("Pick a colourize mask.");
   const at = cz.strokes.findIndex((s) => s.colour === c);
   if (at < 0) return no("That colour is not one of the key strokes.");
   if (o.remove) {
@@ -1932,7 +1932,7 @@ export function colorizeKeyStroke(p: Painting, id: string, colour: string, o: { 
     });
     return { ok: true };
   }
-  p.change("Change Key Stroke Color", () => {
+  p.change("Change Key Stroke Colour", () => {
     n.colorize = { ...cz, strokes: cz.strokes.map((s, i) => ({ colour: s.colour, transparent: i === at ? o.transparent === true : o.transparent === true ? false : s.transparent })) };
   });
   return { ok: true };

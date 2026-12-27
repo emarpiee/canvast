@@ -653,12 +653,12 @@ const SPECIAL: Record<string, PixelOp> = {
 const REGISTRY: readonly (readonly [string, readonly (readonly [string, string])[]])[] = [
   ["Arithmetic", [["add", "Addition"], ["subtract", "Subtract"], ["multiply", "Multiply"], ["divide", "Divide"], ["inverse_subtract", "Inverse Subtract"]]],
   ["Binary", [["xor", "XOR"], ["or", "OR"], ["and", "AND"], ["nand", "NAND"], ["nor", "NOR"], ["xnor", "XNOR"], ["implication", "IMPLICATION"], ["not_implication", "NOT IMPLICATION"], ["converse", "CONVERSE"], ["not_converse", "NOT CONVERSE"]]],
-  ["Darken", [["burn", "Burn"], ["linear_burn", "Linear Burn"], ["darken", "Darken"], ["gamma_dark", "Gamma Dark"], ["darker color", "Darker Color"], ["shade_ifs_illusions", "Shade (IFS Illusions)"], ["fog_darken_ifs_illusions", "Fog Darken (IFS Illusions)"], ["easy burn", "Easy Burn"]]],
+  ["Darken", [["burn", "Burn"], ["linear_burn", "Linear Burn"], ["darken", "Darken"], ["gamma_dark", "Gamma Dark"], ["darker color", "Darker Colour"], ["shade_ifs_illusions", "Shade (IFS Illusions)"], ["fog_darken_ifs_illusions", "Fog Darken (IFS Illusions)"], ["easy burn", "Easy Burn"]]],
   ["Lighten", [
-    ["dodge", "Color Dodge"], ["dodge_hdr", "Color Dodge HDR"], ["linear_dodge", "Linear Dodge"], ["lighten", "Lighten"], ["linear light", "Linear Light"], ["screen", "Screen"], ["pin_light", "Pin Light"],
+    ["dodge", "Colour Dodge"], ["dodge_hdr", "Colour Dodge HDR"], ["linear_dodge", "Linear Dodge"], ["lighten", "Lighten"], ["linear light", "Linear Light"], ["screen", "Screen"], ["pin_light", "Pin Light"],
     ["vivid_light", "Vivid Light"], ["vivid_light_hdr", "Vivid Light HDR"], ["flat_light", "Flat Light"], ["hard_light", "Hard Light"], ["soft_light_ifs_illusions", "Soft Light (IFS Illusions)"],
     ["soft_light_pegtop_delphi", "Soft Light (Pegtop-Delphi)"], ["soft_light", "Soft Light (Photoshop)"], ["soft_light_svg", "Soft Light (SVG)"], ["gamma_light", "Gamma Light"],
-    ["gamma_illumination", "Gamma Illumination"], ["lighter color", "Lighter Color"], ["pnorm_a", "P-Norm A"], ["pnorm_b", "P-Norm B"], ["super_light", "Super Light"],
+    ["gamma_illumination", "Gamma Illumination"], ["lighter color", "Lighter Colour"], ["pnorm_a", "P-Norm A"], ["pnorm_b", "P-Norm B"], ["super_light", "Super Light"],
     ["tint_ifs_illusions", "Tint (IFS Illusions)"], ["fog_lighten_ifs_illusions", "Fog Lighten (IFS Illusions)"], ["easy dodge", "Easy Dodge"], ["luminosity_sai", "Luminosity/Shine (SAI)"],
   ]],
   ["Modulo", [["modulo", "Modulo"], ["modulo_continuous", "Modulo - Continuous"], ["divisive_modulo", "Divisive Modulo"], ["divisive_modulo_continuous", "Divisive Modulo - Continuous"], ["modulo_shift", "Modulo Shift"], ["modulo_shift_continuous", "Modulo Shift - Continuous"]]],
@@ -671,10 +671,10 @@ const REGISTRY: readonly (readonly [string, readonly (readonly [string, string])
     ["interpolation", "Interpolation"], ["interpolation 2x", "Interpolation - 2X"], ["penumbra a", "Penumbra A"], ["penumbra b", "Penumbra B"], ["penumbra c", "Penumbra C"], ["penumbra d", "Penumbra D"],
   ]],
   ["Misc", [["bumpmap", "Bumpmap"], ["combine_normal", "Combine Normal Map"], ["dissolve", "Dissolve"], ["copy_red", "Copy Red"], ["copy_green", "Copy Green"], ["copy_blue", "Copy Blue"], ["copy", "Copy"], ["tangent_normalmap", "Tangent Normalmap"]]],
-  ["HSY", [["color", "Color"], ["hue", "Hue"], ["tint", "Tint"], ["saturation", "Saturation"], ["luminize", "Luminosity"], ["dec_saturation", "Decrease Saturation"], ["inc_saturation", "Increase Saturation"], ["dec_luminosity", "Decrease Luminosity"], ["inc_luminosity", "Increase Luminosity"]]],
-  ["HSI", [["color_hsi", "Color HSI"], ["hue_hsi", "Hue HSI"], ["saturation_hsi", "Saturation HSI"], ["intensity", "Intensity"], ["dec_saturation_hsi", "Decrease Saturation HSI"], ["inc_saturation_hsi", "Increase Saturation HSI"], ["dec_intensity", "Decrease Intensity"], ["inc_intensity", "Increase Intensity"]]],
-  ["HSL", [["color_hsl", "Color HSL"], ["hue_hsl", "Hue HSL"], ["saturation_hsl", "Saturation HSL"], ["lightness", "Lightness"], ["dec_saturation_hsl", "Decrease Saturation HSL"], ["inc_saturation_hsl", "Increase Saturation HSL"], ["dec_lightness", "Decrease Lightness"], ["inc_lightness", "Increase Lightness"]]],
-  ["HSV", [["color_hsv", "Color HSV"], ["hue_hsv", "Hue HSV"], ["saturation_hsv", "Saturation HSV"], ["value", "Value"], ["dec_saturation_hsv", "Decrease Saturation HSV"], ["inc_saturation_hsv", "Increase Saturation HSV"], ["dec_value", "Decrease Value"], ["inc_value", "Increase Value"]]],
+  ["HSY", [["color", "Colour"], ["hue", "Hue"], ["tint", "Tint"], ["saturation", "Saturation"], ["luminize", "Luminosity"], ["dec_saturation", "Decrease Saturation"], ["inc_saturation", "Increase Saturation"], ["dec_luminosity", "Decrease Luminosity"], ["inc_luminosity", "Increase Luminosity"]]],
+  ["HSI", [["color_hsi", "Colour HSI"], ["hue_hsi", "Hue HSI"], ["saturation_hsi", "Saturation HSI"], ["intensity", "Intensity"], ["dec_saturation_hsi", "Decrease Saturation HSI"], ["inc_saturation_hsi", "Increase Saturation HSI"], ["dec_intensity", "Decrease Intensity"], ["inc_intensity", "Increase Intensity"]]],
+  ["HSL", [["color_hsl", "Colour HSL"], ["hue_hsl", "Hue HSL"], ["saturation_hsl", "Saturation HSL"], ["lightness", "Lightness"], ["dec_saturation_hsl", "Decrease Saturation HSL"], ["inc_saturation_hsl", "Increase Saturation HSL"], ["dec_lightness", "Decrease Lightness"], ["inc_lightness", "Increase Lightness"]]],
+  ["HSV", [["color_hsv", "Colour HSV"], ["hue_hsv", "Hue HSV"], ["saturation_hsv", "Saturation HSV"], ["value", "Value"], ["dec_saturation_hsv", "Decrease Saturation HSV"], ["inc_saturation_hsv", "Increase Saturation HSV"], ["dec_value", "Decrease Value"], ["inc_value", "Increase Value"]]],
   ["Quadratic", [["reflect", "Reflect"], ["glow", "Glow"], ["freeze", "Freeze"], ["heat", "Heat"], ["glow_heat", "Glow-Heat"], ["heat_glow", "Heat-Glow"], ["reflect_freeze", "Reflect-Freeze"], ["freeze_reflect", "Freeze-Reflect"], ["heat_glow_freeze_reflect_hybrid", "Heat-Glow & Freeze-Reflect Hybrid"]]],
 ];
 

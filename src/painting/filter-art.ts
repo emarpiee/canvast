@@ -540,7 +540,7 @@ const SEEDS = [1804289383, 846930886, 1681692777, 1714636915];
 
 export const ART_FILTERS: readonly FilterDef[] = [
   {
-    id: "indexcolors", name: "Index Colors", menu: "Index Colors", group: "artistic",
+    id: "indexcolors", name: "Index Colours", menu: "Index Colours", group: "artistic",
     widgets: [{ kind: "colours", key: "colors", grid: { rows: ["Bright", "Light", "Base", "Shadow"], cols: 4 } }],
     hidden: { colors: INDEX_COLOURS_DEFAULT },
     rows: [
@@ -550,7 +550,7 @@ export const ART_FILTERS: readonly FilterDef[] = [
       { k: "steps1", t: "range", label: "Base ↔ Light", min: 0, max: 32, step: 1, def: 4, usual: [0, 32] },
       { k: "steps2", t: "range", label: "Shadow ↔ Base", min: 0, max: 32, step: 1, def: 4, usual: [0, 32] },
       { k: "reduce", t: "toggle", label: "Limit to", def: false },
-      { k: "colorLimit", t: "range", label: "Colors", min: 3, max: 256, step: 1, def: 32, usual: [3, 256], when: ["reduce", "true"] },
+      { k: "colorLimit", t: "range", label: "Colours", min: 3, max: 256, step: 1, def: 32, usual: [3, 256], when: ["reduce", "true"] },
       { k: "LFactor", t: "range", label: "L*", min: 0, max: 200, step: 1, def: 100, usual: [0, 200] },
       { k: "aFactor", t: "range", label: "a*", min: 0, max: 200, step: 1, def: 100, usual: [0, 200] },
       { k: "bFactor", t: "range", label: "b*", min: 0, max: 200, step: 1, def: 100, usual: [0, 200] },
@@ -596,7 +596,7 @@ export const ART_FILTERS: readonly FilterDef[] = [
   },
   {
     id: "noise", name: "Random Noise", menu: "Random Noise", group: "other",
-    rows: [pct("level", "Level", 50), pct("opacity", "Opacity", 100), { k: "grayscale", t: "toggle", label: "Grayscale", def: false }],
+    rows: [pct("level", "Level", 50), pct("opacity", "Opacity", 100), { k: "grayscale", t: "toggle", label: "Greyscale", def: false }],
     hidden: { seedThreshold: SEEDS[0]!, seedRed: SEEDS[1]!, seedGreen: SEEDS[2]!, seedBlue: SEEDS[3]! },
     run: noise,
   },

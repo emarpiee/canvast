@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.556 — One British spelling in every word shown (2026-12-28)
+
+- **Fixed before release:** every word on screen and in the manual is spelled one British way: Colour, Favourite, Centre, Grey, Behaviour, Licence, Neighbour and Labelled, with -ize kept ([The interface, settings and keys](MANUAL.md#the-interface-settings-and-keys)).
+
+### For developers
+
+- Only shown words changed: ids, option values, saved data, names read from files and resource tags (such as `★ My Favorites`) keep their spelling. Tests that find interface words use the new ones.
+
 ## 1.4.555 — New Document keeps its tabs and details in place (2026-12-28)
 
 - **Fixed before release:** **New Document** no longer scrolls as a whole in a short window: its tabs, headings, **Name** and buttons stay, while the preset cards and the details scroll ([The Painting view](MANUAL.md#the-painting-view)).
