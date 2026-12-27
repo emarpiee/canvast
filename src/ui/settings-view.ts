@@ -1051,6 +1051,8 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     at?.insertAdjacentHTML("beforeend", `<div class="set-note set-key-note" data-key-note role="status">${note.html}</div>`);
   };
   const nameOf = (id: string): string => KEY_COMMANDS.find((c) => c.id === id)!.name;
+  // (a painting key named as one of the app's is told apart for who hears it: the two rows stand under their own headings)
+  const said = (c: (typeof KEY_COMMANDS)[number]): string => (c.id.startsWith("painting.") && KEY_COMMANDS.some((o) => o !== c && o.name === c.name) ? `${c.name} (painting)` : c.name);
   const renderKeys = (): void => {
     const host = root.querySelector<HTMLElement>("[data-tool-keys]");
     if (!host) return;
@@ -1064,12 +1066,12 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
       const chips = keys.length
         ? keys.map((b) => capturing?.id === c.id && capturing.from === b
             ? `<kbd class="set-key is-waiting">press the keys…</kbd>`
-            : `<span class="set-chip"><button type="button" class="set-key" data-change-key="${c.id}" data-mode="replace" data-combo="${esc(b)}" aria-label="${one ? `Change the keys for ${esc(c.name)}` : `Change ${esc(displayCombo(b))} for ${esc(c.name)}`}" title="Change: press the new keys">${esc(displayCombo(b))}</button><button type="button" class="set-chip-x" data-key-remove="${c.id}" data-combo="${esc(b)}" aria-label="Take ${esc(displayCombo(b))} away from ${esc(c.name)}" title="Take this key away">${ICONS.x}</button></span>`).join(`<span class="set-or">or</span>`)
+            : `<span class="set-chip"><button type="button" class="set-key" data-change-key="${c.id}" data-mode="replace" data-combo="${esc(b)}" aria-label="${one ? `Change the keys for ${esc(said(c))}` : `Change ${esc(displayCombo(b))} for ${esc(said(c))}`}" title="Change: press the new keys">${esc(displayCombo(b))}</button><button type="button" class="set-chip-x" data-key-remove="${c.id}" data-combo="${esc(b)}" aria-label="Take ${esc(displayCombo(b))} away from ${esc(said(c))}" title="Take this key away">${ICONS.x}</button></span>`).join(`<span class="set-or">or</span>`)
         : capturing?.id === c.id && capturing.mode === "replace" ? `<kbd class="set-key is-waiting">press the keys…</kbd>`
-        : `<button type="button" class="set-key is-none" data-change-key="${c.id}" data-mode="replace" aria-label="Change the keys for ${esc(c.name)}" title="Give it a key: press the keys">no key</button>`;
+        : `<button type="button" class="set-key is-none" data-change-key="${c.id}" data-mode="replace" aria-label="Change the keys for ${esc(said(c))}" title="Give it a key: press the keys">no key</button>`;
       const adding = capturing?.id === c.id && capturing.mode === "add" ? `<span class="set-or">or</span><kbd class="set-key is-waiting">press the keys…</kbd>` : "";
-      return `${head}<div class="set-row set-keyrow" data-key-row="${c.id}"><span class="set-label">${esc(c.name)}</span>
-        <div class="set-control"><span class="set-chips">${chips}${adding}</span><button type="button" class="set-reset" data-change-key="${c.id}" data-mode="add" aria-label="Add a key for ${esc(c.name)}" title="Add another key">${ICONS.plus}</button><button type="button" class="set-reset" data-key-reset="${c.id}" aria-label="Reset the keys for ${esc(c.name)} to their default" title="Back to its own keys"${keymap.isDefault(c.id) ? " disabled" : ""}>${ICONS.settingReset}</button></div></div>`;
+      return `${head}<div class="set-row set-keyrow" data-key-row="${c.id}"><span class="set-label">${esc(said(c))}</span>
+        <div class="set-control"><span class="set-chips">${chips}${adding}</span><button type="button" class="set-reset" data-change-key="${c.id}" data-mode="add" aria-label="Add a key for ${esc(said(c))}" title="Add another key">${ICONS.plus}</button><button type="button" class="set-reset" data-key-reset="${c.id}" aria-label="Reset the keys for ${esc(said(c))} to their default" title="Back to its own keys"${keymap.isDefault(c.id) ? " disabled" : ""}>${ICONS.settingReset}</button></div></div>`;
     }).join("") + "</div>";
     placeNote();
     findKeys();

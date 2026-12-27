@@ -1123,7 +1123,7 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
     const grid = list.length
       ? `<div class="lib-grid pt-new-cards" role="listbox" aria-label="${esc(heading)}">${list.map((c) => `<button type="button" class="lib-item" role="option" data-n-card="${c.id}" aria-selected="${c.id === st.card}" title="${esc(`${c.name}: ${sizeLine(c.s)}`)}"><span class="lib-thumb pt-new-page">${pageSvg(c.s.w, c.s.h)}</span><span class="lib-name pt-new-name">${esc(c.name)}</span><span class="lib-name pt-new-size">${esc(sizeLine(c.s))}</span></button>`).join("")}</div>`
       : `<p class="op-note">No saved presets yet.</p>`;
-    const del = st.tab === "saved" && list.length ? `<div class="confirm-actions"><button type="button" data-n-delete${st.card.startsWith("saved-") ? "" : ' disabled title="Pick a preset first"'}>Delete</button></div>` : "";
+    const del = st.tab === "saved" && list.length ? `<div class="confirm-actions"><button type="button" data-n-delete${st.card.startsWith("saved-") ? "" : ' disabled title="Pick a preset first"'}>${ctx.icon("trash")}<span>Delete</span></button></div>` : "";
     return `<h3 class="dlg-label">${esc(heading)}</h3>${grid}${del}`;
   };
   openForm(ctx, {

@@ -5694,7 +5694,7 @@ test.describe("the Painting view", () => {
     // the menu: the last filter again (none yet), then the groups in the original's order, each with all its filters
     await p.getByRole("button", { name: "Filter", exact: true }).click();
     const menu = p.getByRole("menu", { name: "Filter" });
-    const groups = { Adjust: 12, Artistic: 6, Blur: 4, Colors: 6, "Edge Detection": 3, Emboss: 6, Enhance: 5, Map: 6, Other: 4 };
+    const groups = { Adjust: 12, Artistic: 6, Blur: 4, Colours: 6, "Edge Detection": 3, Emboss: 6, Enhance: 5, Map: 6, Other: 4 };
     await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Apply Filter Again", "Apply Filter Again (Reprompt)", ...Object.keys(groups)]);
     await expect(menu.getByRole("menuitem", { name: "Apply Filter Again", exact: true })).toBeDisabled();
     for (const [g, n] of Object.entries(groups)) {

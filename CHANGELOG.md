@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.560 — Painting keys and the preset Delete button named apart (2026-12-28)
+
+- **Fixed before release:** in **Settings**, a painting key that shares its name with one of the app's (such as Undo) says it is painting's to a screen reader, and **New Document**'s **Delete** button has its icon ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The Filter menu test looks for the **Colours** group by its new name.
+
 ## 1.4.559 — The favourites tag in British spelling (2026-12-28)
 
 - **Fixed before release:** the painting's brush tags read in British spelling: Krita's *★ My Favorites* shows as *★ My Favourites* in the Brushes panel, the brush editor, the resource manager and the brush pie; brush files keep the original's name, so the tag still finds its brushes ([The Painting view](MANUAL.md#the-painting-view)).
