@@ -4903,7 +4903,8 @@ test.describe("the Painting view", () => {
     // Help: What's This (Shift+F1): the next press on a control presses nothing (its words are told), then the mode ends
     await command(p, "painting.helpWhatsThis", { on: true });
     const toolWas = (await state(p)).tool;
-    await p.getByTestId("painting-view").locator('[data-tool]:not([aria-pressed="true"])').first().click();
+    // (a tool shown in the toolbox: a group's bar is closed at start)
+    await p.getByTestId("painting-view").locator('[data-tool]:not([aria-pressed="true"]):visible').first().click();
     expect((await state(p)).tool).toBe(toolWas);
     await expect(p.getByTestId("painting-view")).not.toHaveClass(/is-whats-this/);
     // Help: Tip of the Day, another tip on Next
