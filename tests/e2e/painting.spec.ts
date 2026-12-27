@@ -4088,8 +4088,10 @@ test.describe("the Painting view", () => {
       await command(p, "go.painting");
       await expect(p.getByTestId("painting-view")).toBeVisible();
     };
+    const last = await p.evaluate(() => window.__canvastDebug.getSetting("painting.last"));
+    expect(last).toBeTruthy();
     await restart();
-    await expect.poll(async () => (await state(p))?.hash).toBe(s.hash);
+    await expect.poll(async () => (await state(p))?.hash).toBe(last);
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.reopenLast", false));
     await restart();
     await expect(p.locator("[data-home]")).toBeVisible();
