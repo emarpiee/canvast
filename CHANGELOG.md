@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.557 — New Document's details scroll in a short window (2026-12-28)
+
+- **Fixed before release:** in a short window **New Document**'s details now scroll in their own column; the window's body no longer scrolls as a whole ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- A movable window's body (`modal.ts`) holds New Document's height.
+
 ## 1.4.556 — One British spelling in every word shown (2026-12-28)
 
 - **Fixed before release:** every word on screen and in the manual is spelled one British way: Colour, Favourite, Centre, Grey, Behaviour, Licence, Neighbour and Labelled, with -ize kept ([The interface, settings and keys](MANUAL.md#the-interface-settings-and-keys)).

@@ -4773,6 +4773,8 @@ dialog.pt-image-dlg.has-side { width: min(var(--dlg-2xl), calc(100vw - 2 * var(-
 /* (it never scrolls as a whole: the title, tabs, headings, Name and buttons stay; the grid and the details scroll) */
 dialog.pt-image-dlg.has-side[open] { display: flex; flex-direction: column; overflow: hidden; }
 dialog.pt-image-dlg.has-side > :is(h2, .confirm-actions) { flex: none; }
+/* (a movable window's body, modal.ts: it holds the split's height and does not scroll either) */
+dialog.pt-image-dlg.has-side > .modal-body { display: flex; flex-direction: column; overflow: hidden; }
 .pt-image-split { display: flex; flex: 0 1 auto; min-height: 0; gap: var(--s-10); align-items: stretch; }
 .pt-image-split > .pt-image-main { flex: none; display: flex; flex-direction: column; gap: var(--s-4); width: var(--dlg-side); min-width: 0; min-height: 0; }
 .pt-image-main > :not(.pt-image-scroll) { flex: none; }
