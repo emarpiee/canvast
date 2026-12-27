@@ -2977,6 +2977,7 @@ test.describe("the Painting view", () => {
     await expect(p.locator(".vchip-pop")).toHaveCount(0);
     await command(p, "painting.zoomMode", { mode: "in" });
     // every tool with options has its bar at the top (Pan and Move have none), and the Tool Options panel never opens by itself
+    await command(p, "painting.showPanel", { panel: "toolOptions", on: false });
     for (const t of ["brush", "line", "rectangle", "oval", "polygon", "polyline", "bezier", "path", "dyna", "multibrush", "gradient", "colorize", "smartPatch", "fill", "enclose", "assistant", "measure", "refImages", "transform", "crop", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar", "bezierSelect", "magnetic", "pan", "move"]) {
       await command(p, "painting.tool", { tool: t });
       await expect(p.locator("[data-optbar]"), t).toBeVisible({ visible: t !== "pan" && t !== "move" });
