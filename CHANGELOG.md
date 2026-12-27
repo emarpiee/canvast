@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.567 — A hidden painting's files stay hidden (2026-12-28)
+
+- **Fixed before release:** everything Painting saves or makes from a hidden item's painting (Save As, versions, backups, autosave copies, exports, timelapse, a copy of the painting) is a hidden item too; hidden autosave copies are not named in **Recover paintings?** ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting-host.ts`: `hideAlike` is the one place a file made from the open painting is hidden; `painting.spec.ts` (the opened-picture test) checks it.
+
 ## 1.4.566 — Saving an opened picture asks first (2026-12-28)
 
 - **Changed:** **Save** on a painting opened from a picture (PNG, JPEG…) always asks first: **Save a copy** keeps the original untouched and saves the painting beside it as `.ora`, **Replace file** writes the picture over ([The Painting view](MANUAL.md#the-painting-view))

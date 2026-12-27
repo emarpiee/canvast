@@ -4291,6 +4291,29 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).name).toBe("painted there.kra");
     s = await state(p);
     expect((await pixel(p, 35, 15, s.layers.find((l) => l.name === changed)!.id))!.slice(0, 4)).toEqual([0, 255, 0, 255]);
+    // a hidden item's painting: its Save As, version, autosave copy and export are hidden too, a copy of the painting's too
+    await command(p, "painting.docClose", { discard: true });
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
+    await p.getByTestId("assets-import-input").setInputFiles({ name: "secret.png", mimeType: "image/png", buffer: makePng(40, 30, () => [10, 20, 30, 255]) });
+    await expect.poll(() => named("secret.png")).toBeTruthy();
+    const secret = (await named("secret.png"))!;
+    await p.locator(`[data-testid="asset-card"][data-hash="${secret}"]`).click();
+    await p.getByTestId("asset-hide").click();
+    const secrets = async (): Promise<Array<{ name: string; hidden: boolean }>> => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.filter((e) => e.name.startsWith("secret")).map((e) => ({ name: e.name, hidden: !!e.hidden }));
+    await expect.poll(secrets).toEqual([{ name: "secret.png", hidden: true }]);
+    await command(p, "go.painting");
+    await command(p, "painting.open", { hash: secret });
+    await expect.poll(async () => (await state(p)).name).toBe("secret.png");
+    await command(p, "painting.layerNew");
+    await command(p, "painting.saveAs", { name: "secret as.ora" });
+    await command(p, "painting.saveVersion");
+    await command(p, "painting.layerNew");
+    await p.evaluate(() => window.__canvastDebug.paintingAutosave());
+    await command(p, "painting.docExport", { name: "secret export" });
+    await command(p, "painting.docCopy");
+    await command(p, "painting.saveAs", { name: "secret of copy.ora" });
+    await expect.poll(async () => (await secrets()).length).toBeGreaterThanOrEqual(6);
+    expect((await secrets()).filter((e) => !e.hidden)).toEqual([]);
   });
 
   test("several paintings open, each in a tab: each keeps its layers and undo; closing one with changes asks first", async ({ app }) => {

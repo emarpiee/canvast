@@ -666,7 +666,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     // (as the original's recovery at start: the autosave copies of paintings never saved are offered back)
     const list = (await listing)?.entries ?? [];
     const names = new Set(list.filter((e) => e.present && !e.deletedAt).map((e) => `${e.folderIds?.[0] ?? ""}/${e.name}`));
-    const orphans = list.filter((e) => e.present && !e.deletedAt && /-autosave\.kra$/.test(e.name) && !names.has(`${e.folderIds?.[0] ?? ""}/${e.name.replace(/-autosave\.kra$/, "")}`));
+    const orphans = list.filter((e) => e.present && !e.deletedAt && !meta(e).hidden && /-autosave\.kra$/.test(e.name) && !names.has(`${e.folderIds?.[0] ?? ""}/${e.name.replace(/-autosave\.kra$/, "")}`));
     let opened = false;
     if (orphans.length) {
       const how = await chooseDialog({ title: "Recover paintings?", lines: [`${plural(orphans.length, "painting")} never saved ${orphans.length === 1 ? "has" : "have"} an autosave copy: ${orphans.slice(0, 5).map((e) => `“${e.name.replace(/-autosave\.kra$/, "")}”`).join(", ")}${orphans.length > 5 ? "…" : ""}`], choices: [{ value: "open", label: "Open them", help: "Each in a tab, with changes to save" }, { value: "delete", label: "Delete them", help: "Their autosave copies are deleted" }, { value: "later", label: "Not now", help: "Asked again next time" }], confirmLabel: "Go on" });
@@ -949,6 +949,22 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     parts.push({ name: "canvast/file-name.txt", data: new Blob([file.name], { type: "text/plain" }) });
     return new File([await writeZip(parts)], file.name, { type: file.type });
   }
+  /**
+   * Hidden items: what the painting writes into the library from a hidden item's painting is hidden too (a save, a version, a backup,
+   * an autosave copy, an export, a timelapse). Every file written from the open painting goes through `hideAlike`, before `a.tag` moves
+   * to the new item. A painting with no item of its own (a copy of a hidden one) is remembered.
+   */
+  const fromHidden = new WeakSet<object>();
+  async function isFromHidden(a: PaintingApp): Promise<boolean> {
+    const p = a.painting, e = a.tag ? await session.catalog?.entry(a.tag).catch(() => undefined) : undefined;
+    // (an item still there says it, shown again too; with no item, what the painting was made from)
+    const yes = e ? !!meta(e).hidden : !!p && fromHidden.has(p);
+    if (p) yes ? fromHidden.add(p) : fromHidden.delete(p);
+    return yes;
+  }
+  async function hideAlike(a: PaintingApp, hash: string): Promise<void> {
+    if (await isFromHidden(a)) await internal("a hidden painting's file is hidden too", () => session.organize((c) => c.updateMeta(hash, { hidden: true }), "Save painting"));
+  }
   /** A new file saved as `name` beside the painting (its folder, or the paintings' folder); its hash. */
   async function keepBeside(a: PaintingApp, file: File): Promise<string> {
     const fid = await folderOf(a);
@@ -957,6 +973,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (duplicate && record.name !== file.name && /\.(kra|ora)$/i.test(file.name)) {
       ({ record } = await assets.importFileDetailed(await nameInside(file), true));
     }
+    await hideAlike(a, record.hash);
     if (fid) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [fid] }), "Save painting");
     else d.say(`“${file.name}” saved to ${await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["painting"])}`);
     return record.hash;
@@ -1022,13 +1039,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     else {
       const { record } = await assets.importFileDetailed(file, true);
       h = record.hash;
+      await hideAlike(a, h);
       const where = await fileInLibrary(session, h, settings.get("painting.folder"), ["painting"]);
       d.say(`“${a.name}” saved to ${where}`);
     }
     if (!h) return null;
     if (kept) {
-      // (a hidden picture's copy is hidden too)
-      if (meta(kept).hidden) await session.organize((c) => c.updateMeta(h!, { hidden: true }), "Save painting");
       d.say(`“${was}” kept as it was; saved as “${as}”`);
     }
     if (a.painting === p) {
@@ -1060,8 +1076,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
    */
   async function keepCopy(a: PaintingApp, file: File): Promise<string | null> {
     const named = await nameInside(file), had = await itemBeside(a, file.name);
-    if (had) return session.saveVersion(had.hash, named);
+    if (had) {
+      const h = await session.saveVersion(had.hash, named);
+      if (h) await hideAlike(a, h);
+      return h;
+    }
     const fid = await folderOf(a), { record } = await assets.importFileDetailed(named, true);
+    await hideAlike(a, record.hash);
     if (fid) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [fid] }), "Save painting");
     else await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["painting"]);
     return record.hash;
@@ -1095,10 +1116,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     autoAt.set(p, rev);
   }
   /** A picture of the painting as a file in the library (by `name`, cleaned, with the type's extension), tagged; its item, or null when it could not be made. */
-  async function keepPicture(pic: HTMLCanvasElement | OffscreenCanvas, name: string, tag: string, type: "png" | "jpeg" | "webp" = "png", quality?: number, dpi?: number): Promise<{ hash: string; name: string; where: string } | null> {
+  async function keepPicture(a: PaintingApp, pic: HTMLCanvasElement | OffscreenCanvas, name: string, tag: string, type: "png" | "jpeg" | "webp" = "png", quality?: number, dpi?: number): Promise<{ hash: string; name: string; where: string } | null> {
     const mime = `image/${type}`, blob = await pictureBlob(pic, type, quality);
     if (!blob) return null;
     const { record } = await assets.importFileDetailed(new File([dpi ? await pngWithDpi(blob, dpi) : blob], `${cleanName(name, "kept", "picture")}.${type === "jpeg" ? "jpg" : type}`, { type: mime }), true);
+    await hideAlike(a, record.hash);
     return { hash: record.hash, name: record.name, where: await fileInLibrary(session, record.hash, settings.get("painting.folder"), [tag]) };
   }
   /**
@@ -1117,7 +1139,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     // (a JPEG has no transparency; a PNG or WebP without its alpha channel is filled too)
     if (type === "jpeg" || o["alpha"] === false) pic = onColour(pic, typeof o["background"] === "string" && /^#[0-9a-f]{6}$/i.test(o["background"]) ? o["background"] : "#ffffff");
     const res = typeof o["resolution"] === "number" && o["resolution"] > 0 && type === "png" ? o["resolution"] : undefined;
-    const kept = await keepPicture(pic, typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : baseName(ap), "painting", type, type === "png" ? undefined : quality ?? 80, res);
+    const kept = await keepPicture(ap, pic, typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : baseName(ap), "painting", type, type === "png" ? undefined : quality ?? 80, res);
     if (!kept) return { ok: false, error: `This browser cannot write ${type.toUpperCase()} pictures.` };
     // (Also save: the painting kept too, with its layers, as the original's "Also save your image as" its own file)
     if (o["alsoSave"] === true) await commands.press("painting.save");
@@ -1146,16 +1168,17 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!groups.length) return { ok: false, error: invisible ? "The painting has no group layers." : "The painting has no visible group layers." };
     const made: string[] = [];
     for (const g of groups) {
-      const kept = await keepPicture(p.layerPicture(g.id), `${base}_${g.name.replace(/ /g, "_")}`, "layer");
+      const kept = await keepPicture(ap, p.layerPicture(g.id), `${base}_${g.name.replace(/ /g, "_")}`, "layer");
       if (!kept) return { ok: false, error: "The picture could not be made here." };
       made.push(kept.hash);
     }
     d.say(`${made.length === 1 ? "1 group" : `${made.length} groups`} saved to the library`);
     return { ok: true, made, what: made.length === 1 ? "1 group saved" : `${made.length} groups saved` };
   }
-  async function keepFile(blob: Blob | null, name: string, what: string, folder = ""): Promise<Result> {
+  async function keepFile(a: PaintingApp, blob: Blob | null, name: string, what: string, folder = ""): Promise<Result> {
     if (!blob) return { ok: false, error: `The ${what} could not be made here.` };
     const { record } = await assets.importFileDetailed(new File([blob], name, { type: blob.type }), true);
+    await hideAlike(a, record.hash);
     const where = await fileInLibrary(session, record.hash, folder || settings.get("painting.folder"), ["timelapse"]);
     d.say(`The ${what} “${record.name}” is in ${where}`);
     return { ok: true, made: [record.hash], what: record.name };
@@ -1167,10 +1190,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!r.count) return { ok: false, error: "The timelapse has no pictures yet." };
     if (f.format === "gif") {
       d.say("Making the GIF…");
-      return keepFile(await r.gif(f), `${baseName(ap)} timelapse.gif`, "timelapse GIF", f.folder);
+      return keepFile(ap, await r.gif(f), `${baseName(ap)} timelapse.gif`, "timelapse GIF", f.folder);
     }
     d.say(`Making the video: it takes ${Math.max(1, Math.round(r.count / f.fps + f.first + f.last))} s`);
-    return keepFile(await r.video(f), `${baseName(ap)} timelapse.${MediaRecorder.isTypeSupported("video/mp4;codecs=avc1") ? "mp4" : "webm"}`, "timelapse video", f.folder);
+    return keepFile(ap, await r.video(f), `${baseName(ap)} timelapse.${MediaRecorder.isTypeSupported("video/mp4;codecs=avc1") ? "mp4" : "webm"}`, "timelapse video", f.folder);
   }
 
   // ---- the painting resource folder: a library folder with a folder of its own for each kind (bundles, brushes, paintoppresets…)
@@ -1405,7 +1428,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       // (as the original's Convert to File Layer: the layer saved as "<painting>_<layer>.png", here into the library, then shown by a file layer)
       const p = ap.painting, node = p?.find(typeof o["layer"] === "string" ? o["layer"] : p.active)?.node;
       if (!p || !node || node.kind === "mask") return { ok: false, error: "Pick a layer to convert." };
-      const kept = await keepPicture(p.layerPicture(node.id), `${baseName(ap)}_${node.name}`, "layer");
+      const kept = await keepPicture(ap, p.layerPicture(node.id), `${baseName(ap)}_${node.name}`, "layer");
       if (!kept) return { ok: false, error: "The picture could not be made here." };
       return ap.act("layerToFile", { layer: node.id, file: kept.hash }, allowPaint);
     }
@@ -1490,7 +1513,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const pkg = await import("../painting");
         const merged = a === "splitAlphaSave" ? pkg.alphaMerged(p, id) : null;
         if (typeof merged === "string") return { ok: false, error: merged };
-        const kept = await keepPicture(merged?.pic ?? p.layerPicture(id), merged?.name ?? found.name, "layer");
+        const kept = await keepPicture(ap, merged?.pic ?? p.layerPicture(id), merged?.name ?? found.name, "layer");
         if (!kept) return { ok: false, error: "The picture could not be made here." };
         d.say(`“${kept.name}” saved to ${kept.where}`);
         return { ok: true, made: [kept.hash], what: kept.name };
@@ -1536,6 +1559,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!got) return { ok: false, error: "There are no reference images to save." };
         const zip = await writeZip([{ name: "reference_images.xml", data: new Blob([got.xml]) }, ...got.parts.map(([name, data]) => ({ name, data }))]);
         const { record } = await assets.importFileDetailed(new File([zip], `${cleanName(ap.name, "kept", "references")}.krf`, { type: "application/zip" }), true);
+        await hideAlike(ap, record.hash);
         const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["references"]);
         d.say(`“${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };
@@ -1546,6 +1570,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const xml = ap.assistantsXml();
         if (!xml) return { ok: false, error: "There are no assistants to save." };
         const { record } = await assets.importFileDetailed(new File([xml], `${cleanName(ap.name, "kept", "assistants")}.paintingassistant`, { type: "application/xml" }), true);
+        await hideAlike(ap, record.hash);
         const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["assistants"]);
         d.say(`“${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };
@@ -1559,6 +1584,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const svg = d.vector?.svg(node.vector ?? "[]", p.width, p.height) ?? null;
         if (!svg) return { ok: false, error: "The layer has no shapes to save as SVG." };
         const { record } = await assets.importFileDetailed(new File([svg], `${cleanName(node.name, "kept", "layer")}.svg`, { type: "image/svg+xml" }), true);
+        await hideAlike(ap, record.hash);
         const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
         d.say(`“${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };
@@ -1766,6 +1792,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const pkg = await import("../painting");
         const zip = await writeZip((await pkg.oraParts(p, [])).map((x) => ({ name: x.name, data: x.data })));
         const { record } = await assets.importFileDetailed(new File([zip], `${cleanName(name, "kept", "painting")}.ora`, { type: pkg.ORA_MIME }), true);
+        await hideAlike(ap, record.hash);
         const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["template"]);
         d.say(`Template “${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };
@@ -1779,6 +1806,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const copy = await pkg.fromOra((name) => zipEntry(zip, [name]));
         if (typeof copy === "string") return { ok: false, error: copy };
         const name = `${baseName(ap)} (Copy).ora`;
+        if (await isFromHidden(ap)) fromHidden.add(copy);
         ap.show(copy, name, true);
         return { ok: true, what: name };
       }
@@ -1959,6 +1987,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const blob = await new Promise<Blob | null>((ok) => s.canvas.toBlob(ok, "image/png"));
           if (!blob) continue;
           const { record } = await assets.importFileDetailed(new File([blob], `${baseName(ap)}_${s.name}.png`, { type: "image/png" }), true);
+          await hideAlike(ap, record.hash);
           await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["composition"]);
           made.push(record.hash);
         }
@@ -2019,6 +2048,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           }
           if (!blob) return { ok: false, error: `Piece ${i + 1} could not be made.` };
           const { record } = await assets.importFileDetailed(new File([blob], file, { type: blob.type }), true);
+          await hideAlike(ap, record.hash);
           await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["split"]);
           made.push(record.hash);
         }
