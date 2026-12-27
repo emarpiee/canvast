@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.548 — New Document laid out as PhotoCraft's (2026-12-27)
+
+- **Changed:** **New painting** opens **New Document** laid out as PhotoCraft's: tabs of presets (Recent with the clipboard's picture and the documents made last, Saved, Photo, Print, Art & Illustration, Web, Mobile, Film & Video) over a grid of cards, each a page of its shape with its size; beside them the details (name and **Save Preset**, width, height and resolution with their units, orientation, colour mode and depth, **Background Contents** with its swatch) and folded **Advanced Options**; **Close** and **Create**. Saved keeps named presets, which can be deleted ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- image-windows.ts `openNewImage` rewritten on the shared `openForm`, which gained `cancelLabel`, `more` (a fold of its own rows, the shared `.ex-more` look) and `step` (OK or Cancel taken inside the window); the cards are the Library picker's `.lib-grid` / `.lib-item`, which gained a picked state; the tabs are `.seg.pg-tabs`. New command `painting.newPresets` (save or delete a named preset); `painting.new` gained `resUnit`, `contents` and `custom` (its `tab` option is gone). `painting.newImage` also keeps the recent documents (20) and the saved presets (100). Tokens `--dlg-2xl` and `--dlg-side`. painting.spec.ts: the several-paintings test goes through the new window (a Print card, turned, transparent, Advanced Options, a saved preset deleted again).
+
 ## 1.4.547 — Reference Images tool takes its keys (2026-12-27)
 
 - **Fixed:** with the Reference Images tool, `Ctrl`+`A` picked the painting instead of the reference images. The tool now takes the painting's keys for its images, as the original's: Select All picks every reference image, Deselect none, Cut and Copy put the picked image on the clipboard, Paste adds the clipboard's picture as a reference image, and `Delete` or `Backspace` removes the picked (with none picked, they no longer clear or fill the layer); `Escape` lets a drag go back where it began, or else lets the picked go ([The Painting view](MANUAL.md#the-painting-view)).

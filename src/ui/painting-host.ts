@@ -38,7 +38,7 @@ import { openColourPopover, pickerPrefs, windowPicture } from "./colour-popover"
 import { classWhen } from "./class-when";
 import { blendSample, copySwatches, createColourPicker, swatchHtml } from "../colour-picker";
 import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
-import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor, type NewImageKept } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor, type NewImageKept, type NewDocSettings, MOST_RECENT, MOST_SAVED, sameDoc } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 import { addTipBody } from "./tooltip";
 import { paintingGizmo } from "./painting-gizmo";
@@ -578,22 +578,61 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const t = new Date(), p = (n: number): string => String(n).padStart(2, "0");
     return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}`;
   };
-  /** What the Create New Document window shows: as Create last left it (the size and paper colour are Settings' own rows). */
-  function newKept(): NewImageKept {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    let k: Partial<NewImageKept> = {};
+  /** The New Document window's kept values (JSON): the last made, the recent documents and the saved presets. */
+  type NewImageJson = Partial<Omit<NewImageKept, "recent" | "saved">> & { custom?: string; recent?: unknown; saved?: unknown };
+  const newImageJson = (): NewImageJson => {
     try {
       const o = JSON.parse(settings.get("painting.newImage") || "{}") as unknown;
-      if (o && typeof o === "object") k = o as Partial<NewImageKept>;
+      return o && typeof o === "object" ? (o as NewImageJson) : {};
     } catch {
-      // (unreadable: the window's own first values)
+      return {}; // (unreadable: the window's own first values)
     }
+  };
+  const HEX6 = /^#[0-9a-f]{6}$/i;
+  const CONTENTS = ["white", "black", "second", "transparent", "custom"] as const;
+  /** One kept document's settings, or null when it is not one. */
+  const docSettings = (x: unknown): NewDocSettings | null => {
+    const o = x as Record<string, unknown> | null;
+    if (!o || typeof o !== "object") return null;
+    const n = (k: string, lo: number, hi: number): number | null => (typeof o[k] === "number" && (o[k] as number) >= lo && (o[k] as number) <= hi ? (o[k] as number) : null);
+    const w = n("w", 16, 8192), h = n("h", 16, 8192), res = n("res", 0.01, 10000);
+    if (w === null || h === null || res === null) return null;
+    const contents = CONTENTS.find((c) => c === o["contents"]) ?? "white";
+    return { w, h, res, unit: typeof o["unit"] === "string" ? o["unit"] : "px", resUnit: o["resUnit"] === "cm" ? "cm" : "in", contents, colour: typeof o["colour"] === "string" && HEX6.test(o["colour"]) ? o["colour"] : "#ffffff" };
+  };
+  /** What the New Document window shows: as Create last left it (the size and paper colour are Settings' own rows), with the recent and saved ones. */
+  function newKept(): NewImageKept {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), k = newImageJson(), paper = settings.get("painting.paper");
     const num = (x: unknown, lo: number, hi: number, def: number): number => (typeof x === "number" && x >= lo && x <= hi ? x : def);
+    const list = <T,>(x: unknown, f: (y: unknown) => T | null): T[] => (Array.isArray(x) ? x.map(f).filter((y): y is T => y !== null) : []);
+    const contents = CONTENTS.find((c) => c === k.contents) ?? (paper.toLowerCase() === "#ffffff" ? "white" : "custom");
     return {
       w: Math.round(settings.get("painting.width") || Math.min(4096, screen.width * dpr)), h: Math.round(settings.get("painting.height") || Math.min(4096, screen.height * dpr)),
-      res: num(k.res, 1, 10000, 300), unit: typeof k.unit === "string" ? k.unit : "px", background: k.background === "canvas" ? "canvas" : "layer", colour: settings.get("painting.paper"),
-      opacity: num(k.opacity, 0, 1, 1), layers: num(k.layers, 1, 64, 2), tab: typeof k.tab === "string" ? k.tab : "custom",
+      res: num(k.res, 0.01, 10000, 300), unit: typeof k.unit === "string" ? k.unit : "px", resUnit: k.resUnit === "cm" ? "cm" : "in", contents,
+      colour: typeof k.custom === "string" && HEX6.test(k.custom) ? k.custom : paper, place: k.place === "canvas" ? "canvas" : "layer", layers: num(k.layers, 1, 64, 2),
+      recent: list(k.recent, docSettings).slice(0, MOST_RECENT),
+      saved: list(k.saved, (x) => {
+        const d = docSettings(x), name = (x as { name?: unknown } | null)?.name;
+        return d && typeof name === "string" && name ? { ...d, name: name.slice(0, 200) } : null;
+      }).slice(0, MOST_SAVED),
     };
+  }
+  /** The window's kept values changed (the last made, the recent list, the saved presets). */
+  const keepNewImage = (o: NewImageJson): void => void setSetting("painting.newImage", JSON.stringify({ ...newImageJson(), ...o }));
+  /** The size of the picture on the clipboard: the last cut or copy here, else a picture another program copied (none: undefined). */
+  async function clipboardSize(a: PaintingApp): Promise<{ w: number; h: number } | undefined> {
+    const own = a.clipPicture();
+    if (own) return { w: own.width, h: own.height };
+    const read = (async () => {
+      const pic = (await readClipboardPictures().catch(() => []))[0];
+      const bmp = pic ? await createImageBitmap(pic.blob).catch(() => null) : null;
+      const size = bmp ? { w: bmp.width, h: bmp.height } : undefined;
+      bmp?.close();
+      return size;
+    })();
+    // (a browser that asks first, or is slow to answer, does not hold the window)
+    const size = await Promise.race([read, new Promise<undefined>((ok) => setTimeout(ok, 300))]);
+    return size && size.w >= 1 && size.h >= 1 ? { w: Math.min(8192, Math.max(16, size.w)), h: Math.min(8192, Math.max(16, size.h)) } : undefined;
   }
   /**
    * A new painting, as New painting's options say. What is not given: the size and paper colour as Settings say, the rest as a painting
@@ -610,12 +649,15 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     p.info.title = name;
     if (typeof o["description"] === "string") p.info.description = o["description"];
     if (o["keep"] === true) {
-      // (as the original's window: what Create made is what it shows next time)
+      // (as the original's window: what Create made is what it shows next time, first in Recent)
       setSetting("painting.width", W);
       setSetting("painting.height", H);
       setSetting("painting.paper", colour);
-      const unit = typeof o["unit"] === "string" ? o["unit"] : k.unit, tab = typeof o["tab"] === "string" ? o["tab"] : k.tab;
-      setSetting("painting.newImage", JSON.stringify({ res, unit, background, opacity, layers, tab }));
+      const made: NewDocSettings = {
+        w: W, h: H, res, unit: typeof o["unit"] === "string" ? o["unit"] : k.unit, resUnit: o["resUnit"] === "cm" ? "cm" : "in",
+        contents: CONTENTS.find((c) => c === o["contents"]) ?? k.contents, colour: typeof o["custom"] === "string" && HEX6.test(o["custom"]) ? o["custom"] : k.colour,
+      };
+      keepNewImage({ res, unit: made.unit, resUnit: made.resUnit, contents: made.contents, custom: made.colour, place: background, layers, recent: [made, ...k.recent.filter((r) => !sameDoc(r, made))].slice(0, MOST_RECENT) });
     }
     a.show(p, `${name ? cleanName(name, "kept", "Painting") : `Painting ${stamp()}`}.ora`);
     a.recorder.clear();
@@ -1347,11 +1389,25 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         // (a new painting opens in a tab of its own; the others stay open as they are)
         // (as the original's File › New: with no size given, the Create New Document window, whose Create runs this again with what it shows)
         if (typeof o["width"] !== "number" && typeof o["height"] !== "number" && ctx.caller !== "agent") {
-          ap.openNewImage(newKept());
+          ap.openNewImage({ ...newKept(), ...((c) => (c ? { clipboard: c } : {}))(await clipboardSize(ap)) });
           return { ok: true, unseen: true };
         }
         await blank(ap, o);
         return { ok: true, what: ap.name };
+      }
+      case "newPresets": {
+        // (New Document's Saved tab: a preset kept by its name, or deleted)
+        const name = typeof o["name"] === "string" ? o["name"].trim().slice(0, 200) : "";
+        if (!name) return { ok: false, error: '"name" names the preset.' };
+        const saved = newKept().saved.filter((p) => p.name !== name);
+        if (o["do"] === "delete") {
+          keepNewImage({ saved });
+          return { ok: true, what: name };
+        }
+        const d = docSettings({ w: o["width"], h: o["height"], res: o["resolution"], unit: o["unit"], resUnit: o["resUnit"], contents: o["contents"], colour: o["colour"] });
+        if (!d) return { ok: false, error: '"width" and "height" are 16 to 8192 px, "resolution" pixels per inch.' };
+        keepNewImage({ saved: [...saved, { ...d, name }].slice(-MOST_SAVED) });
+        return { ok: true, what: name };
       }
       case "open": {
         let h = typeof o["hash"] === "string" ? o["hash"] : null;

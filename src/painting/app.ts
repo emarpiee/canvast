@@ -10931,7 +10931,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     brushPreview,
     presetNow: () => ({ brush: baseBrush(), settings: settingsOf(baseBrush()) }),
-    openNewImage: (kept) => openNewImage(imageCtx, kept),
+    openNewImage: (kept) => openNewImage(imageCtx, { ...kept, second: prefs.second }),
     openSavePreset: (name) => {
       const b = baseBrush();
       type Pic = CanvasImageSource & { width: number; height: number };

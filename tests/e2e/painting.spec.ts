@@ -4292,23 +4292,35 @@ test.describe("the Painting view", () => {
     await expect(home).toBeVisible();
     await expect(p.locator(".pt-docs")).toBeHidden();
     await home.getByRole("button", { name: "New painting" }).click();
-    // (as the original's File › New: the Create New Document window first; a Predefined size, turned, its content, then Create)
+    // (as the original's File › New: the New Document window first; a Print card, turned, its content, kept as a preset, then Create)
     const nw = p.getByTestId("painting-new-image");
     await expect(nw).toBeVisible();
-    await expect(nw.getByRole("tab", { name: "Custom Document" })).toHaveAttribute("aria-selected", "true");
-    await nw.getByRole("combobox", { name: "Predefined" }).selectOption("a6");
-    await expect(nw.getByRole("spinbutton", { name: "Width value" })).toHaveValue("1240");
+    await expect(nw.getByRole("tab", { name: "Recent" })).toHaveAttribute("aria-selected", "true");
+    await expect(nw).toContainText("Your Recent Items");
+    await nw.getByRole("tab", { name: "Print" }).click();
+    await expect(nw).toContainText("Blank Document Presets (14)");
+    await nw.locator('[data-n-card="a6"]').click();
+    await expect(nw.locator('[data-n-card="a6"]')).toHaveAttribute("aria-selected", "true");
+    await expect(nw.getByRole("combobox", { name: "Size unit" })).toHaveValue("mm");
     await expect(nw.getByRole("spinbutton", { name: "Resolution value" })).toHaveValue("300");
+    await expect(nw).toContainText("1240 × 1748 px");
     await nw.getByRole("button", { name: "Landscape" }).click();
-    await expect(nw.getByRole("spinbutton", { name: "Width value" })).toHaveValue("1748");
-    await expect(nw.getByRole("spinbutton", { name: "Height value" })).toHaveValue("1240");
+    await expect(nw).toContainText("1748 × 1240 px");
+    await nw.getByRole("combobox", { name: "Background Contents" }).selectOption("transparent");
+    await nw.getByRole("button", { name: "Advanced Options" }).click();
     await nw.getByRole("button", { name: "As canvas color" }).click();
     await nw.getByRole("spinbutton", { name: "Layers value" }).fill("3");
     await nw.getByRole("spinbutton", { name: "Layers value" }).press("Tab");
     await nw.getByRole("textbox", { name: "Name" }).fill("Study");
     await nw.getByRole("textbox", { name: "Name" }).press("Tab");
-    await expect(nw).toContainText("1748 × 1240 px");
     await nw.screenshot({ path: test.info().outputPath("new-image.png") });
+    // Save Preset: named in place of the details, then kept in Saved
+    await nw.getByRole("button", { name: "Save Preset" }).click();
+    await expect(nw.getByRole("textbox", { name: "Preset Name" })).toHaveValue("Saved 1");
+    await nw.getByRole("textbox", { name: "Preset Name" }).fill("A6 wide");
+    await nw.getByRole("button", { name: "Save Preset" }).click();
+    await expect(nw.getByRole("tab", { name: "Saved" })).toHaveAttribute("aria-selected", "true");
+    await expect(nw.locator('[data-n-card="saved-0"]')).toContainText("A6 wide");
     await nw.getByRole("button", { name: "Create" }).click();
     await expect(nw).toBeHidden();
     await expect.poll(async () => (await state(p)).width).toBe(1748);
@@ -4319,16 +4331,21 @@ test.describe("the Painting view", () => {
     expect(made.name).toBe("Study.ora");
     await expect(home).toBeHidden();
     await expect(tabs).toHaveCount(1);
-    // it shows what Create made the next time; a template kind sets its size; Cancel makes nothing
+    // next time it opens on what Create made, first in Recent; Saved keeps the preset until it is deleted; Close makes nothing
     await command(p, "painting.new");
     await expect(nw).toBeVisible();
-    await expect(nw.getByRole("spinbutton", { name: "Width value" })).toHaveValue("1748");
-    await expect(nw.getByRole("spinbutton", { name: "Layers value" })).toHaveValue("3");
-    await expect(nw.getByRole("button", { name: "As canvas color" })).toHaveAttribute("aria-pressed", "true");
-    await nw.getByRole("tab", { name: "Texture Templates" }).click();
-    await expect(nw).toContainText("256 × 256 px");
-    await nw.getByRole("button", { name: "Cancel" }).click();
+    await expect(nw.locator('[data-n-card="recent-0"]')).toHaveAttribute("aria-selected", "true");
+    await expect(nw).toContainText("1748 × 1240 px");
+    await expect(nw.locator("#pt-n-layers")).toHaveValue("3");
+    await expect(nw.getByRole("combobox", { name: "Background Contents" })).toHaveValue("transparent");
+    await nw.getByRole("tab", { name: "Saved" }).click();
+    await nw.locator('[data-n-card="saved-0"]').click();
+    await nw.getByRole("button", { name: "Delete" }).click();
+    await expect(nw).toContainText("No saved presets yet.");
+    await expect(nw.getByRole("button", { name: "Create" })).toBeDisabled();
+    await nw.locator("[data-i-cancel]").click();
     await expect(tabs).toHaveCount(1);
+    expect(JSON.parse(await p.evaluate(() => window.__canvastDebug.getSetting("painting.newImage") as string)).saved).toEqual([]);
   });
 
   test("a checkpoint brings the layer back as it was, and undo brings it back again", async ({ app }) => {

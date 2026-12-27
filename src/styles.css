@@ -150,6 +150,8 @@
   --dlg-m: 520px;
   --dlg-l: 640px;
   --dlg-xl: 720px;
+  --dlg-2xl: 880px; /* (a dialog of a grid and a column beside it: New Document) */
+  --dlg-side: 300px; /* (that column) */
   --dlg-3xl: 72rem;
   --choice-h: 320px;
   --text-md: 13px;
@@ -3441,6 +3443,7 @@ dialog.export-dlg.is-multi[open] { display: flex; flex-direction: column; height
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-15) + var(--sp-8)), 1fr)); align-content: start; gap: var(--s-4); min-height: 0; overflow: hidden auto; padding: var(--ring-w); } /* (only the grid scrolls: the search stays at the top) */
 .lib-item { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-2); color: inherit; font: var(--font-meta); text-align: left; background: none; border: var(--line-w) solid transparent; border-radius: var(--r-sm); cursor: pointer; }
 .lib-item:hover, .lib-item:focus-visible { background: var(--hud-hover); border-color: var(--hud-border); outline: 0; }
+.lib-item[aria-selected="true"] { background: var(--hud-hover); border-color: var(--hud-accent); } /* (a card picked, as New Document's) */
 .lib-thumb { display: block; aspect-ratio: 1; overflow: hidden; background: var(--hud-hover); border-radius: var(--r-xs); }
 .lib-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .lib-name { display: flex; min-width: 0; white-space: nowrap; color: var(--hud-muted); }
@@ -4762,13 +4765,20 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 .pt-thumb-btns { display: flex; flex-direction: column; gap: var(--s-2); }
 .pt-thumb-btns button { white-space: nowrap; text-align: start; }
 dialog.pt-image-dlg.is-wide { width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); max-width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); }
-/* (Create New Document: the kinds of document down the left, as the Settings page's tabs; the rows beside them) */
-dialog.pt-image-dlg.has-side { width: min(var(--dlg-xl), calc(100vw - 2 * var(--edge))); max-width: min(var(--dlg-xl), calc(100vw - 2 * var(--edge))); }
-.pt-image-split { display: flex; gap: var(--s-10); align-items: flex-start; }
-.pt-image-split > .set-tabs { width: auto; flex: none; max-height: none; }
-.pt-image-split > .pt-image-main { flex: 1 1 0; min-width: 0; }
-@media (max-width: 720px) { .pt-image-split { flex-direction: column; align-items: stretch; } }
-.pt-image-split > .set-tabs button { justify-content: flex-start; margin-left: 0; }
+/* (New Document: the tabs and cards of presets on the left, the details beside them) */
+dialog.pt-image-dlg.has-side { width: min(var(--dlg-2xl), calc(100vw - 2 * var(--edge))); max-width: min(var(--dlg-2xl), calc(100vw - 2 * var(--edge))); }
+.pt-image-split { display: flex; gap: var(--s-10); align-items: stretch; }
+.pt-image-split > .pt-image-main { flex: none; display: flex; flex-direction: column; gap: var(--s-4); width: var(--dlg-side); min-width: 0; }
+.pt-new-browse { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s-4); }
+.pt-new-tabs { margin: 0; overflow-x: auto; }
+.pt-new-tabs button { flex: 1 0 auto; }
+.pt-new-cards { max-height: var(--choice-h); padding: var(--s-4); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); }
+.pt-new-cards .lib-item { text-align: center; }
+.pt-new-page { display: grid; place-items: center; aspect-ratio: auto; height: var(--sp-15); color: var(--hud-muted); background: none; }
+.pt-new-page svg { width: var(--sp-15); height: var(--sp-15); }
+.pt-new-cards .lib-name { justify-content: center; overflow: hidden; text-overflow: ellipsis; }
+.pt-new-cards .pt-new-name { color: var(--hud-fg); font-weight: var(--weight-semibold); }
+@media (max-width: 720px) { .pt-image-split { flex-direction: column; } .pt-image-split > .pt-image-main { width: auto; } }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
 /* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */
 dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow: hidden; align-items: stretch; }

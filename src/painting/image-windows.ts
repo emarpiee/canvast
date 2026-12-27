@@ -61,6 +61,12 @@ interface Form {
   closeOnly?: boolean;
   /** Its OK button's name (Create). */
   okLabel?: string;
+  /** Its Cancel button's name (Close). */
+  cancelLabel?: string;
+  /** A fold under the rows (Advanced Options): its name, facts read at a glance in it, and its own rows. */
+  more?: { label: string; facts?: string; sections(v: Values): readonly PaintSection[] };
+  /** OK or Cancel taken by a step inside the window (naming a preset): true keeps it open, its rows drawn again. */
+  step?(button: "ok" | "cancel", values: Values): boolean;
   /** A list down its left side (the original's kinds of new document), the rows beside it; its clicks go to `clicked`. */
   side?: string;
   /** Left open beside the work, painting going on under it (the Tablet Tester, Color Range). */
@@ -92,12 +98,12 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     className: `confirm pt-selop-dlg pt-image-dlg${f.wide ? " is-wide" : ""}${f.side ? " has-side" : ""}`,
     testid: f.testid,
     titleId: "pt-image-title",
-    html: `<h2 id="pt-image-title">${f.title}</h2>${f.side ? `<div class="pt-image-split">${f.side}<div class="pt-image-main">` : ""}${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}${f.side ? "</div></div>" : ""}
-      <div class="confirm-actions">${f.closeOnly ? `<button type="button" class="is-primary" value="cancel" data-i-cancel>Close</button>` : `<button type="button" value="cancel" data-i-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-i-ok>${f.okLabel ?? "OK"}</button>`}</div>`,
+    html: `<h2 id="pt-image-title">${f.title}</h2>${f.side ? `<div class="pt-image-split">${f.side}<div class="pt-image-main">` : ""}${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}${f.more ? `<button type="button" class="ex-more" data-i-more data-view-state aria-expanded="false" aria-controls="pt-image-more">${ctx.icon("chevronDown")}<span>${f.more.label}</span></button><div class="ex-more-box" id="pt-image-more" data-i-more-box hidden>${f.more.facts ?? ""}<div data-i-more-rows></div></div>` : ""}${f.side ? "</div></div>" : ""}
+      <div class="confirm-actions">${f.closeOnly ? `<button type="button" class="is-primary" value="cancel" data-i-cancel>Close</button>` : `<button type="button" value="cancel" data-i-cancel>${f.cancelLabel ?? "Cancel"}</button><button type="button" class="is-primary" value="ok" data-i-ok>${f.okLabel ?? "OK"}</button>`}</div>`,
   });
   const defs = new Map<string, number | string | boolean>(Object.entries(v));
-  const rows = ctx.rows(dlg.querySelector<HTMLElement>("[data-i-rows]")!, {
-    sections: () => f.sections(v),
+  const rowsOf = (sections: (v: Values) => readonly PaintSection[]): SettingRowsOptions => ({
+    sections: () => sections(v),
     namesOver: false,
     get: (k) => v[k] ?? 0,
     set: (k, x) => {
@@ -114,31 +120,45 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     },
     ...(f.extra ? { extra: (s: PaintSetting) => f.extra!(s, v) } : {}),
   });
+  const rows = ctx.rows(dlg.querySelector<HTMLElement>("[data-i-rows]")!, rowsOf(f.sections));
+  const moreRows = f.more ? ctx.rows(dlg.querySelector<HTMLElement>("[data-i-more-rows]")!, rowsOf(f.more.sections)) : null;
   let shownOnce = false;
   // (built again after a change that moves other values, the focus kept on the field being typed in)
   const redraw = (): void => {
     const id = (document.activeElement as HTMLElement | null)?.id;
     rows.build();
+    moreRows?.build();
     if (id) document.getElementById(id)?.focus();
     if (shownOnce) f.shown?.(dlg, v, redraw);
   };
   rows.build();
+  moreRows?.build();
   f.shown?.(dlg, v, redraw);
   shownOnce = true;
   const close = (): void => dlg.close();
   const cancel = (): void => {
+    if (f.step?.("cancel", v)) return redraw();
     close();
     f.cancel?.();
   };
   const ok = (): void => {
+    if ((dlg.querySelector<HTMLButtonElement>("[data-i-ok]")?.disabled ?? false) || f.step?.("ok", v)) return redraw();
     close();
     f.ok(v);
   };
-  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.groupsSave, painting.docExport, painting.selectColorRange, painting.undo, painting.new, painting.editPasteNew (OK runs one with its settings; Color Range's Select and Deselect)
+  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.groupsSave, painting.docExport, painting.selectColorRange, painting.undo, painting.new, painting.newPresets (OK runs one with its settings; Color Range's Select and Deselect)
   dlg.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
     if (el.closest("[data-i-cancel]")) return cancel();
     if (el.closest("[data-i-ok]")) return ok();
+    const fold = el.closest<HTMLElement>("[data-i-more]");
+    if (fold) {
+      // (a fold: only what is shown changes)
+      const open = fold.getAttribute("aria-expanded") !== "true";
+      fold.setAttribute("aria-expanded", String(open));
+      dlg.querySelector<HTMLElement>("[data-i-more-box]")!.hidden = !open;
+      return;
+    }
     if (f.clicked?.(el, v)) redraw();
   });
   // commands: (as the buttons: Escape cancels, Enter keeps)
@@ -935,139 +955,274 @@ export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layer
   });
 }
 
-// ---- Create New Document
+// ---- New Document
 
-/** What the Create New Document window shows when it opens: as it was left, or as Settings say the first time. */
-export interface NewImageKept {
+/** A new document's settings as Create made them or a preset keeps them (a size in px, its resolution, how it is shown, its background). */
+export interface NewDocSettings {
   w: number;
   h: number;
   /** Pixels per inch. */
   res: number;
   /** The unit the width and height are shown in. */
   unit: string;
-  background: "layer" | "canvas";
+  /** The resolution's unit: pixels per inch or per centimetre. */
+  resUnit: "in" | "cm";
+  /** Background Contents: white, black, the background colour, transparent or a colour of one's own. */
+  contents: "white" | "black" | "second" | "transparent" | "custom";
+  /** The colour of `custom`. */
   colour: string;
-  opacity: number;
+}
+/** A preset saved by its name (the Saved tab). */
+export type SavedDocPreset = NewDocSettings & { name: string };
+
+/** What the New Document window shows when it opens: as Create last left it, with the recent sizes, the saved presets and the clipboard's picture. */
+export interface NewImageKept extends NewDocSettings {
+  /** Where the background goes: a first layer, or the colour under every layer (the canvas colour). */
+  place: "layer" | "canvas";
   layers: number;
-  /** The kind of document picked on the left. */
-  tab: string;
+  /** The painting's background colour (Background Contents' Background Color); the app gives it. */
+  second?: string;
+  /** The documents made last, newest first. */
+  recent: readonly NewDocSettings[];
+  saved: readonly SavedDocPreset[];
+  /** The size of the picture on the clipboard, when there is one. */
+  clipboard?: { w: number; h: number };
 }
 
-/** A size of the Predefined list or of a template: its id, its name, its group, width, height (px) and pixels per inch. */
-type NewSize = readonly [string, string, string, number, number, number];
-/** The Predefined list, as the original's: paper at 300 ppi, screens at 72. */
-const PREDEFINED: readonly NewSize[] = [
-  ["a3", "A3", "Paper", 3508, 4961, 300], ["a4", "A4", "Paper", 2480, 3508, 300], ["a5", "A5", "Paper", 1748, 2480, 300], ["a6", "A6", "Paper", 1240, 1748, 300],
-  ["b5", "B5", "Paper", 2079, 2953, 300], ["letter", "US Letter", "Paper", 2550, 3300, 300], ["legal", "US Legal", "Paper", 2550, 4200, 300], ["tabloid", "Tabloid", "Paper", 3300, 5100, 300],
-  ["hd", "HD 1280 × 720", "Screen", 1280, 720, 72], ["fhd", "Full HD 1920 × 1080", "Screen", 1920, 1080, 72], ["qhd", "QHD 2560 × 1440", "Screen", 2560, 1440, 72], ["uhd", "4K 3840 × 2160", "Screen", 3840, 2160, 72],
+/** A built-in preset: its id, its name, width and height (px), pixels per inch and the unit it is shown in. */
+type DocPreset = readonly [string, string, number, number, number, string];
+/** The kinds of preset, as the tabs between Saved and the end list them, with their presets (the original's sizes). */
+const DOC_TABS: ReadonlyArray<{ id: string; name: string; presets: readonly DocPreset[] }> = [
+  { id: "photo", name: "Photo", presets: [
+    ["default", "Default Size", 2100, 1500, 300, "px"], ["landscape-3x2", "Landscape, 3 x 2", 900, 600, 300, "in"], ["landscape-6x4", "Landscape, 6 x 4", 1800, 1200, 300, "in"],
+    ["landscape-7x5", "Landscape, 7 x 5", 2100, 1500, 300, "in"], ["landscape-10x8", "Landscape, 10 x 8", 3000, 2400, 300, "in"], ["portrait-2x3", "Portrait, 2 x 3", 600, 900, 300, "in"],
+    ["portrait-4x6", "Portrait, 4 x 6", 1200, 1800, 300, "in"], ["portrait-5x7", "Portrait, 5 x 7", 1500, 2100, 300, "in"], ["portrait-8x10", "Portrait, 8 x 10", 2400, 3000, 300, "in"],
+  ] },
+  { id: "print", name: "Print", presets: [
+    ["letter", "Letter", 2550, 3300, 300, "in"], ["legal", "Legal", 2550, 4200, 300, "in"], ["tabloid", "Tabloid", 3300, 5100, 300, "in"], ["a4", "A4", 2480, 3508, 300, "mm"],
+    ["a6", "A6", 1240, 1748, 300, "mm"], ["a5", "A5", 1748, 2480, 300, "mm"], ["a3", "A3", 3508, 4961, 300, "mm"], ["b5", "B5", 2079, 2953, 300, "mm"], ["b4", "B4", 2953, 4169, 300, "mm"],
+    ["b3", "B3", 4169, 5906, 300, "mm"], ["c4", "C4", 2705, 3827, 300, "mm"], ["c5", "C5", 1913, 2705, 300, "mm"], ["c6", "C6", 1346, 1913, 300, "mm"], ["dl", "DL", 1299, 2598, 300, "mm"],
+  ] },
+  { id: "art", name: "Art & Illustration", presets: [
+    ["grid-1000", "1000 pixel grid", 1000, 1000, 300, "px"], ["grid-2000", "2000 pixel grid", 2000, 2000, 300, "px"], ["poster", "Poster", 5400, 7200, 300, "px"],
+    ["postcard", "Postcard", 1200, 1800, 300, "px"], ["video-1080p", "1080p", 1920, 1080, 72, "px"], ["video-720p", "720p", 1280, 720, 72, "px"],
+  ] },
+  { id: "web", name: "Web", presets: [
+    ["web-most-common", "Web Most Common", 1366, 768, 72, "px"], ["web-minimum", "Web Minimum", 1024, 768, 72, "px"], ["web-large", "Web Large", 1920, 1080, 72, "px"],
+    ["laptop-16", "Laptop 16 in", 3456, 2234, 72, "px"], ["desktop-24", "Desktop 24 in", 4480, 2520, 72, "px"],
+  ] },
+  { id: "mobile", name: "Mobile", presets: [
+    ["phone", "Phone", 1179, 2556, 72, "px"], ["phone-large", "Phone, large", 1320, 2868, 72, "px"], ["tablet-13", "Tablet 13 in", 2064, 2752, 72, "px"],
+    ["android-1080p", "Android 1080p", 1080, 1920, 72, "px"], ["watch-45", "Watch 45 mm", 396, 484, 72, "px"],
+  ] },
+  { id: "film", name: "Film & Video", presets: [
+    ["hdtv-1080p", "HDTV 1080p", 1920, 1080, 72, "px"], ["hdtv-720p", "HDTV 720p", 1280, 720, 72, "px"], ["uhd-4k", "UHD 4K", 3840, 2160, 72, "px"],
+    ["dci-4k", "DCI 4K", 4096, 2160, 72, "px"], ["uhd-8k", "UHD 8K", 7680, 4320, 72, "px"],
+  ] },
 ];
-/** The kinds of document on the left: a template kind's sizes (the original's templates, their sizes only). */
-const TEMPLATES: ReadonlyArray<{ id: string; name: string; icon: string; sizes: readonly NewSize[] }> = [
-  { id: "comic", name: "Comic Templates", icon: "comicPanel", sizes: [["us", "US comic page", "", 1988, 3075, 300], ["manga", "Manga page (B5)", "", 2079, 2953, 300], ["a4", "A4 comic page", "", 2480, 3508, 300], ["strip", "Web strip", "", 800, 1280, 72]] },
-  { id: "design", name: "Design Templates", icon: "frame", sizes: [["cinema", "Cinema 16:10", "", 2480, 1550, 300], ["wide", "Cinema 2.39:1", "", 3000, 1255, 300], ["a4", "A4 portrait", "", 2480, 3508, 300], ["letter", "US letter portrait", "", 2550, 3300, 300], ["tablet", "Tablet landscape", "", 2732, 2048, 72], ["phone", "Phone portrait", "", 1080, 1920, 72]] },
-  { id: "photo", name: "DSLR Templates", icon: "camera", sizes: [["24", "24 MP, 3:2", "", 6000, 4000, 300], ["20", "20 MP, 4:3", "", 5184, 3888, 300], ["12", "12 MP, 3:2", "", 4288, 2848, 300]] },
-  { id: "texture", name: "Texture Templates", icon: "grid3x3", sizes: [256, 512, 1024, 2048, 4096].map((n) => [String(n), `Texture ${n} × ${n}`, "", n, n, 72] as const) },
-];
-const NEW_UNITS = ["px", ...LENGTH_UNITS.slice(0, 7)];
+/** What Recent shows when nothing was made yet: the default size and HDTV 1080p. */
+const DEFAULT_RECENT: readonly DocPreset[] = [DOC_TABS[0]!.presets[0]!, DOC_TABS[5]!.presets[0]!];
+const SIZE_UNITS: ReadonlyArray<readonly [string, string]> = [["px", "Pixels"], ["in", "Inches"], ["cm", "Centimeters"], ["mm", "Millimeters"], ["pt", "Points"], ["pi", "Picas"]];
+const CONTENTS: ReadonlyArray<readonly [NewDocSettings["contents"], string]> = [["white", "White"], ["black", "Black"], ["second", "Background Color"], ["transparent", "Transparent"], ["custom", "Custom…"]];
 const MOST_PX = 8192;
+/** The most presets the Saved tab keeps. */
+export const MOST_SAVED = 100;
+/** The most documents Recent remembers. */
+export const MOST_RECENT = 20;
+const CM_PER_IN = 2.54;
+
+/** One card of the grid: its id, what it is called and what it sets. */
+interface DocCard {
+  id: string;
+  name: string;
+  s: NewDocSettings;
+}
+
+/** Whether two settings make the same document (one card in Recent). */
+export const sameDoc = (a: NewDocSettings, b: NewDocSettings): boolean =>
+  a.w === b.w && a.h === b.h && a.res === b.res && a.unit === b.unit && a.resUnit === b.resUnit && a.contents === b.contents && (a.contents !== "custom" || a.colour === b.colour);
+
+/** A page drawn at the shape of `w` × `h`, its corner folded, as the cards of the original's New Document show it. */
+function pageSvg(w: number, h: number): string {
+  const k = 40 / Math.max(w, h), pw = Math.max(8, Math.round(w * k)), ph = Math.max(8, Math.round(h * k)), f = Math.min(10, Math.round(Math.min(pw, ph) / 3));
+  const x = (44 - pw) / 2, y = (44 - ph) / 2;
+  return `<svg viewBox="0 0 44 44" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M${x} ${y}H${x + pw - f}L${x + pw} ${y + f}V${y + ph}H${x}Z"/><path d="M${x + pw - f} ${y}V${y + f}H${x + pw}"/></svg>`;
+}
 
 /**
- * Create New Document, as the original's: on the left Custom Document, Create From Clipboard and the kinds of template; beside them the
- * Dimensions (Predefined sizes, width and height in a unit, resolution, orientation) and the Content (name, layers, the background as a
- * first layer or the canvas colour, its colour and opacity, a description). Create runs New painting with them, kept for next time.
+ * New Document, as the original's: the kinds of preset in tabs (Recent: the documents made last and the clipboard's picture; Saved; Photo,
+ * Print, Art & Illustration, Web, Mobile, Film & Video) over a grid of cards, each a page of its shape, its name and its size; beside them
+ * the Preset Details (the name and Save Preset, width, height and resolution with their units, orientation, the colour mode and depth this
+ * has, Background Contents with its colour) and Advanced Options (the colour profile, layers, where the background goes, a description).
+ * Create runs New painting with them; Save Preset keeps them by a name in Saved.
  */
 export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
-  const st = { w: kept.w, h: kept.h };
-  const tab0 = kept.tab === "custom" || kept.tab === "clipboard" || TEMPLATES.some((t) => t.id === kept.tab) ? kept.tab : "custom";
-  const v: Values = { tab: tab0, preset: "", unit: NEW_UNITS.includes(kept.unit) ? kept.unit : "px", res: kept.res, name: "", layers: kept.layers, background: kept.background, colour: kept.colour, opacity: kept.opacity, description: "" };
-  for (const t of TEMPLATES) v[`t-${t.id}`] = t.sizes[0]![0];
-  const facts = (): ImageFacts => ({ w: st.w, h: st.h, res: Math.max(1, Number(v["res"])) });
+  let saved = [...kept.saved];
+  const second = kept.second ?? "#ffffff";
+  const st = { w: kept.w, h: kept.h, tab: "recent", card: "", naming: false };
+  const v: Values = {
+    name: "", unit: SIZE_UNITS.some(([u]) => u === kept.unit) ? kept.unit : "px", resUnit: kept.resUnit === "cm" ? "cm" : "in", res: 0, contents: kept.contents, colour: kept.colour,
+    layers: kept.layers, place: kept.place, description: "", presetName: "",
+  };
+  let ppi = kept.res;
+  const facts = (): ImageFacts => ({ w: st.w, h: st.h, res: Math.max(1, ppi) });
+  const colourOf = (): string => (v["contents"] === "white" ? "#ffffff" : v["contents"] === "black" ? "#000000" : v["contents"] === "second" ? second : String(v["colour"]));
   const shown = (): void => {
     const u = String(v["unit"]);
     v["w"] = rounded(toUnit(st.w, u, facts()), decimals(u, 2));
     v["h"] = rounded(toUnit(st.h, u, facts(), true), decimals(u, 2));
+    v["res"] = rounded(v["resUnit"] === "cm" ? ppi / CM_PER_IN : ppi, 2);
     v["orient"] = st.w > st.h ? "landscape" : "portrait";
+    v["shownColour"] = colourOf();
   };
-  const template = (): NewSize | undefined => {
-    const t = TEMPLATES.find((x) => x.id === v["tab"]);
-    return t?.sizes.find((x) => x[0] === v[`t-${t.id}`]);
+  const now = (): NewDocSettings => ({ w: st.w, h: st.h, res: ppi, unit: String(v["unit"]), resUnit: v["resUnit"] === "cm" ? "cm" : "in", contents: v["contents"] as NewDocSettings["contents"], colour: String(v["colour"]) });
+  const presetCard = ([id, name, w, h, res, unit]: DocPreset): DocCard => ({ id, name, s: { w, h, res, unit, resUnit: "in", contents: "white", colour: "#ffffff" } });
+  const named = (s: NewDocSettings): string => DOC_TABS.flatMap((t) => t.presets).find((p) => p[2] === s.w && p[3] === s.h && p[4] === s.res)?.[1] ?? "Custom";
+  const cards = (): DocCard[] => {
+    if (st.tab === "saved") return saved.map((p, i) => ({ id: `saved-${i}`, name: p.name, s: p }));
+    if (st.tab !== "recent") return (DOC_TABS.find((t) => t.id === st.tab)?.presets ?? []).map(presetCard);
+    const clip = kept.clipboard ? [{ id: "clipboard", name: "Clipboard", s: { ...now(), w: kept.clipboard.w, h: kept.clipboard.h, res: 72, unit: "px", resUnit: "in" as const } }] : [];
+    const recent = kept.recent.length ? kept.recent.map((s, i) => ({ id: `recent-${i}`, name: named(s), s })) : DEFAULT_RECENT.map(presetCard);
+    return [...clip, ...recent];
   };
-  const take = (size: NewSize | undefined): void => {
-    if (!size) return;
-    st.w = size[3];
-    st.h = size[4];
-    v["res"] = size[5];
+  // (a card sets the size, its resolution and units; one of Recent or Saved also its background, as it was made or kept)
+  const take = (c: DocCard): void => {
+    st.card = c.id;
+    st.w = c.s.w;
+    st.h = c.s.h;
+    ppi = c.s.res;
+    v["unit"] = c.s.unit;
+    v["resUnit"] = c.s.resUnit;
+    if (c.id.startsWith("recent-") || c.id.startsWith("saved-")) (v["contents"] = c.s.contents), (v["colour"] = c.s.colour);
+    shown();
   };
-  shown();
-  const tabs: ReadonlyArray<readonly [string, string, string]> = [["custom", "Custom Document", "squarePlus"], ["clipboard", "Create From Clipboard", "clipboardPaste"], ...TEMPLATES.map((t) => [t.id, t.name, t.icon] as const)];
-  const factsHtml = (): string => {
-    if (v["tab"] === "clipboard") return `<dt>Size</dt><dd>As the picture copied</dd><dt>Layers</dt><dd>One, holding it</dd>`;
-    const f = facts(), cm = (px: number): string => toUnit(px, "cm", f).toFixed(1), layers = Math.max(1, Number(v["layers"]));
-    const mb = Math.max(1, Math.round((st.w * st.h * 4 * layers) / 1048576));
-    return `<dt>Size</dt><dd>${st.w} × ${st.h} px, ${cm(st.w)} × ${cm(st.h)} cm</dd><dt>Memory</dt><dd>About ${mb} MB</dd><dt>Color</dt><dd>${COLOR_SPACE}</dd>`;
+  // (it opens on the clipboard's picture when there is one, as the original's; else on what was made last)
+  if (kept.clipboard) take(cards()[0]!);
+  else {
+    st.card = kept.recent.length && sameDoc(kept.recent[0]!, kept) ? "recent-0" : "";
+    shown();
+  }
+  const sizeLine = (s: NewDocSettings): string => {
+    const f = { w: s.w, h: s.h, res: s.res }, u = SIZE_UNITS.some(([x]) => x === s.unit) ? s.unit : "px", n = (x: number): string => String(rounded(x, 2));
+    return `${n(toUnit(s.w, u, f))} × ${n(toUnit(s.h, u, f, true))} ${u} @ ${n(s.resUnit === "cm" ? s.res / CM_PER_IN : s.res)} ${s.resUnit === "cm" ? "ppcm" : "ppi"}`;
+  };
+  const tabs: ReadonlyArray<readonly [string, string]> = [["recent", "Recent"], ["saved", "Saved"], ...DOC_TABS.map((t) => [t.id, t.name] as const)];
+  const browse = (): string => {
+    const list = cards(), heading = st.tab === "recent" ? `Your Recent Items (${list.length})` : st.tab === "saved" ? "Saved Presets" : `Blank Document Presets (${list.length})`;
+    const grid = list.length
+      ? `<div class="lib-grid pt-new-cards" role="listbox" aria-label="${esc(heading)}">${list.map((c) => `<button type="button" class="lib-item" role="option" data-n-card="${c.id}" aria-selected="${c.id === st.card}" title="${esc(`${c.name}: ${sizeLine(c.s)}`)}"><span class="lib-thumb pt-new-page">${pageSvg(c.s.w, c.s.h)}</span><span class="lib-name pt-new-name">${esc(c.name)}</span><span class="lib-name pt-new-size">${esc(sizeLine(c.s))}</span></button>`).join("")}</div>`
+      : `<p class="op-note">No saved presets yet.</p>`;
+    const del = st.tab === "saved" && list.length ? `<div class="confirm-actions"><button type="button" data-n-delete${st.card.startsWith("saved-") ? "" : ' disabled title="Pick a preset first"'}>Delete</button></div>` : "";
+    return `<h3 class="dlg-label">${esc(heading)}</h3>${grid}${del}`;
   };
   openForm(ctx, {
-    title: "Create New Document",
+    title: "New Document",
     testid: "painting-new-image",
     okLabel: "Create",
+    cancelLabel: "Close",
     values: v,
-    // view-state: (the kind of document shown beside the list; Create says what is made)
-    side: `<div class="set-tabs" role="tablist" aria-label="Kind of document" aria-orientation="vertical" data-view-state>${tabs.map(([id, name, icon]) => `<button type="button" role="tab" data-n-tab="${id}" aria-selected="${id === tab0}"><span class="set-tab-icon" aria-hidden="true">${ctx.icon(icon)}</span><span class="set-tab-label">${esc(name)}</span></button>`).join("")}</div>`,
-    above: `<dl class="confirm-facts" data-n-facts></dl>`,
-    sections: (vv) => {
-      const u = String(vv["unit"]), f = facts(), custom = ["tab", "custom"] as const, made = ["tab", "custom", ...TEMPLATES.map((t) => t.id)] as const;
-      return [
-        { title: "Template", items: TEMPLATES.map((t) => ({ k: `t-${t.id}`, t: "choice" as const, label: "Template", opts: t.sizes.map((x) => [x[0], `${x[1]} (${x[3]} × ${x[4]})`] as const), def: t.sizes[0]![0], dropdown: true as const, when: ["tab", t.id] })) },
-        { title: "Dimensions", items: [
-          { k: "preset", t: "choice", label: "Predefined", opts: [["", "Custom"], ...PREDEFINED.map((x) => [x[0], x[1], x[2]] as const)], def: "", dropdown: true, when: custom },
-          { k: "w", t: "range", label: "Width", min: toUnit(16, u, f), max: toUnit(MOST_PX, u, f), step: u === "px" ? 1 : 0.01, def: Number(vv["w"]), usual: [toUnit(16, u, f), toUnit(MOST_PX, u, f)], field: true, when: custom },
-          { k: "h", t: "range", label: "Height", min: toUnit(16, u, f, true), max: toUnit(MOST_PX, u, f, true), step: u === "px" ? 1 : 0.01, def: Number(vv["h"]), usual: [toUnit(16, u, f, true), toUnit(MOST_PX, u, f, true)], field: true, when: custom },
-          { k: "unit", t: "choice", label: "Unit", opts: unitOpts(NEW_UNITS), def: "px", dropdown: true, when: custom },
-          { k: "res", t: "range", label: "Resolution", tip: "Pixels per inch", min: 1, max: 10000, step: 1, def: 300, usual: [72, 600], field: true, when: custom },
-          { k: "orient", t: "choice", label: "Orientation", opts: [["portrait", "Portrait"], ["landscape", "Landscape"]], def: "portrait", when: custom },
-        ] },
-        { title: "Content", items: [
-          { k: "name", t: "text", label: "Name", def: "", max: 200, when: made },
-          { k: "layers", t: "range", label: "Layers", tip: "How many, the background layer counted", min: 1, max: 64, step: 1, def: 2, usual: [1, 10], field: true, when: made },
-          { k: "background", t: "choice", label: "Background", opts: [["layer", "As first layer"], ["canvas", "As canvas color"]], def: "layer", when: made },
-          ...backgroundRows().map((r) => ({ ...r, when: made })),
-          { k: "description", t: "text", label: "Description", def: "", max: 2000, when: made },
-        ] },
-      ];
+    // view-state: (the kind of preset the grid shows; a card picked sets the details, Create makes the painting)
+    side: `<div class="pt-new-browse"><div class="seg pg-tabs pt-new-tabs" role="tablist" aria-label="Preset Categories" data-view-state>${tabs.map(([id, name]) => `<button type="button" role="tab" data-n-tab="${id}" aria-selected="${id === st.tab}">${esc(name)}</button>`).join("")}</div><div data-n-browse></div></div>`,
+    below: `<dl class="confirm-facts" data-n-facts></dl>`,
+    sections: () =>
+      st.naming
+        ? [{ title: "Save Document Preset", items: [{ k: "presetName", t: "text", label: "Preset Name", def: "", max: 200 }] }]
+        : [{ title: "Preset Details", items: [
+          { k: "name", t: "text", label: "Name", tip: "The painting's name (none: Painting and the time)", def: "", max: 200 },
+          { k: "w", t: "range", label: "Width", min: rounded(toUnit(16, String(v["unit"]), facts()), 2), max: toUnit(MOST_PX, String(v["unit"]), facts()), step: v["unit"] === "px" ? 1 : 0.01, def: Number(v["w"]), usual: [1, MOST_PX], field: true },
+          { k: "h", t: "range", label: "Height", min: rounded(toUnit(16, String(v["unit"]), facts(), true), 2), max: toUnit(MOST_PX, String(v["unit"]), facts(), true), step: v["unit"] === "px" ? 1 : 0.01, def: Number(v["h"]), usual: [1, MOST_PX], field: true },
+          { k: "unit", t: "choice", label: "Size unit", opts: SIZE_UNITS, def: "px", dropdown: true },
+          { k: "orient", t: "choice", label: "Orientation", opts: [["portrait", "Portrait"], ["landscape", "Landscape"]], def: "portrait" },
+          { k: "res", t: "range", label: "Resolution", min: 0.01, max: 10000, step: 0.01, def: Number(v["res"]), usual: [72, 600], field: true },
+          { k: "resUnit", t: "choice", label: "Resolution unit", opts: [["in", "Pixels/Inch"], ["cm", "Pixels/Centimeter"]], def: "in", dropdown: true },
+          { k: "contents", t: "choice", label: "Background Contents", opts: CONTENTS, def: "white", dropdown: true },
+          { k: "shownColour", t: "colour", label: "Background swatch", def: "#ffffff", when: ["contents", "white", "black", "second", "custom"] },
+        ] }],
+    more: {
+      label: "Advanced Options",
+      facts: `<dl class="confirm-facts"><dt>Color Profile</dt><dd>sRGB</dd></dl>`,
+      sections: () => (st.naming ? [] : [{ title: "Advanced Options", items: [
+        { k: "layers", t: "range", label: "Layers", tip: "How many, the background layer counted", min: 1, max: 64, step: 1, def: 2, usual: [1, 10], field: true },
+        { k: "place", t: "choice", label: "Background", opts: [["layer", "As first layer"], ["canvas", "As canvas color"]], def: "layer" },
+        { k: "description", t: "text", label: "Description", def: "", max: 2000 },
+      ] }]),
     },
+    extra: (s) => (s.k === "name" ? ` <button type="button" class="layer-btn" data-n-save aria-label="Save Preset" title="Save these settings as a preset">${ctx.icon("save")}</button>` : ""),
     set: (k, x, vv) => {
       const u = String(vv["unit"]);
       if (k === "w") st.w = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(x), u, facts()))));
       else if (k === "h") st.h = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(x), u, facts(), true))));
-      else if (k === "preset") take(PREDEFINED.find((p) => p[0] === x));
+      else if (k === "res") ppi = Math.max(1, Math.min(10000, vv["resUnit"] === "cm" ? Number(x) * CM_PER_IN : Number(x)));
       else if (k === "orient" && (x === "landscape") !== st.w > st.h) [st.w, st.h] = [st.h, st.w];
-      else if (k.startsWith("t-")) take(template());
-      if (k === "w" || k === "h" || k === "res") vv["preset"] = "";
+      else if (k === "shownColour") (vv["colour"] = x), (vv["contents"] = "custom");
+      if (k === "w" || k === "h" || k === "res" || k === "orient") st.card = "";
       shown();
     },
     shown: (dlg) => {
-      dlg.querySelector("[data-n-facts]")!.innerHTML = factsHtml();
-      for (const b of dlg.querySelectorAll<HTMLElement>("[data-n-tab]")) b.setAttribute("aria-selected", String(b.dataset["nTab"] === v["tab"]));
+      dlg.querySelector<HTMLElement>("[data-n-browse]")!.innerHTML = browse();
+      for (const b of dlg.querySelectorAll<HTMLElement>("[data-n-tab]")) b.setAttribute("aria-selected", String(b.dataset["nTab"] === st.tab));
+      const mb = Math.max(1, Math.round((st.w * st.h * 4 * Math.max(1, Number(v["layers"]))) / 1048576));
+      dlg.querySelector("[data-n-facts]")!.innerHTML = st.naming ? "" : `<dt>Color Mode</dt><dd>RGB Color</dd><dt>Depth</dt><dd>8 bit</dd><dt>Size</dt><dd>${st.w} × ${st.h} px, about ${mb} MB</dd>`;
+      const ok = dlg.querySelector<HTMLButtonElement>("[data-i-ok]")!, empty = st.tab === "saved" && !saved.length;
+      ok.textContent = st.naming ? "Save Preset" : "Create";
+      dlg.querySelector<HTMLButtonElement>("[data-i-cancel]")!.textContent = st.naming ? "Cancel" : "Close";
+      // (as the original's: Create is greyed while Saved holds no presets)
+      ok.disabled = !st.naming && empty;
+      ok.title = ok.disabled ? "No saved presets yet" : "";
     },
     clicked: (el, vv) => {
-      const t = el.closest<HTMLElement>("[data-n-tab]");
-      if (!t) return false;
-      vv["tab"] = t.dataset["nTab"]!;
-      if (vv["tab"] !== "custom" && vv["tab"] !== "clipboard") take(template());
-      shown();
+      const tab = el.closest<HTMLElement>("[data-n-tab]"), card = el.closest<HTMLElement>("[data-n-card]");
+      if (tab) {
+        st.tab = tab.dataset["nTab"]!;
+        st.naming = false;
+        return true;
+      }
+      if (card) {
+        const c = cards().find((x) => x.id === card.dataset["nCard"]);
+        if (c) take(c);
+        return true;
+      }
+      if (el.closest("[data-n-save]")) {
+        st.naming = true;
+        let n = 1;
+        while (saved.some((p) => p.name === `Saved ${n}`)) n++;
+        vv["presetName"] = `Saved ${n}`;
+        return true;
+      }
+      if (el.closest("[data-n-delete]") && st.card.startsWith("saved-")) {
+        const gone = saved[Number(st.card.slice(6))];
+        if (!gone) return false;
+        saved = saved.filter((p) => p !== gone);
+        st.card = "";
+        ctx.run("newPresets", { do: "delete", name: gone.name });
+        return true;
+      }
+      return false;
+    },
+    // (Save Preset's naming stands in for the details: its Save Preset and Cancel go back to them, the window stays open)
+    step: (button, vv) => {
+      if (!st.naming) return false;
+      st.naming = false;
+      const name = String(vv["presetName"]).trim();
+      if (button === "ok" && name) {
+        const p: SavedDocPreset = { ...now(), name };
+        saved = [...saved.filter((x) => x.name !== name), p].slice(-MOST_SAVED);
+        ctx.run("newPresets", { do: "save", name, width: p.w, height: p.h, resolution: p.res, unit: p.unit, resUnit: p.resUnit, contents: p.contents, colour: p.colour });
+        st.tab = "saved";
+        st.card = `saved-${saved.indexOf(p)}`;
+      }
       return true;
     },
     ok: (vv) => {
-      if (vv["tab"] === "clipboard") return ctx.run("editPasteNew");
       // (the rows as they show: a row reset by a double-click is taken as it reads)
-      if (vv["tab"] === "custom") {
-        const u = String(vv["unit"]);
-        st.w = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(vv["w"]), u, facts()))));
-        st.h = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(vv["h"]), u, facts(), true))));
-      }
+      const u = String(vv["unit"]);
+      st.w = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(vv["w"]), u, facts()))));
+      st.h = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(vv["h"]), u, facts(), true))));
+      const s = now();
       ctx.run("new", {
-        width: st.w, height: st.h, resolution: Math.max(1, Number(vv["res"])), background: vv["background"], colour: vv["colour"], opacity: Number(vv["opacity"]),
-        layers: Math.max(1, Math.round(Number(vv["layers"]))), name: String(vv["name"]).trim(), description: String(vv["description"]).trim(), unit: vv["unit"], tab: vv["tab"], keep: true,
+        width: s.w, height: s.h, resolution: s.res, background: vv["place"], colour: colourOf(), opacity: vv["contents"] === "transparent" ? 0 : 1,
+        layers: Math.max(1, Math.round(Number(vv["layers"]))), name: String(vv["name"]).trim(), description: String(vv["description"]).trim(),
+        unit: s.unit, resUnit: s.resUnit, contents: s.contents, custom: s.colour, keep: true,
       });
     },
   });
