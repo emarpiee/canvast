@@ -9,7 +9,7 @@ import { resolve, dirname } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FPS = 60, DUR = 74;
+const FPS = 60, DUR = 78;
 const args = process.argv.slice(2);
 const b = await chromium.launch({ args: ["--allow-file-access-from-files"] });
 const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });

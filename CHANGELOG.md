@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.561 — Painting pictures and the animation, with a study in them (2026-12-28)
+
+- **Docs:** the manual's Painting pictures show a study open in the Painting view, with new pictures of the New Document window, brush tags, layers, Levels and the File menu ([The Painting view](MANUAL.md#the-painting-view)).
+- **Docs:** the animation's last part shows the Painting view in place of PhotoCraft, and is 78 seconds long ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `shots-plan`'s areas name the painting tool's files, so a painting change takes only its own pictures; the animation's code takes none.
+
 ## 1.4.560 — Painting keys and the preset Delete button named apart (2026-12-28)
 
 - **Fixed before release:** in **Settings**, a painting key that shares its name with one of the app's (such as Undo) says it is painting's to a screen reader, and **New Document**'s **Delete** button has its icon ([The Painting view](MANUAL.md#the-painting-view)).

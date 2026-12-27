@@ -24,6 +24,8 @@ const ALL = "*";
  * may show; [] for what no picture shows. Specific rules before the folder they are in.
  */
 const AREAS = [
+  // the animation's own code: no picture shows it
+  [/^scripts\/showcase\/motion\//, []],
   // the scripts that make what the pictures show: the build, the sample art, fonts and showcase, the tools, the desktop app
   [/^scripts\/(showcase\/|build(-picker|-patterns)?\.mjs$|lib\/(?!ci-test-times\.json$|test-groups\.mjs$|release-notes\.mjs$|pan-zoom-budget\.mjs$))/, [ALL]],
   [/^scripts\/tools\//, ["tools"]],
@@ -40,7 +42,8 @@ const AREAS = [
   [/^src\/ui\/(pdf-view|model-view|archive-view)\.ts$/, ["views"]],
   [/^src\/ui\/(hidden-access|reset-dialog|archive-ui)\.ts$/, ["privacy", "workspace", "views"]],
   [/^src\/ui\/export-dialog\.ts$|^src\/app\/(export-[a-z-]+|svg-export|pdf-vector|download)\.ts$/, ["workspace"]],
-  [/^src\/colour-picker\//, ["craft", "drawing"]],
+  [/^src\/colour-picker\//, ["craft", "drawing", "painting"]],
+  [/^src\/painting\/|^src\/ui\/painting-[a-z-]+\.ts$/, ["painting"]],
   [/^desktop\/|^tsconfig\.desktop\.json$/, ["desktop"]],
   // everything else in the app is seen in every picture (the canvas, the bars, the styles, the settings, the build)
 ];

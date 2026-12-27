@@ -130,32 +130,68 @@
   {
    "file": "painting.webp",
    "section": "#painting",
-   "use": "Paint a landscape study with pixels: brushes that follow the pen, paint that mixes, layers, and your references beside it.",
-   "alt": "The Painting view: a dusk landscape of sky, blue hills, a field and a tree painted in six layers, the Brushes and Colour panels on the left, Layers, Versions and Timelapse on the right"
+   "use": "Work over one of your own studies with pixels: brushes that follow the pen, layers that keep the study untouched, and the panels beside it.",
+   "alt": "The Painting view: Yellow fruit, color study open, construction lines in blue over its two pears on layers of their own, the toolbox on the left, the Colour, Brushes and Layers panels on the right"
+  },
+  {
+   "file": "painting-new.webp",
+   "section": "#the-painting-view",
+   "use": "Start a new painting on the paper you mean to print on, its size and resolution set.",
+   "alt": "The New Document window on its Print tab, the A4 preset picked, its name, width, height and resolution under Preset Details"
   },
   {
    "file": "painting-brushes.webp",
    "section": "#painting-brushes",
    "use": "Choose a brush by the stroke it makes, and set how pressure changes it.",
-   "alt": "The Brushes panel: twelve brushes each shown by its own stroke, Chalk picked, the size, opacity and stabilizer sliders and the pressure curve under them"
+   "alt": "The Brushes panel: the brushes each shown by its picture, Chalk picked"
+  },
+  {
+   "file": "painting-brush-files.webp",
+   "section": "#brush-files",
+   "use": "Sort brushes into tags of your own, so the sketching ones are a click away.",
+   "alt": "A brush's menu in the Brushes panel over Yellow fruit, color study: Assign to tag open on its tags, Sketching among them"
+  },
+  {
+   "file": "painting-layers.webp",
+   "section": "#painting-layers",
+   "use": "Keep the study, its light and the construction lines on layers of their own.",
+   "alt": "The Layers panel of Yellow fruit, color study: the Construction and Light layers over the study's own layer"
   },
   {
    "file": "painting-selection.webp",
    "section": "#painting-selections",
-   "use": "Paint only inside the tree: its paint becomes the selection, and strokes stay in it.",
-   "alt": "The landscape study with the tree's opaque part selected, everything outside it dimmed, the Tree layer active in the Layers panel"
+   "use": "Shade only one pear: its outline is the selection, and the strokes stay in it.",
+   "alt": "Yellow fruit, color study with the left pear selected, everything outside it dimmed, a shading stroke kept inside the selection"
+  },
+  {
+   "file": "painting-filters.webp",
+   "section": "#painting-filters",
+   "use": "Read a study's light and dark masses: Levels previewed on it before you keep the change.",
+   "alt": "The Levels window over Yellow fruit, color study, the black point of its input levels moved up and the study darker in its preview"
+  },
+  {
+   "file": "painting-pie.webp",
+   "section": "#quick-keys",
+   "use": "Change brush, colour or a value without leaving the painting: hold a key, move toward a value, let go.",
+   "alt": "The brush pie open over Yellow fruit, color study: brushes on a dark ring, the one the pointer moves toward lit, a settings button at its bottom right"
   },
   {
    "file": "painting-versions.webp",
    "section": "#checkpoints",
    "use": "Keep a layer as it is before a bold change, and go back to it if the change does not work.",
-   "alt": "The Versions panel for the Tree layer: two checkpoints, Bare branches and Fuller crown, each with a small picture, the time, a button to go back and one to delete"
+   "alt": "The Checkpoints of the Construction layer in the Layers panel: two checkpoints, Rough ovals and Contour, each with a small picture, the time, a button to go back and one to delete"
   },
   {
    "file": "painting-timelapse.webp",
    "section": "#timelapse",
    "use": "Share how a painting grew: a small picture every few strokes, played back or made into a GIF.",
-   "alt": "The Timelapse panel recording every 3 strokes, its last picture of the study, the number of pictures and buttons to play, make a GIF, make a video and clear"
+   "alt": "The Timelapse panel recording every 2 strokes, its last picture of Yellow fruit, color study, the number of pictures and its buttons"
+  },
+  {
+   "file": "painting-saving.webp",
+   "section": "#saving-paintings",
+   "use": "Keep versions of a painting and hand it on in the format the next person needs.",
+   "alt": "The File options menu beside Save open over Yellow fruit, color study: Save As, versions, Export and the recent paintings"
   },
   {
    "file": "painting-settings.webp",
@@ -970,7 +1006,7 @@
  ],
  "animation": {
   "file": "canvast-60s.gif",
-  "alt": "Seventy-four seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three sketches, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a poster laid onto a wall in perspective, a page of panels lettered with each kind of balloon, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in PhotoCraft and drawn over, and the logo"
+  "alt": "Seventy-eight seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three sketches, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a poster laid onto a wall in perspective, a page of panels lettered with each kind of balloon, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in Painting with construction lines on a layer of their own, a colour picked, a light, the brush pie and Levels, and the logo"
  },
  "studies": [
   {

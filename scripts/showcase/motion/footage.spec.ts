@@ -1100,82 +1100,101 @@ test("themes", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- PhotoCraft, inside: a study opened in it from the canvas, a few strokes over it, saved back into its file ----------
-// (recorded at a pixel ratio of 1: at 1.5 PhotoCraft's web build put the strokes 1.5 times as far from its canvas's corner as the pointer)
-test.describe(() => {
-  test.use({ deviceScaleFactor: 1 });
-  test("photocraft", async ({ scene: s }) => {
-    test.setTimeout(480_000);
-    await look(s, { theme: "dark", hue: 30 });
-    const [horse] = await s.art("yellow_fruit-color_study-20240703");
-    await s.canvas("Studies");
-    const [id] = await s.place([horse!]);
-    await s.fit([id!], 0.62);
-    await s.select([id!]);
-    const r = new Rec(s, "photocraft");
-    await r.quiet();
-    await r.hold(2);
-    // Edit in PhotoCraft on the Actions bar
-    await r.at('[data-ctx="photocraft"]');
-    await r.hold(3);
-    r.down = true; await s.p.locator('[data-ctx="photocraft"]').click(); await r.snap({ pop: 1 }); r.down = false;
-    // it starts (a frame every half second while it loads)
-    const started = (): Promise<boolean> => s.p.evaluate(() => {
-      const d = document.querySelector<HTMLIFrameElement>(".photocraft-frame")?.contentDocument;
-      return !!d?.getElementById("photocraft_canvas") && !d.getElementById("photocraft_loading");
-    });
-    // (its loading screen kept short: a frame every second and a half)
-    for (let i = 0; i < 120 && !(await started()); i++) { if (i % 3 === 0) await r.snap({}, 500); else await s.p.waitForTimeout(500); }
-    await s.p.waitForTimeout(2500); // (the study opened and drawn in it)
-    await r.hold(5);
-    // Construction lines over the colour study, as a painter checks a set-up: the left pear's contour, the right pear's mass as one
-    // oval, the line of its cast shadow.
-    const area = (await s.p.locator(".photocraft-frame").boundingBox())!;
-    await s.p.mouse.click(area.x + area.width * 0.5, area.y + area.height - 12); // (its status line: the focus, nothing drawn)
-    await s.p.keyboard.press("Control+0"); // (the study fitted to its window)
-    await s.p.waitForTimeout(1500);
-    await r.hold(3);
-    // (where the study is in it, found on screen: its warm colours, left of its panels; the top tenth of the study, a dark wall, is not
-    // counted as warm, so the found box starts about 0.09 of the way down)
-    const png = (await s.p.screenshot({ clip: area })).toString("base64");
-    const found = await s.p.evaluate(async (b64) => {
-      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-      const bm = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-      const g = new OffscreenCanvas(bm.width, bm.height).getContext("2d")!;
-      g.drawImage(bm, 0, 0);
-      const { data: d, width: w, height: h } = g.getImageData(0, 0, bm.width, bm.height);
-      const warm = (x: number, y: number): boolean => { const i = (y * w + x) * 4; return d[i]! > 90 && d[i]! - d[i + 2]! > 20; };
-      const xs = (y: number): number[] => { const o: number[] = []; for (let x = 0; x < w * 0.75; x++) if (warm(x, y)) o.push(x); return o; };
-      const row = xs(Math.round(h * 0.55));
-      const x0 = row[0]!, x1 = row[row.length - 1]!, mid = Math.round((x0 + x1) / 2);
-      const col: number[] = []; for (let y = 0; y < h; y++) if (warm(mid, y)) col.push(y);
-      return { x0: x0 / w, x1: x1 / w, y0: col[0]! / h, y1: col[col.length - 1]! / h };
-    }, png);
-    const L = area.x + found.x0 * area.width, R = area.x + found.x1 * area.width, T = area.y + found.y0 * area.height, B = area.y + found.y1 * area.height;
-    const TOP = 0.088;
-    const img = (x: number, y: number): Pt => [L + x * (R - L), T + ((y - TOP) / (1 - TOP)) * (B - T)];
-    await s.p.keyboard.press("b");
-    for (let i = 0; i < 5; i++) await s.p.keyboard.press("[");
-    await r.hold(2);
-    const sweep = (pts: Pt[]): Pt[] => curve(pts, 10);
-    await r.line(sweep([img(0.37, 0.24), img(0.3, 0.32), img(0.18, 0.46), img(0.17, 0.58), img(0.3, 0.66), img(0.45, 0.62), img(0.48, 0.5), img(0.4, 0.34), img(0.37, 0.24)]), 3);
-    await r.hold(2);
-    const oval: Pt[] = [];
-    for (let k = 0; k <= 28; k++) { const a = -Math.PI * 0.9 + (k / 28) * Math.PI * 2.05; oval.push(img(0.68 + 0.17 * Math.cos(a), 0.52 + 0.14 * Math.sin(a))); }
-    await r.line(oval, 3);
-    await r.hold(2);
-    await r.line(sweep([img(0.55, 0.72), img(0.7, 0.71), img(0.83, 0.68), img(0.95, 0.66)]), 3);
-    await r.hold(5);
-    // Save: into the study's own file, in its own kind (a new version of it in the Library and on the canvas)
-    await s.p.keyboard.press("Control+s");
-    await r.hold(8);
-    await r.at('[data-testid="view-canvas"]');
-    await r.hold(2);
-    r.down = true; await s.p.getByTestId("view-canvas").click(); await r.snap({ pop: 1 }); r.down = false;
-    await s.settle(800);
-    await r.hold(10);
-    r.save();
-  });
+// ---------- Painting: a study open in the Painting view; a layer, a colour, construction lines, a light, the brush pie, a filter ----------
+test("painting", async ({ scene: s }) => {
+  test.setTimeout(480_000);
+  await look(s, { theme: "dark", hue: 30 });
+  const p = s.p;
+  const [hash] = await s.art("yellow_fruit-color_study-20240703");
+  await s.canvas("Studies");
+  const [id] = await s.place([hash!]);
+  await s.fit([id!], 0.62);
+  const run = async (command: string, o: Record<string, unknown> = {}): Promise<void> => {
+    const res = await p.evaluate(([i, x]) => window.__canvastDebug.runCommand(i as string, x as Record<string, unknown>, "test"), [`painting.${command}`, o] as const);
+    expect(res, `painting.${command}`).toMatchObject({ ok: true });
+  };
+  type State = { pose: { cx: number; cy: number; zoom: number }; layers: Array<{ id: string; name: string }> };
+  const state = (): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
+  const r = new Rec(s, "painting");
+  await r.quiet();
+  await r.hold(2);
+  await r.at('[data-testid="view-painting"]');
+  await r.hold(2);
+  await run("open", { hash, show: true });
+  await expect.poll(async () => (await state()).layers.length).toBe(1);
+  await run("smoothing", { type: "none" });
+  await run("fit");
+  await s.settle(800);
+  const base = (await state()).layers[0]!.id;
+  await r.snap({ pop: 1 });
+  await r.hold(5);
+  // (a point of the study, in its pixels, on the screen: the view upright, as tests/e2e/painting.spec.ts screenOf)
+  const stage = (await p.locator(".pt-stage").boundingBox())!;
+  const { pose } = await state();
+  const on = (x: number, y: number): Pt => [stage.x + stage.width / 2 + (x - pose.cx) * pose.zoom, stage.y + stage.height / 2 + (y - pose.cy) * pose.zoom];
+  // a layer of its own for the construction lines
+  await run("layerNew", { name: "Construction" });
+  await r.snap({ pop: 1 });
+  await r.hold(3);
+  // a colour from the Colour panel, then the ink brush
+  const ring = (await p.locator('[data-testid="painting-panel-colour"]').locator(".cp-wheel, .cp-disc, .cp-plane").first().boundingBox())!;
+  const mid: Pt = [ring.x + ring.width / 2, ring.y + ring.height / 2];
+  await r.glide(mid, 5);
+  await r.drag(mid, [mid[0] + ring.width * 0.18, mid[1] - ring.height * 0.12], 8, 2);
+  await run("colour", { hex: "#2f6fb0" });
+  await run("brush", { id: "ink" });
+  await run("size", { px: 5 });
+  await r.snap({ pop: 1 });
+  await r.hold(3);
+  const arc = (cx: number, cy: number, rx: number, ry: number): Pt[] => Array.from({ length: 29 }, (_, k) => { const a = -Math.PI * 0.9 + (k / 28) * Math.PI * 2.05; return on(cx + rx * Math.cos(a), cy + ry * Math.sin(a)); });
+  await r.line(arc(230, 468, 124, 122), 3);
+  await r.line(arc(240, 320, 58, 62), 4);
+  await r.line(curve([on(308, 176), on(262, 230), on(240, 320), on(232, 468), on(228, 592)], 10), 4);
+  await r.line(arc(494, 452, 124, 132), 3);
+  await r.line(curve([on(372, 590), on(520, 610), on(700, 590)], 10), 3);
+  await r.hold(3);
+  // a light on a second layer, screened over the study
+  await run("layerNew", { name: "Light" });
+  await run("layerSet", { blend: "screen", opacity: 0.6 });
+  await run("brush", { id: "airbrush" });
+  await run("colour", { hex: "#ffe2a6" });
+  await run("size", { px: 240 });
+  await r.snap({ pop: 1 });
+  await r.line(curve([on(40, 200), on(130, 290), on(200, 340), on(300, 380)], 10), 3);
+  await r.hold(3);
+  // the brush pie under the pointer
+  const at = on(560, 250);
+  await r.glide(at, 5);
+  await p.mouse.down({ button: "right" });
+  await expect(p.getByTestId("painting-pie")).toBeVisible();
+  r.down = true;
+  await r.snap({ pop: 1 });
+  await r.glide([at[0] + 40, at[1] - 90], 6);
+  await r.hold(3);
+  await p.keyboard.press("Escape");
+  await p.mouse.up({ button: "right" });
+  r.down = false;
+  await expect(p.getByTestId("painting-pie")).toBeHidden();
+  await r.snap();
+  // the construction lines off and on again, then the study's values in Levels
+  const lines = (await state()).layers.find((l) => l.name === "Construction")!.id;
+  await run("layerSet", { layer: lines, visible: false });
+  await r.hold(3);
+  await run("layerSet", { layer: lines, visible: true });
+  await r.hold(3);
+  await run("layerPick", { layer: base });
+  await run("filter", { filter: "levels", ask: true });
+  const win = p.getByTestId("painting-filter");
+  await expect(win).toBeVisible();
+  await r.snap({ pop: 1 });
+  await r.hold(2);
+  await win.getByRole("group", { name: /^Input levels/ }).focus();
+  for (let i = 0; i < 12; i++) { await p.keyboard.press("ArrowRight"); if (i % 2) await r.snap({}, 250); }
+  await r.hold(5);
+  await win.getByRole("button", { name: "Cancel" }).click();
+  await s.settle(500);
+  await r.hold(8);
+  r.save();
 });
 
 // ======================= clips added for what came after 1.4.0 =======================

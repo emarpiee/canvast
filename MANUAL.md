@@ -18,7 +18,7 @@
   <a href="#installation"><img src="https://img.shields.io/badge/runs_on-Linux_%C2%B7_any_browser-71685E" alt="Runs on Linux and in any modern browser"></a>
 </p>
 
-![Seventy-four seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three sketches, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a poster laid onto a wall in perspective, a page of panels lettered with each kind of balloon, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in PhotoCraft and drawn over, and the logo](docs/screenshots/canvast-60s.gif)
+![Seventy-eight seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three sketches, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a poster laid onto a wall in perspective, a page of panels lettered with each kind of balloon, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in Painting with construction lines on a layer of their own, a colour picked, a light, the brush pie and Levels, and the logo](docs/screenshots/canvast-60s.gif)
 
 **Your references, drawings and notes, in one place.** canvast is a creative workspace for the whole of a project: collect references and lay them out on boards, draw and edit vectors, make comic pages and storyboards, write notes that link to your files, and keep every file in a library you can search, tag and browse. All of it on one endless canvas you can zoom into without limit, and all of it on your own machine.
 
@@ -1044,7 +1044,7 @@ Its first implementation is based on [Krita](https://krita.org), the free painti
 
 Paint a study with pixels, your references beside it in a Pins window.
 
-![The Painting view: a dusk landscape of sky, blue hills, a field and a tree painted in six layers, the Brushes and Colour panels on the left, Layers, Versions and Timelapse on the right](docs/screenshots/painting.webp)
+![The Painting view: Yellow fruit, color study open, construction lines in blue over its two pears on layers of their own, the toolbox on the left, the Colour, Brushes and Layers panels on the right](docs/screenshots/painting.webp)
 
 | | |
 | --- | --- |
@@ -1053,6 +1053,8 @@ Paint a study with pixels, your references beside it in a Pins window.
 | Presets | Tabs over a grid of cards, each a page of its shape with its name and size (*W × H unit @ ppi*); a click on a card sets the details. **Recent**: the clipboard's picture (*Clipboard*) and the last 20 documents made (*Default Size* and *HDTV 1080p* before any). **Saved**: the presets you kept, with **Delete** (Create is greyed while it is empty). **Photo**, **Print** (Letter to Tabloid, A3 to A6, B3 to B5, C4 to C6, DL), **Art & Illustration**, **Web**, **Mobile** and **Film & Video**: sizes up to 8K |
 | Preset Details | **Name** (the painting's title and file name; none: *Painting* and the time) and **Save Preset** beside it, which asks a **Preset Name** (*Saved 1* at first) in place of the details and keeps it in Saved. **Width** and **Height** (16 to 8192 px) in **Size unit** (pixels, inches, centimeters, millimeters, points, picas), **Orientation**, **Resolution** (300 at first) in pixels per inch or centimeter; the colour mode and depth (RGB Colour, 8 bit), the size and about how much memory it takes; **Background Contents**: White, Black, Background Colour (the painting's), Transparent or Custom… with its swatch |
 | Advanced Options | Folded at first: the colour profile (sRGB), **Layers** (how many, the background layer counted), **Background** *As first layer* (a layer filled with the colour) or *As canvas colour* (the colour under every layer, no layer for it) and **Description** (kept in its Document Information) |
+
+![The New Document window on its Print tab, the A4 preset picked, its name, width, height and resolution under Preset Details](docs/screenshots/painting-new.webp)
 
 | The bar | New, Open, Save and Place on canvas; Undo and Redo; **Edit**, **Image**, **Select**, **Filter** and **View**; the gradient; the brush's blending mode and the eraser; opacity and size. The tools are in the Toolbox panel |
 | Tabs | Each open painting has a tab under the bar (one alone too: its × closes it), with its own layers and undo; a * after its name says it has changes not saved, and closing it then asks first; undoing back to where it was saved or opened takes the * away again |
@@ -1131,7 +1133,7 @@ Paint a study with pixels, your references beside it in a Pins window.
 
 Choose a brush by the stroke it makes, and set how pressure changes it.
 
-![The Brushes panel: twelve brushes each shown by its own stroke, Chalk picked, the size, opacity and stabilizer sliders and the pressure curve under them](docs/screenshots/painting-brushes.webp)
+![The Brushes panel: the brushes each shown by its picture, Chalk picked](docs/screenshots/painting-brushes.webp)
 
 | | |
 | --- | --- |
@@ -1177,6 +1179,8 @@ Choose a brush by the stroke it makes, and set how pressure changes it.
 
 Paint with the brushes you already have: brush files from other painting apps, and bundles shared online.
 
+![A brush's menu in the Brushes panel over Yellow fruit, color study: Assign to tag open on its tags, Sketching among them](docs/screenshots/painting-brush-files.webp)
+
 | | |
 | --- | --- |
 | Bring them in | **Import brushes** in the Brushes panel: brush presets (`.kpp`), MyPaint brushes (`.myb`), bundles (`.bundle`), brush tips (`.gbr`, `.gih`, `.png`, `.svg`: an SVG tip is drawn as a grey mask, as the original does) and patterns (`.pat`). Presets of every engine the app paints are read as the original saves them, those that keep no tip of their own (particle, grid, deform) and MyPaint ones too |
@@ -1191,6 +1195,8 @@ Paint with the brushes you already have: brush files from other painting apps, a
 ### Painting layers
 
 Keep the sketch, the colours and the light apart, and change one without spoiling the others.
+
+![The Layers panel of Yellow fruit, color study: the Construction and Light layers over the study's own layer](docs/screenshots/painting-layers.webp)
 
 | | |
 | --- | --- |
@@ -1224,7 +1230,7 @@ Keep the sketch, the colours and the light apart, and change one without spoilin
 
 Paint only inside a shape: what is outside the selection is dimmed and no brush, fill or clear reaches it.
 
-![The landscape study with the tree's opaque part selected, everything outside it dimmed, the Tree layer active in the Layers panel](docs/screenshots/painting-selection.webp)
+![Yellow fruit, color study with the left pear selected, everything outside it dimmed, a shading stroke kept inside the selection](docs/screenshots/painting-selection.webp)
 
 | | |
 | --- | --- |
@@ -1249,6 +1255,8 @@ Paint only inside a shape: what is outside the selection is dimmed and no brush,
 
 Change the colours of a layer, blur, sharpen or stylise it, and see the change on the painting before you keep it.
 
+![The Levels window over Yellow fruit, color study, the black point of its input levels moved up and the study darker in its preview](docs/screenshots/painting-filters.webp)
+
 | | |
 | --- | --- |
 | The menu | **Filter** on the bar: **Apply Filter Again**, **Apply Filter Again (Reprompt)** (its window, with the last settings), then the groups Adjust, Artistic, Blur, Colours, Edge Detection, Emboss, Enhance, Map and Other, each with its filters by their names. A filter with nothing to set (Invert, Auto Contrast, Maximize Channel…) runs at once |
@@ -1267,7 +1275,7 @@ Change the colours of a layer, blur, sharpen or stylise it, and see the change o
 
 Keep your eyes and your hand on the painting: change brush, colour, a value or the view at the pen, with one key.
 
-![The brush pie open over the landscape study: eight brushes on a dark ring, the one the pointer moves toward lit in blue, a settings button at its bottom right](docs/screenshots/painting-pie.webp)
+![The brush pie open over Yellow fruit, color study: brushes on a dark ring, the one the pointer moves toward lit, a settings button at its bottom right](docs/screenshots/painting-pie.webp)
 
 | | |
 | --- | --- |
@@ -1288,7 +1296,7 @@ Keep your eyes and your hand on the painting: change brush, colour, a value or t
 
 Keep a layer as it is before a bold change, and go back to it if the change does not work.
 
-![The Versions panel for the Tree layer: two checkpoints, Bare branches and Fuller crown, each with a small picture, the time, a button to go back and one to delete](docs/screenshots/painting-versions.webp)
+![The Checkpoints of the Construction layer in the Layers panel: two checkpoints, Rough ovals and Contour, each with a small picture, the time, a button to go back and one to delete](docs/screenshots/painting-versions.webp)
 
 | | |
 | --- | --- |
@@ -1302,7 +1310,7 @@ Keep a layer as it is before a bold change, and go back to it if the change does
 
 Share how a painting grew: a picture every few strokes, not a video of the screen, as Krita's Recorder keeps it.
 
-![The Timelapse panel recording every 3 strokes, its last picture of the study, the number of pictures and buttons to play, make a GIF, make a video and clear](docs/screenshots/painting-timelapse.webp)
+![The Timelapse panel recording every 2 strokes, its last picture of Yellow fruit, color study, the number of pictures and its buttons](docs/screenshots/painting-timelapse.webp)
 
 | | |
 | --- | --- |
@@ -1315,6 +1323,10 @@ Share how a painting grew: a picture every few strokes, not a video of the scree
 | Kept | In the painting's file, beside its layers |
 
 ### Saving paintings
+
+Keep versions of a painting, and hand it on in the format the next person needs.
+
+![The File options menu beside Save open over Yellow fruit, color study: Save As, versions, Export and the recent paintings](docs/screenshots/painting-saving.webp)
 
 | | |
 | --- | --- |
@@ -4170,7 +4182,7 @@ Every picture in this manual is made by code: each one is a Playwright test in `
 | On GitHub | The `Screenshots` workflow (*Run workflow*) takes again only the pictures whose inputs changed since they were last taken: their own test, what all pictures share, and the part of the app they show (`scripts/shots-plan.mjs`, which keeps the record in `docs/screenshots/shots.json`), so a run after a change only to words or tests takes none; *all* takes every picture (before a release) and *grep* the pictures named. It takes them in parallel and gives them as WebP (`cwebp -q 78`, at most 1280 px wide); a picture that fails leaves its trace and its last screen in a second artifact; with *push* ticked it also commits the pictures it took into `docs/screenshots` on that branch (never `main`) |
 | For app stores | A shot marked `store` in the manifest (a canvas in use, the Library) is also kept whole as PNG in `docs/screenshots/store/` (the workflow's *store-shots*): the screenshots of `desktop/canvast.metainfo.xml`, the AppStream description the AppImage carries for catalogs and software centres |
 | The desktop app | `tests/shots/desktop.shot.ts` starts the desktop build (`npm run build:desktop`) in Electron on a new workspace folder: the folder with Switch workspace, its Trash and Sharing |
-| The animation at the top | `canvast-60s.gif` is a 74-second video of the app in use (PhotoCraft in its last part), made by the `Showcase GIF` workflow (*Run workflow*; the GIF and the video come as an artifact) from `scripts/showcase/motion/`: each clip recorded frame by frame with Playwright on the shot harness, laid out with HTML, CSS and GSAP; the video has no sound. The GIF is 640 px wide at 10 frames a second with its own 96-colour palette made from what changes between frames (`ffmpeg … palettegen=stats_mode=diff`, `paletteuse=dither=bayer:diff_mode=rectangle`), then `gifsicle -O3 --lossy=150`; *Run workflow* with *push* ticked also commits it to the branch (never `main`) |
+| The animation at the top | `canvast-60s.gif` is a 78-second video of the app in use (the Painting view in its last part), made by the `Showcase GIF` workflow (*Run workflow*; the GIF and the video come as an artifact) from `scripts/showcase/motion/`: each clip recorded frame by frame with Playwright on the shot harness, laid out with HTML, CSS and GSAP; the video has no sound. The GIF is 640 px wide at 10 frames a second with its own 96-colour palette made from what changes between frames (`ffmpeg … palettegen=stats_mode=diff`, `paletteuse=dither=bayer:diff_mode=rectangle`), then `gifsicle -O3 --lossy=150`; *Run workflow* with *push* ticked also commits it to the branch (never `main`) |
 
 | Area | Its pictures (`tests/shots/`) |
 | --- | --- |

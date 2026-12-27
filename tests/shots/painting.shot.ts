@@ -1,8 +1,9 @@
-// README pictures of "Painting": a landscape study painted by the shot itself in the Painting view, with its panels; the brushes; the
-// brush pie under the pointer; a selection from a layer's opaque part; checkpoints; the timelapse; its Settings page. Every stroke is the
-// command painting.stroke with made-up pen pressure (the shots run in a test setup, where strokes may be sent this way).
+// README pictures of "Painting": one of the developer's studies (Yellow fruit, color study) opened in the Painting view and worked over on
+// layers of its own, with its panels; a new painting's window; layers; brushes and their tags; a filter; the File menu; the brush pie; a
+// selection; checkpoints; the timelapse; the Settings page. Every stroke is the command painting.stroke with made-up pen pressure (the shots
+// run in a test setup, where strokes may be sent this way).
 import type { Page } from "@playwright/test";
-import { test, expect } from "./scene";
+import { test, expect, type Scene } from "./scene";
 
 const run = async (p: Page, id: string, options: Record<string, unknown> = {}): Promise<void> => {
   const r = await p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [`painting.${id}`, options] as const);
@@ -11,45 +12,42 @@ const run = async (p: Page, id: string, options: Record<string, unknown> = {}): 
 /** A stroke along points, the pressure rising and falling along it as a hand's does. */
 const stroke = (p: Page, pts: Array<[number, number]>, o: Record<string, unknown> = {}): Promise<void> =>
   run(p, "stroke", { points: pts.map(([x, y], i) => [x, y, 0.35 + 0.65 * Math.sin((Math.PI * (i + 0.5)) / pts.length)]), ...o });
-/** A wavy line across, for a ridge or a horizon. */
-const wave = (x0: number, x1: number, y: number, amp: number, phase: number, n = 24): Array<[number, number]> =>
-  Array.from({ length: n }, (_, i) => [x0 + ((x1 - x0) * i) / (n - 1), y + Math.sin(i * 0.55 + phase) * amp + Math.sin(i * 1.7 + phase) * amp * 0.3]);
+type Pt = [number, number];
+type Layers = { layers: Array<{ id: string; name: string }> };
+const layers = async (p: Page): Promise<Layers["layers"]> => (await p.evaluate(() => window.__canvastDebug.painting() as unknown as Layers)).layers;
+/** A loop or an arc of an oval, in the painting's pixels. */
+const arc = (cx: number, cy: number, rx: number, ry: number, from = 0, turn = Math.PI * 2.05, n = 28): Pt[] =>
+  Array.from({ length: n + 1 }, (_, i) => [cx + rx * Math.cos(from + (turn * i) / n), cy + ry * Math.sin(from + (turn * i) / n)]);
+/** The left pear's outline, its stem left out (the study is 720 x 900, and so is the painting). */
+const PEAR: Pt[] = [[250, 258], [270, 265], [292, 300], [308, 350], [345, 420], [357, 485], [338, 550], [290, 586], [215, 588], [148, 558], [106, 485], [108, 420], [140, 370], [178, 318], [208, 268]];
 
-/** A small dusk landscape: sky, two ranges of hills, a field, a tree and its light. Six layers. */
-async function study(p: Page): Promise<void> {
-  await run(p, "new", { width: 1600, height: 1000 });
-  await run(p, "stabilizer", { value: 0 });
-  await run(p, "layerSet", { name: "Sky" });
-  await run(p, "select", { shape: { kind: "rect", x: 0, y: 0, w: 1600, h: 720 } });
-  await run(p, "fill", { colour: "#9db8cf" });
-  await run(p, "selectNone");
-  for (const [y, c, s] of [[60, "#3f5f86", 320], [180, "#5f7fa3", 260], [560, "#f1c79a", 300], [650, "#f6dcb0", 220]] as const) await stroke(p, wave(-100, 1700, y, 20, y), { brush: "airbrush", colour: c, size: s, opacity: 0.8 });
-  await run(p, "layerNew", { name: "Far hills" });
-  await run(p, "select", { shape: { kind: "lasso", points: [...wave(0, 1600, 560, 40, 1, 30), [1600, 1000], [0, 1000]] } });
-  await run(p, "fill", { colour: "#7f8fa8" });
-  await run(p, "selectNone");
-  await stroke(p, wave(0, 1600, 560, 40, 1, 30), { brush: "blend", size: 90 });
-  await run(p, "layerNew", { name: "Field" });
-  await run(p, "select", { shape: { kind: "lasso", points: [...wave(0, 1600, 720, 26, 4, 30), [1600, 1000], [0, 1000]] } });
-  await run(p, "fill", { colour: "#55683f" });
-  for (let i = 0; i < 7; i++) await stroke(p, wave(-50, 1650, 760 + i * 36, 8, i), { brush: "chalk", colour: i % 2 ? "#6f8a4c" : "#46582f", size: 34, opacity: 0.6 });
-  await run(p, "selectNone");
-  await run(p, "layerNew", { name: "Tree" });
-  await stroke(p, [[1140, 900], [1136, 820], [1130, 730], [1126, 640], [1122, 560]], { brush: "ink", colour: "#2c2621", size: 26 });
-  for (const [a, b] of [[[1128, 640], [1060, 560]], [[1126, 600], [1200, 520]], [[1124, 580], [1110, 470]]] as const) await stroke(p, [a as [number, number], b as [number, number]], { brush: "ink", colour: "#2c2621", size: 10 });
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2, r = 70 + (i % 3) * 24, cx = 1122 + Math.cos(a) * r, cy = 500 + Math.sin(a) * r * 0.7;
-    await stroke(p, [[cx, cy], [cx + 18, cy - 10], [cx + 28, cy + 6]], { brush: "chalk", colour: i % 3 ? "#2f4428" : "#45603a", size: 70 });
-  }
-  await stroke(p, [[1060, 470], [1100, 440], [1150, 450]], { brush: "wet", colour: "#c8b27a", size: 40 });
-  await run(p, "layerNew", { name: "Glow" });
-  await run(p, "layerSet", { blend: "screen", opacity: 0.7 });
-  await stroke(p, wave(200, 1400, 640, 6, 2, 12), { brush: "airbrush", colour: "#f0a868", size: 360, opacity: 0.55 });
-  await run(p, "layerPick", { layer: await p.evaluate(() => (window.__canvastDebug.painting() as { layers: Array<{ id: string; name: string }> }).layers.find((l) => l.name === "Tree")!.id) });
-  await run(p, "colour", { hex: "#2f4428" });
+/** The study opened in Painting; a soft light on a layer of its own, and construction lines on the layer over it. */
+async function study(s: Scene): Promise<{ base: string }> {
+  const p = s.p;
+  const [hash] = await s.art("yellow_fruit-color_study-20240703");
+  await run(p, "open", { hash, show: true });
+  await expect(p.getByTestId("painting-view")).toBeVisible();
+  await expect.poll(async () => (await layers(p)).length).toBe(1);
+  const base = (await layers(p))[0]!.id;
+  await run(p, "smoothing", { type: "none" });
+  await run(p, "record", { on: true, every: 2 });
+  await run(p, "layerNew", { name: "Light" });
+  await run(p, "layerSet", { blend: "screen", opacity: 0.6 });
+  await stroke(p, [[40, 210], [120, 280], [190, 330]], { brush: "airbrush", colour: "#ffe2a6", size: 260, opacity: 0.5 });
+  await stroke(p, [[30, 640], [200, 700], [380, 690]], { brush: "airbrush", colour: "#fff1cf", size: 220, opacity: 0.35 });
+  await run(p, "layerNew", { name: "Construction" });
+  const line = { brush: "ink", colour: "#2f6fb0", size: 4 };
+  await stroke(p, arc(230, 468, 124, 122), line);
+  await stroke(p, arc(240, 320, 58, 62), line);
+  await stroke(p, [[308, 176], [262, 230], [240, 320], [232, 468], [228, 592]], line);
+  await stroke(p, arc(494, 452, 124, 132), line);
+  await stroke(p, [[292, 612], [398, 560], [494, 452], [560, 340]], line);
+  for (const y of [560, 590, 626]) await stroke(p, [[372, y], [700, y]], { ...line, size: 2 });
+  await run(p, "colour", { hex: "#2f6fb0" });
   await run(p, "brush", { id: "chalk" });
   await run(p, "size", { px: 48 });
   await run(p, "fit");
+  return { base };
 }
 
 async function open(p: Page): Promise<void> {
@@ -61,11 +59,10 @@ async function open(p: Page): Promise<void> {
 test("painting", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
   const p = s.p;
-  await open(p);
-  await run(p, "record", { on: true, every: 3 });
-  await study(p);
+  await study(s);
   await s.settle(600);
   await s.shot("painting");
+  await s.shot("painting-layers", await s.around({ els: ['[data-testid="painting-panel-layers"]'], pad: 8 }));
   await s.shot("painting-brushes", await s.around({ els: ['[data-testid="painting-panel-brushes"]'], pad: 8 }));
   // the brush pie under the pointer: the right button held, the pointer moved toward a brush
   const stage = (await p.locator(".pt-stage").boundingBox())!;
@@ -78,19 +75,81 @@ test("painting", async ({ scene: s }) => {
   await p.keyboard.press("Escape");
   await p.mouse.up({ button: "right" });
   await expect(p.getByTestId("painting-pie")).toBeHidden();
-  // the tree's paint as the selection: Ctrl+click on its layer's picture
-  const tree = await p.evaluate(() => (window.__canvastDebug.painting() as { layers: Array<{ id: string; name: string }> }).layers.find((l) => l.name === "Tree")!.id);
-  await p.locator(`.pt-layer[data-layer="${tree}"] .pt-thumb`).click({ modifiers: ["Control"] });
+  // checkpoints of the construction lines
+  await run(p, "checkpoint", { name: "Rough ovals" });
+  await stroke(p, [...PEAR, PEAR[0]!], { brush: "ink", colour: "#2f6fb0", size: 4 });
+  await run(p, "checkpoint", { name: "Contour" });
+  await s.settle(300);
+  await p.getByTestId("painting-title-layers").getByRole("button", { name: "Checkpoints" }).click();
+  await expect(p.getByTestId("painting-checkpoints")).toBeVisible();
+  await s.settle(300);
+  await s.shot("painting-versions", await s.around({ els: ['[data-testid="painting-checkpoints"]'], pad: 8 }));
+  await p.getByTestId("painting-title-layers").getByRole("button", { name: "Checkpoints" }).click();
+  await p.getByRole("tab", { name: "Timelapse" }).click();
+  await s.settle(300);
+  await s.shot("painting-timelapse", await s.around({ els: ['[data-testid="painting-panel-recorder"]'], pad: 8 }));
+  await p.getByRole("tab", { name: "Layers" }).click();
+  // a selection round the left pear: a shading stroke crosses it and stays inside
+  await run(p, "layerNew", { name: "Shade" });
+  await run(p, "layerSet", { blend: "multiply", opacity: 0.8 });
+  await run(p, "select", { shape: { kind: "lasso", points: PEAR } });
+  await stroke(p, [[40, 560], [220, 540], [420, 470]], { brush: "chalk", colour: "#9a5a1c", size: 90, opacity: 0.7 });
   await s.settle(400);
   await s.shot("painting-selection");
-  await run(p, "selectNone");
-  // checkpoints of the tree
-  await run(p, "checkpoint", { name: "Bare branches" });
-  await stroke(p, [[1180, 430], [1230, 470], [1250, 520]], { brush: "chalk", colour: "#45603a", size: 80 });
-  await run(p, "checkpoint", { name: "Fuller crown" });
+});
+
+test("painting-new", async ({ scene: s }) => {
+  await s.look({ theme: "dark", hue: 30 });
+  const p = s.p;
+  await open(p);
+  await p.getByRole("button", { name: "New painting" }).first().click();
+  const nw = p.getByTestId("painting-new-image");
+  await expect(nw).toBeVisible();
+  await nw.getByRole("tab", { name: "Print" }).click();
+  await nw.locator('[data-n-card="a4"]').click();
+  await s.settle(400);
+  await s.shot("painting-new", await s.around({ els: ['[data-testid="painting-new-image"]'], pad: 12 }));
+});
+
+test("painting-brush-files", async ({ scene: s }) => {
+  await s.look({ theme: "dark", hue: 30 });
+  const p = s.p;
+  await study(s);
+  await run(p, "brushTagNew", { name: "Sketching" });
+  await run(p, "brushTag", { tag: "" });
+  const panel = p.getByTestId("painting-panel-brushes");
+  await panel.locator(".pt-brush").first().click({ button: "right" });
+  await p.getByRole("menuitem", { name: /Assign to tag/ }).click();
+  await expect(p.getByRole("menuitem", { name: /^Sketching/ })).toBeVisible();
   await s.settle(300);
-  await s.shot("painting-versions", await s.around({ els: ['[data-testid="painting-panel-versions"]'], pad: 8 }));
-  await s.shot("painting-timelapse", await s.around({ els: ['[data-testid="painting-panel-recorder"]'], pad: 8 }));
+  await s.shot("painting-brush-files", await s.around({ els: ['[data-testid="painting-panel-brushes"]', ".pop-menu >> nth=1"], pad: 8 }));
+});
+
+test("painting-filters", async ({ scene: s }) => {
+  await s.look({ theme: "dark", hue: 30 });
+  const p = s.p;
+  const { base } = await study(s);
+  // the study's values: its own layer picked, the construction out of the way, Levels previewed on it
+  for (const name of ["Construction", "Light"]) await run(p, "layerSet", { layer: (await layers(p)).find((l) => l.name === name)!.id, visible: false });
+  await run(p, "layerPick", { layer: base });
+  await run(p, "filter", { filter: "levels", ask: true });
+  const win = p.getByTestId("painting-filter");
+  await expect(win).toBeVisible();
+  await win.getByRole("group", { name: /^Input levels/ }).focus();
+  for (let i = 0; i < 12; i++) await p.keyboard.press("ArrowRight");
+  await expect(win.getByRole("spinbutton", { name: "Input black point value" })).not.toHaveValue("0");
+  await s.settle(800);
+  await s.shot("painting-filters");
+});
+
+test("painting-saving", async ({ scene: s }) => {
+  await s.look({ theme: "dark", hue: 30 });
+  const p = s.p;
+  await study(s);
+  await p.getByRole("button", { name: "File options" }).click();
+  await expect(p.getByRole("menuitem", { name: /Save As/ }).first()).toBeVisible();
+  await s.settle(300);
+  await s.shot("painting-saving", await s.around({ els: ['button[aria-label="File options"]', ".pop-menu"], pad: 8 }));
 });
 
 test("painting-settings", async ({ scene: s }) => {
