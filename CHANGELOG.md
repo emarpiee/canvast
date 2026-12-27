@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.539 — Toolbox groups start closed, one selection group (2026-12-27)
+
+- **Fixed before release:** no tool group's bar opens by itself when the painting tool starts (it opens only from its button), and the selection tools are one **Selections** group, as the original keeps them in one section, starting on the freehand lasso ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `TOOL_FAMILIES`: `boxSelect`, `lassos` and `colourSelect` are one `selections` family; a family's bar lists its tools in the family's order; `flyShut` became `flyOpen` (a bar is shown only after its family's button opened it). painting.spec.ts: the toolbox test checks no bar open at start, the Selections family and its order, and lays out the Transform section's three buttons.
+
 ## 1.4.538 — Canvas only hides the options bar, shows panels at the pointer (2026-12-27)
 
 - **Fixed before release:** Show Canvas Only (`Tab`) now hides the tool's options bar at the top too, and a panel's key still shows that panel at the pointer while the panels are hidden ([The Painting view](MANUAL.md#the-painting-view)).

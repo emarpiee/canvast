@@ -5751,10 +5751,15 @@ test.describe("the Painting view", () => {
     // its sections in the original's order, each with its tools in order
     // (a family of tools is one button, as the canvas view's Shape, its tools in the bar beside it)
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll(":scope > button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Brushes", "Shapes"], ["Transform", "Move", "Crop"], ["Gradient", "Colorize mask", "Smart patch", "Fills"], ["Assistant", "Measure", "Reference Images"], ["Shape selections", "Lassos", "Colour selections"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Brushes", "Shapes"], ["Transform", "Move", "Crop"], ["Gradient", "Colorize mask", "Smart patch", "Fills"], ["Assistant", "Measure", "Reference Images"], ["Selections"], ["Zoom", "Pan"]]);
     const kinds = (fam: string): Promise<string[]> => box.locator(`[data-tfly="${fam}"] button`).evaluateAll((els) => els.map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, "")));
     expect(await kinds("shapes")).toEqual(["Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path"]);
-    expect(await kinds("lassos")).toEqual(["Polygonal selection", "Freehand selection", "Bezier curve selection", "Magnetic selection"]);
+    // (the selection tools are one family, as the original's one section, the freehand lasso first: the one it starts on)
+    expect(await kinds("selections")).toEqual(["Freehand selection", "Rectangular selection", "Elliptical selection", "Polygonal selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"]);
+    await expect(box.getByRole("button", { name: "Selections" })).toHaveAttribute("title", /Freehand selection/);
+    // no family's bar is open at start, though the brush (of the Brushes family) is the tool
+    expect((await state(p)).tool).toBe("brush");
+    await expect(box.locator(".rail-fly:not([hidden])")).toHaveCount(0);
     // each family's button wears the corner mark of a button that opens a group, as the rail's; a lone tool does not
     const marked = (sel: string): Promise<string> => box.locator(sel).first().evaluate((b) => getComputedStyle(b, "::after").content);
     expect(await marked('[data-family="shapes"]')).not.toBe("none");
@@ -5781,7 +5786,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "brush" });
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
-    const sel = box.locator(".pt-tsec").nth(4).getByRole("button");
+    const sel = box.locator(".pt-tsec").nth(1).getByRole("button");
     const rects = (): Promise<Array<{ x: number; y: number; w: number }>> => sel.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
     let r = await rects();
     expect(r[0]!.w).toBe(icon + 10);
