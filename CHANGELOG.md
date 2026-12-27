@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.562 — Fast undo on big paintings (2026-12-28)
+
+- **Changed:** undo and redo of the newest stroke on a big painting are about 35 times faster (15 s → 0.4 s on a large test painting): the painting keeps the picture from before and after that stroke and puts it back, with exactly the same pixels; older steps redraw as before ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Step.pics` {before, after} per 256 piece for the newest step, restored by `putPieces` when the head matches; `under.picsUsed` in `#debug`; the undo test checks picsUsed +2. Bench: bench/cmp-undopic2 (52147311744).
+
 ## 1.4.561 — Painting pictures and the animation, with a study in them (2026-12-28)
 
 - **Docs:** the manual's Painting pictures show a study open in the Painting view, with new pictures of the New Document window, brush tags, layers, Levels and the File menu ([The Painting view](MANUAL.md#the-painting-view)).
