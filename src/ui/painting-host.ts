@@ -12,7 +12,7 @@ import type { Session } from "../app/session";
 import type { AssetLibrary } from "../assets/asset-library";
 import { meta } from "../assets/asset-catalog";
 import { zipEntry } from "../assets/art-preview";
-import { readZip, writeZip } from "../storage/zip";
+import { writeZip } from "../storage/zip";
 import { fileInLibrary } from "../app/library-filing";
 import { pngWithDpi } from "../app/export-files";
 import { openArchive } from "../assets/archive";
@@ -789,15 +789,26 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       },
     };
   }
+  /**
+   * A .kra or .ora with its name inside (canvast/file-name.txt), so the library keeps it as a file of its own though its bytes are another
+   * item's. Its files are read as opening a painting reads them, stored or deflated (the original's own .kra is deflated), and written
+   * again in their order (mimetype first, stored).
+   */
+  async function nameInside(file: File): Promise<File> {
+    const ar = await openArchive(file);
+    const files = ar.entries.filter((e) => !e.dir && e.record && e.path !== "canvast/file-name.txt").sort((x, y) => x.record!.localOffset - y.record!.localOffset);
+    const parts: Array<{ name: string; data: Blob }> = [];
+    for (const e of files) parts.push({ name: e.path, data: await ar.read(e) });
+    parts.push({ name: "canvast/file-name.txt", data: new Blob([file.name], { type: "text/plain" }) });
+    return new File([await writeZip(parts)], file.name, { type: file.type });
+  }
   /** A new file saved as `name` beside the painting (its folder, or the paintings' folder); its hash. */
   async function keepBeside(a: PaintingApp, file: File): Promise<string> {
     const fid = await folderOf(a);
     let { record, duplicate } = await assets.importFileDetailed(file, true);
     // (the library keeps one item per content: a file the same as one there, under another name, gets its name inside to be a file of its own)
     if (duplicate && record.name !== file.name && /\.(kra|ora)$/i.test(file.name)) {
-      const parts = [...(await readZip(file)).values()].filter((e) => e.name !== "canvast/file-name.txt").map((e) => ({ name: e.name, data: e.data }));
-      parts.push({ name: "canvast/file-name.txt", data: new Blob([file.name], { type: "text/plain" }) });
-      ({ record } = await assets.importFileDetailed(new File([await writeZip(parts)], file.name, { type: file.type }), true));
+      ({ record } = await assets.importFileDetailed(await nameInside(file), true));
     }
     if (fid) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [fid] }), "Save painting");
     else d.say(`“${file.name}” saved to ${await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["painting"])}`);
@@ -889,9 +900,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
    * item gets its name inside, as keepBeside does. Its hash.
    */
   async function keepCopy(a: PaintingApp, file: File): Promise<string | null> {
-    const parts = [...(await readZip(file)).values()].filter((e) => e.name !== "canvast/file-name.txt").map((e) => ({ name: e.name, data: e.data }));
-    parts.push({ name: "canvast/file-name.txt", data: new Blob([file.name], { type: "text/plain" }) });
-    const named = new File([await writeZip(parts)], file.name, { type: file.type }), had = await itemBeside(a, file.name);
+    const named = await nameInside(file), had = await itemBeside(a, file.name);
     if (had) return session.saveVersion(had.hash, named);
     const fid = await folderOf(a), { record } = await assets.importFileDetailed(named, true);
     if (fid) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [fid] }), "Save painting");

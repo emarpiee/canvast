@@ -26,7 +26,22 @@ const memory = () => {
     return NaN;
   }
 };
+/** The same memory by kind of process (MB): the page's renderer, the graphics process (where canvases may keep their pixels) and the rest. */
+const memorySplit = () => {
+  try {
+    const out = execSync("for p in $(pgrep -f 'chrome|headless_shell|electron|canvast'); do t=$(tr '\\0' ' ' < /proc/$p/cmdline | grep -o -- '--type=[a-z-]*' | head -1); k=$(awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup 2>/dev/null); echo \"${t:-main} ${k:-0}\"; done", { encoding: "utf8" });
+    const m = {};
+    for (const l of out.trim().split("\n")) { const [t, kb] = l.split(" "); const k = (t ?? "main").replace("--type=", ""); m[k] = (m[k] ?? 0) + Number(kb || 0) / 1024; }
+    return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v)]));
+  } catch {
+    return null;
+  }
+};
 const say = (o) => console.log(JSON.stringify(o));
+// (why the page went, when it does: a crash, or the last errors it printed)
+page.on("crash", () => say({ page: "crashed" }));
+page.on("pageerror", (e) => say({ pageError: String(e).slice(0, 300) }));
+page.on("console", (m) => { if (m.type() === "error") say({ consoleError: m.text().slice(0, 300) }); });
 // (the longest gap between frames while a step runs: the time the app stops)
 const ticks = () => page.evaluate(() => { const w = window, f = []; w.__g = f; const tick = (t) => { if (w.__g !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
 const longest = () => page.evaluate(() => { const f = window.__g ?? []; window.__g = null; let m = 0; for (let i = 1; i < f.length; i++) m = Math.max(m, f[i] - f[i - 1]); return Math.round(m); });
@@ -39,7 +54,7 @@ const step = async (name, fn, limit = 180000) => {
   await within(ticks(), 5000);
   const t0 = Date.now();
   let peak = 0;
-  const watch = setInterval(() => { const m = memory(); peak = Math.max(peak, m || 0); if (Date.now() - t0 > 30000) say({ during: name, s: Math.round((Date.now() - t0) / 1000), mem: m }); }, 5000);
+  const watch = setInterval(() => { const m = memory(); peak = Math.max(peak, m || 0); if (Date.now() - t0 > 4000) say({ during: name, s: Math.round((Date.now() - t0) / 1000), mem: m, split: memorySplit() }); }, 5000);
   const done = await Promise.race([fn().then(drawn).then(() => true), wait(limit).then(() => false)]).catch((e) => (say({ step: name, error: String(e).slice(0, 200) }), false));
   clearInterval(watch);
   const ms = Date.now() - t0;
@@ -48,7 +63,7 @@ const step = async (name, fn, limit = 180000) => {
     if (prof) writeFileSync(`kra-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify(prof.profile));
     else say({ step: name, profile: "the page did not answer in 30 s: no profile" });
   }
-  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), mem: memory(), peakMem: peak });
+  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), mem: memory(), split: memorySplit(), peakMem: peak, parts: await within(page.evaluate(() => window.__canvastDebug.painting()?.memory ?? null), 10000, "no answer"), under: await within(page.evaluate(() => window.__canvastDebug.painting()?.under ?? null), 10000, "no answer") });
   if (!done) {
     await close().catch(() => undefined);
     process.exit(2);
@@ -102,10 +117,28 @@ const stroke = async () => {
   await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, want, { timeout: 60000 });
 };
 await run("painting.brush", { id: "round-soft" }).catch(() => undefined);
-await run("painting.layerPick", { layer: layers.find((l) => l.name === "Layer 3")?.id ?? layers[0].id }).catch(() => undefined);
+// (LAYER=top: the highest painted layer, as a person most often paints on the top of a big file; else Layer 3, near the bottom)
+const pick = process.env.LAYER === "top" ? [...layers].reverse().find((l) => l.kind === "paint" && !l.name.startsWith("Part: ")) : layers.find((l) => l.name === "Layer 3");
+await run("painting.layerPick", { layer: pick?.id ?? layers[0].id }).catch(() => undefined);
 await step("stroke", stroke);
+// (STROKES: more strokes in a row, as a person paints on: what memory they leave, and whether it is given back)
+for (let i = 2; i <= Number(process.env.STROKES ?? 1); i++) await step(`stroke ${i}`, stroke);
+// (a long stroke at hand speed, a move every 16 ms for five seconds: its longest stop is the hiccup a person feels while painting)
+const longStroke = async () => {
+  const want = (await state()).strokes + 1;
+  await page.mouse.move(mid.x - 300, mid.y - 100);
+  await page.mouse.down();
+  for (let i = 1; i <= 300; i++) { await page.mouse.move(mid.x - 300 + (i % 150) * 4, mid.y - 100 + Math.sin(i / 9) * 150 + (i > 150 ? 60 : 0)); await wait(16); }
+  await page.mouse.up();
+  await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, want, { timeout: 60000 });
+};
+await step("long stroke", longStroke);
+// (undo and redo of the last stroke, each until it is drawn)
+for (const [name, id] of [["undo", "painting.undo"], ["redo", "painting.redo"], ["undo again", "painting.undo"], ["redo again", "painting.redo"]]) await step(name, () => run(id));
 // Each part hidden in turn: the painting drawn without it, a stroke and ten idle seconds; the part that changes them most is the cause
-for (const part of process.env.ONE_PART ? [] : layers.filter((l) => l.name.startsWith("Part: "))) {
+// (PARTS: only the parts named, comma-separated, as a comparison of two builds runs a few)
+const only = process.env.PARTS ? new Set(process.env.PARTS.split(",")) : null;
+for (const part of process.env.ONE_PART ? [] : layers.filter((l) => l.name.startsWith("Part: ") && (!only || only.has(l.name.slice(6))))) {
   await step(`hide ${part.name.slice(6)}`, () => run("painting.layerSet", { layer: part.id, visible: false }));
   const rest = await idle(5000);
   await step(`stroke without ${part.name.slice(6)}`, stroke);

@@ -53,6 +53,13 @@ describe("compiled dab loops", () => {
       const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
       if (got![y * w + x] !== shape.at(dx * cos + dy * sin, -(-dx * sin + dy * cos))) wrong++;
     }
+    expect(wrong).toBe(0);    // (on whole and half pixels the box is kept: the same box far away is the same numbers, each the tip's own reading there)
+    const first = nativeBox(shape.native!, 3, 5, w, h, 1, 363.5, 304, cos, sin, 1, -1)!.slice();
+    const far = nativeBox(shape.native!, -70003, 90005, w, h, 1, -70003 + 360.5, 90005 + 299, cos, sin, 1, -1)!;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - 360.5, dy = y + 0.5 - 299, v = shape.at(dx * cos + dy * sin, -(-dx * sin + dy * cos));
+      if (first[y * w + x] !== v || far[y * w + x] !== v) wrong++;
+    }
     expect(wrong).toBe(0);
   });
   it("lay a dab down as JavaScript does: washing, building up, Hard flow, Sharpness", async () => {

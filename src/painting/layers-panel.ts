@@ -220,7 +220,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         ${!isGroup && anyGroup ? `<span class="pt-btn pt-fold pt-fold-gap" aria-hidden="true"></span>` : ""}${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : ""}${pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
         <span class="pt-layer-text">${renaming === n.id ? `<input class="pt-rename" data-rename value="${esc(n.name)}" maxlength="120" aria-label="Layer name">` : `<span class="pt-layer-name" data-name-of="${n.id}">${esc(n.name)}</span>`}${info ? `<span class="pt-layer-info">${esc(info)}</span>` : ""}</span>
         <span class="pt-layer-marks">${!isGroup && n.kind !== "paint" ? `<span class="pt-mark pt-kind-mark" title="${esc(kindTitle(n))}">${I(kindIcon)}</span>` : ""}</span>
-        ${isMask ? "" : `<button type="button" class="pt-btn" data-lock aria-pressed="${n.locked}" aria-label="${n.locked ? "Unlock" : "Lock"} ${esc(n.name)}" title="${n.locked ? "Unlock" : "Lock"}">${I(n.locked ? "lockKeyhole" : "lockKeyholeOpen")}</button>`}
+        ${`<button type="button" class="pt-btn" data-lock aria-pressed="${n.locked}" aria-label="${n.locked ? "Unlock" : "Lock"} ${esc(n.name)}" title="${n.locked ? "Unlock" : "Lock"}">${I(n.locked ? "lockKeyhole" : "lockKeyholeOpen")}</button>`}
         ${isGroup ? `<button type="button" class="pt-btn" data-pass aria-pressed="${!!n.passThrough}" aria-label="Pass through ${esc(n.name)}" title="Pass through: its layers blend with what is under the group">${I("layers2")}</button>` : isMask ? "" : `<button type="button" class="pt-btn" data-inherit aria-pressed="${!!n.inherit}" aria-label="Inherit alpha of ${esc(n.name)}" title="Inherit alpha: shown only where the layers under it have paint">${I("layers")}</button>`}
         ${n.kind === "paint" ? `<button type="button" class="pt-btn" data-alpha aria-pressed="${n.alphaLock}" aria-label="Lock alpha of ${esc(n.name)}" title="Alpha lock: paint only where it has paint">${I("droplet")}</button>` : ""}
       </li>`;
@@ -574,7 +574,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     drag.on = true;
     c.el.classList.add("is-dragging");
     for (const r of c.el.querySelectorAll(".is-drop-above, .is-drop-below, .is-drop-into")) r.classList.remove("is-drop-above", "is-drop-below", "is-drop-into");
-    const hit = dropAt(e.clientX, e.clientY);
+    const hit = dropAt(e.clientX, e.clientY, drag.ids);
     hit?.row.classList.add(`is-drop-${hit.where}`);
   });
   // view-state: (let go: moved there with painting.layersMove)
@@ -584,14 +584,18 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     if (!d?.on) return;
     c.el.classList.remove("is-dragging");
     for (const r of c.el.querySelectorAll(".is-drop-above, .is-drop-below, .is-drop-into")) r.classList.remove("is-drop-above", "is-drop-below", "is-drop-into");
-    const hit = dropAt(e.clientX, e.clientY);
+    const hit = dropAt(e.clientX, e.clientY, d.ids);
     if (hit && !d.ids.includes(hit.id)) c.run("layersMove", { ids: d.ids, target: hit.id, where: hit.where });
   });
-  function dropAt(x: number, y: number): { row: HTMLElement; id: string; where: "above" | "below" | "into" } | null {
+  /** Where dragged layers would go: above, below or into a group; dragged masks onto a layer (into) or above or below another mask. */
+  function dropAt(x: number, y: number, ids: readonly string[]): { row: HTMLElement; id: string; where: "above" | "below" | "into" } | null {
     const p = c.painting();
     const row = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-layer]");
-    if (!row || !p || !c.el.contains(row) || row.classList.contains("is-mask")) return null;
+    if (!row || !p || !c.el.contains(row)) return null;
+    const masks = ids.some((id) => p.find(id)?.node.kind === "mask"), onMask = row.classList.contains("is-mask");
+    if (onMask && !masks) return null;
     const r = row.getBoundingClientRect(), k = (y - r.top) / r.height, id = row.dataset["layer"]!;
+    if (masks && !onMask) return { row, id, where: "into" };
     const isGroup = p.find(id)?.node.kind === "group";
     return { row, id, where: isGroup && k > 0.3 && k < 0.7 ? "into" : k < 0.5 ? "above" : "below" };
   }
@@ -825,6 +829,9 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       return true;
     },
     picked: () => {
+      // (the layer picked since the list was last drawn, as the list then shows it: picking another lets the others go)
+      const p = c.painting();
+      if (p && !picked.has(p.active)) return [p.active];
       const o = order();
       return [...picked].sort((a, b) => o.indexOf(a) - o.indexOf(b));
     },

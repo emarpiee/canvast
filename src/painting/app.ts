@@ -6,7 +6,7 @@ import { edgePath, flowMode, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
 import { LAYER_BLEND_OPTS } from "./composite-ops";
 import { CUMULATIVE_DEFAULTS, type CumulativeUndo } from "./engine";
-import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, setPictureLoader, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES, unite } from "./engine";
+import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, setPictureLoader, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES, SELECTION_NODE, unite } from "./engine";
 import * as ops from "./ops";
 import { type FilmOptions, FILM_DEFAULTS, Recorder, cleanFilm } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -1002,12 +1002,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let painting: Painting | null = null;
   let name = "";
   let unsaved = false;
+  /** The step of the history last saved or opened (the painting and its revision), as the original's clean state: its tab's mark goes when
+   * undo or redo comes back to it. null: none can be reached (a change outside the history since, or not saved yet). */
+  let savedAt: { p: Painting; rev: object } | null = null;
+  /** Whether the shown painting is at the step it was saved or opened at. */
+  const atSaved = (): boolean => !!painting && savedAt?.p === painting && savedAt.rev === painting.revision;
+  /** A change undo does not reach (a setting kept in the file): the saved step is no longer what is in the file. */
+  const outside = (): void => {
+    unsaved = true;
+    savedAt = null;
+  };
+  /** Before undo or redo: changes were made at the saved step outside the history, so coming back to it no longer means saved. */
+  const beforeMove = (): void => {
+    if (unsaved && atSaved()) savedAt = null;
+  };
   /** Whether the shown painting's tab has its modified mark now. */
   let markShown = false;
   /** The pies whose values are kept with this painting (pie id → values): read from its file, written with it. */
   let localPies: Record<string, string[]> = {};
   /** The paintings open, each in a tab above the painting: the one shown is `painting`; the others wait as they were left. */
-  interface Doc { p: Painting; name: string; unsaved: boolean; localPies: Record<string, string[]>; recorder: Recorder; pose: ViewPose; tag: string | null }
+  interface Doc { p: Painting; name: string; unsaved: boolean; savedAt: { p: Painting; rev: object } | null; localPies: Record<string, string[]>; recorder: Recorder; pose: ViewPose; tag: string | null }
   /** Each painting's own colour history, when History per painting is on (the original's per-document history). */
   const ownHistory = new WeakMap<Painting, string[]>();
   const docs: Doc[] = [];
@@ -3604,7 +3618,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The Move tool's drag: where it began, how far, and the layers as they were. */
   /** A move dragged: where it began, how far, the layers as they were, the top layer moved (`root`), and with a selection its part of
    *  each layer, cut out once (each step draws that part where it is now: never the whole layer copied again). */
-  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; root: string; parts: Map<string, Canvas> | null } | null = null;
+  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
@@ -4455,7 +4469,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * copy of the painting a half, a quarter or an eighth its size, a dab there as quick as the pen, and shown over the picture; the stroke
    * in full goes on behind it and replaces it once it is all painted. Strokes begun meanwhile are previewed there too, in turn.
    */
-  let pv: { p: Painting; k: number; changed: Box | null; frame: number } | null = null;
+  let pv: { p: Painting; k: number; changed: Box | null; frame: number; ready: boolean; of: object } | null = null;
   /** Commands given while strokes still paint, each run once the stroke before it is kept (`after`), before the strokes begun after it. */
   const afterStrokes: Array<{ after: Live; run: () => void }> = [];
   let runningAfter = false;
@@ -4523,14 +4537,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function startPreview(l: Live): void {
     const p = painting;
     if (l.pre || !p || l.style.hands?.length || l.style.clone || p.onSelection) return;
+    // (a copy made for an earlier state of the painting and not in use: let go, a new one made)
+    if (pv && pv.of !== p.revision && !turns.some((t) => t.pre)) {
+      if (pv.frame) cancelAnimationFrame(pv.frame);
+      pv.p.dispose();
+      pv = null;
+    }
     const k = pv?.k ?? previewScale(l.style.size);
     if (!k) return;
     if (!pv) {
-      const copy = p.previewCopy(k);
-      pv = { p: copy, k, changed: null, frame: 0 };
-      const v = pv;
+      // (made while the app is free, a band at a time: until it is, the stroke goes on without a preview, as a small brush's does; a
+      // big file's copy made at once stopped the stroke for as long as its picture took)
+      const made = p.previewCopyLater(k);
+      if (!made) return;
+      const copy = made.copy, v = { p: copy, k, changed: null as Box | null, frame: 0, ready: false, of: p.revision };
+      pv = v;
       copy.onChange = (b) => void (v.changed = b ? (v.changed ? unite(v.changed, b) : b) : { x0: 0, y0: 0, x1: copy.width, y1: copy.height });
+      void made.ready.then(() => void (v.ready = true));
+      return;
     }
+    if (!pv.ready) return;
     const t = l.style.brush.texture;
     const brush = t ? { ...l.style.brush, texture: { ...t, scale: t.scale * k, offset: [t.offset[0] * k, t.offset[1] * k] as const } } : l.style.brush;
     const pre = pv.p.begin({ ...l.style, brush, size: l.style.size * k, zoom: (l.style.zoom ?? 1) / k });
@@ -5111,7 +5137,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
   // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
-  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
+  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; /** The global selection transformed: as it was. */ selEdit?: Canvas; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
   /** The Warp mode's points, as the original's: where each started and where it is now, the picked ones, and whether points are being placed. */
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
@@ -5124,7 +5150,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const meshOptions = (): { showHandles: boolean; symmetrical: boolean; scaleHandles: boolean } => ({ showHandles: prefs.transformTool.meshShowHandles, symmetrical: prefs.transformTool.meshSymmetrical, scaleHandles: prefs.transformTool.meshScaleHandles });
   const liqOf = (t: Tf): LiquifyGrid => (t.liq ??= liquifyGrid(t.bounds));
   const liqOptions = (): LiquifyOptions => prefs.transformTool.liquify[prefs.transformTool.liquifyMode];
-  const tfChanged = (t: Tf): boolean => meshing() ? meshCells(meshOf(t), 32).some(([a, b]) => a.some((q, i) => Math.abs(q[0] - b[i]![0]) + Math.abs(q[1] - b[i]![1]) > 0.01)) : liquifying() ? liquifyMoved(liqOf(t)) > 0 : (warping() ? warpOf(t).transf.some((q, i) => q[0] !== warpOf(t).orig[i]![0] || q[1] !== warpOf(t).orig[i]![1]) : !tfm.isIdentity(t.args) || !tfm.isPIdentity(t.persp));
+  const tfChanged = (t: Tf): boolean => t.mask ? JSON.stringify(maskMoveOf(t)) !== JSON.stringify(t.mask.was) : meshing() ? meshCells(meshOf(t), 32).some(([a, b]) => a.some((q, i) => Math.abs(q[0] - b[i]![0]) + Math.abs(q[1] - b[i]![1]) > 0.01)) : liquifying() ? liquifyMoved(liqOf(t)) > 0 : (warping() ? warpOf(t).transf.some((q, i) => q[0] !== warpOf(t).orig[i]![0] || q[1] !== warpOf(t).orig[i]![1]) : !tfm.isIdentity(t.args) || !tfm.isPIdentity(t.persp));
   const warping = (): boolean => prefs.transformTool.mode === "warp" || prefs.transformTool.mode === "cage";
   const caging = (): boolean => prefs.transformTool.mode === "cage";
   /** The Warp mode's points, made when first needed: a grid of Subdivide by Subdivide over the box, or none to place (Draw). */
@@ -5189,15 +5215,31 @@ export function createPainting(host: PaintingHost): PaintingApp {
       tf = { root: f.node.id, ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
       return true;
     }
-    const ids: string[] = [];
-    const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
-    add(f.node);
-    if (!ids.length) return flash(`“${f.node.name}” is locked.`), false;
+    if (p.onSelection) {
+      // (the global selection itself, its row picked: transformed as the original's global selection mask is)
+      if (!p.selection) return flash("Nothing is selected."), false;
+      const box = exactBox({ w: p.width, h: p.height, a: p.selectionAlpha()! });
+      if (!box) return flash("Nothing is selected."), false;
+      const copy = makeCanvas(p.width, p.height);
+      ctxOf(copy).drawImage(p.selection, 0, 0);
+      const args = tfm.freeArgs(box);
+      tf = { root: SELECTION_NODE.id, ids: [], copies: new Map(), sel: null, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null, selEdit: copy };
+      return true;
+    }
+    if (f.node.mask === "transform" && f.parent) return maskTransformStart(p, f.node, f.parent);
+    // (as the original's: the layer, its masks and, in a group, all it holds; a mask alone; not a colorize mask's key strokes alone)
+    if (f.node.mask === "colorize") return flash(`“${f.node.name}” cannot be transformed.`), false;
+    const ids = ops.pixelNodes(p, [f.node]);
+    if (!ids.length) return flash(ops.whyNoPixels(f.node, "transformed")), false;
     const sel = p.selection;
     let box: Box | null = null;
-    for (const id of ids) {
+    // (the box round what the layers hold; a layer's masks, white or black over all of it, only when a mask is what is transformed)
+    const layers = ids.filter((id) => p.find(id)?.node.kind !== "mask");
+    for (const id of layers.length ? layers : ids) {
       const d = ctxOf(p.canvases.get(id)!).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
-      for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]!;
+      const mask = !layers.length && p.find(id)?.node.mask !== "selection";
+      // (a mask's pixels: how much it shows, its grey times its alpha; black is what it holds nothing in)
+      for (let i = 0; i < a.length; i++) a[i] = mask ? Math.round((Math.max(d[i * 4]!, d[i * 4 + 1]!, d[i * 4 + 2]!) * d[i * 4 + 3]!) / 255) : d[i * 4 + 3]!;
       const b = exactBox({ w: p.width, h: p.height, a });
       if (b) box = box ? { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) } : b;
     }
@@ -5219,9 +5261,58 @@ export function createPainting(host: PaintingHost): PaintingApp {
       selCopy = makeCanvas(p.width, p.height);
       ctxOf(selCopy).drawImage(sel, 0, 0);
     }
-    const args = tfm.freeArgs(box);
-    tf = { root: f.node.id, ids, copies, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
+    const args = tfm.freeArgs(box), outside = new Map(ids.map((id) => [id, sel ? null : ops.outsideOf(p, id)]));
+    tf = { root: f.node.id, ids, copies, outside, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
     return true;
+  }
+  /**
+   * The Transform tool on a transform mask, as the original's: its box round the layer's own picture, the mask's move as it was to go on
+   * from, shown on the mask as it changes and kept in it as one step. A transform mask keeps a free transform and a perspective.
+   */
+  function maskTransformStart(p: Painting, m: LayerMeta, owner: LayerMeta): boolean {
+    if (m.locked) return flash(`“${m.name}” is locked.`), false;
+    const mode = prefs.transformTool.mode;
+    if (mode !== "free" && mode !== "perspective") return flash("A transform mask keeps a free or perspective transform: pick Free."), false;
+    const t0: tfm.MaskMove = m.transform ? { ...m.transform } : { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 };
+    if (t0.br) return flash(`“${m.name}” has a turned box; change it in its properties (F3).`), false;
+    // (the box round what the layer shows under this mask)
+    const shown = m.visible;
+    m.visible = false;
+    let pic: Canvas;
+    try {
+      pic = p.layerPicture(owner.id);
+    } finally {
+      m.visible = shown;
+    }
+    const d = ctxOf(pic).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
+    for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]!;
+    const box = exactBox({ w: p.width, h: p.height, a });
+    if (!box) return flash("Cannot transform empty layer "), false;
+    const w = p.width, h = p.height, oc: tfm.Pt = t0.oc ? [t0.oc[0], t0.oc[1]] : [w / 2, h / 2], tc: tfm.Pt = [w / 2 + t0.dx, h / 2 + t0.dy];
+    const persp = t0.persp?.length === 9;
+    const args: tfm.FreeArgs = {
+      oc, tc, sx: t0.sx, sy: t0.sy, shx: t0.shx ?? 0, shy: t0.shy ?? 0, az: persp ? 0 : (t0.angle * Math.PI) / 180,
+      pivot: [(box.x0 + box.x1) / 2 - oc[0], (box.y0 + box.y1) / 2 - oc[1]],
+      ...(!persp && (t0.ax || t0.ay) ? { ax: t0.ax ?? 0, ay: t0.ay ?? 0, cam: t0.cam ?? 1024 } : {}),
+    };
+    // (its perspective is kept after its move: seen by the tool, before it)
+    const P = persp ? tfm.mulP([1, 0, tc[0], 0, 1, tc[1], 0, 0, 1], tfm.mulP(t0.persp as unknown as tfm.Projective, [1, 0, -tc[0], 0, 1, -tc[1], 0, 0, 1])) : tfm.P_IDENTITY;
+    tf = { root: m.id, ids: [], copies: new Map(), sel: null, bounds: box, args, start: args, drag: null, hover: null, persp: P, pdrag: null, phover: null, mask: { id: m.id, was: t0 } };
+    return true;
+  }
+  /** The transform mask's move the tool shows now (the reverse of maskTransformStart). */
+  function maskMoveOf(t: Tf): tfm.MaskMove {
+    const p = painting!, w = p.width, h = p.height, a = t.args;
+    const out: tfm.MaskMove = { dx: a.tc[0] - w / 2, dy: a.tc[1] - h / 2, sx: a.sx, sy: a.sy, angle: (a.az * 180) / Math.PI };
+    if (a.shx) out.shx = a.shx;
+    if (a.shy) out.shy = a.shy;
+    if (a.oc[0] !== w / 2 || a.oc[1] !== h / 2) out.oc = [a.oc[0], a.oc[1]];
+    if (!tfm.isPIdentity(t.persp)) {
+      // (the turns and the perspective as one, after the move: what moveMatrix puts in place of its turn)
+      out.persp = [...tfm.mulP([1, 0, -a.tc[0], 0, 1, -a.tc[1], 0, 0, 1], tfm.mulP(t.persp, tfm.mulP([1, 0, a.tc[0], 0, 1, a.tc[1], 0, 0, 1], tfm.turnOf(a))))];
+      out.angle = 0;
+    } else if (a.ax || a.ay) Object.assign(out, { ax: a.ax ?? 0, ay: a.ay ?? 0, cam: a.cam ?? 1024 });
+    return out;
   }
   /** A Mesh mode drag, as the original's: a handle or node, a side (its two handles), a patch, or the picked nodes (else all) moved, turned or scaled. */
   function meshDragTo(t: Tf, q: tfm.Pt): void {
@@ -5248,12 +5339,28 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function transformPreview(): void {
     const p = painting, t = tf;
     if (!p || !t) return;
+    if (t.selEdit) {
+      // (the global selection as the tool has it now, nothing kept yet)
+      p.selection = ops.transformedCopy(t.selEdit, tfMap(t, true));
+      redraw();
+      toolOptions.draw();
+      return;
+    }
+    if (t.mask) {
+      // (a transform mask: its move as the tool has it now, nothing kept yet)
+      const n = p.find(t.mask.id)?.node;
+      if (n) n.transform = maskMoveOf(t);
+      p.recompose({ x0: 0, y0: 0, x1: p.width, y1: p.height }, false);
+      redraw();
+      toolOptions.draw();
+      return;
+    }
     const m = tfMap(t, true);
     // (only its layers change: what is under them is kept, as for a stroke, and each step draws them and those over them; the same pixels)
     p.hold(t.root, t.copies.keys());
     for (const [id, copy] of t.copies) {
       if (!t.paste) {
-        ops.transformPixels(p.canvases.get(id)!, t.sel, m, copy);
+        ops.transformPixels(p.canvases.get(id)!, t.sel, m, copy, t.outside?.get(id) ?? null);
         continue;
       }
       const cx = ctxOf(p.canvases.get(id)!);
@@ -5287,6 +5394,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function transformRestore(): void {
     const p = painting, t = tf;
     if (!p || !t) return;
+    const n = t.mask ? p.find(t.mask.id)?.node : undefined;
+    if (n) n.transform = { ...t.mask!.was };
+    if (t.selEdit) p.selection = t.selEdit;
     p.hold(null);
     for (const [id, copy] of t.copies) {
       const cx = ctxOf(p.canvases.get(id)!);
@@ -5301,7 +5411,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!t) return ok;
     transformRestore();
     tf = null;
-    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : ops.transformLayer(painting!, t.root, tfMap(t));
+    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : t.mask ? ops.setLayer(painting!, t.mask.id, { transform: maskMoveOf(t) }) : ops.transformLayer(painting!, t.root, tfMap(t)); // (t.root: the selection's id too)
     if (r.ok && (t.paste || tfChanged(t))) changed();
     redraw();
     return r;
@@ -6040,17 +6150,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the move tool: the active layer's pixels (or the selected ones) follow the drag; let go, it is one step to undo
   function startMove(e: PointerEvent): void {
     const p = painting;
+    if (p?.onSelection) {
+      // (the global selection itself, its row picked: moved as the original's global selection mask is)
+      if (!p.selection) return flash("Nothing is selected.");
+      const copy = makeCanvas(p.width, p.height);
+      ctxOf(copy).drawImage(p.selection, 0, 0);
+      const [sx, sy] = toPainting(e.clientX, e.clientY);
+      moving = { x0: sx, y0: sy, dx: 0, dy: 0, copies: new Map(), root: p.active, parts: null, outside: new Map(), placed: [], sel: copy };
+      return;
+    }
     const f = p?.find(p.active);
     if (!p || !f) return;
-    const ids: string[] = [];
-    const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
-    add(f.node);
-    if (!ids.length) return flash(`“${f.node.name}” is locked.`);
-    const copies = new Map<string, Canvas>();
+    // (as the original's: the layer, its masks and, in a group, all it holds; a mask alone)
+    const ids = ops.pixelNodes(p, [f.node]), placed = ops.placedNodes([f.node]).map((n) => ({ n, was: n.cloneAt ? { ...n.cloneAt } : null, at: { x: Math.round(n.cloneAt?.x ?? 0), y: Math.round(n.cloneAt?.y ?? 0) } }));
+    if (!ids.length && !placed.length) return flash(ops.whyNoPixels(f.node, "moved"));
+    const copies = new Map<string, Canvas>(), outside = new Map<string, string | null>();
     for (const id of ids) {
       const c = makeCanvas(p.width, p.height);
       ctxOf(c).drawImage(p.canvases.get(id)!, 0, 0);
       copies.set(id, c);
+      outside.set(id, p.selection ? null : ops.outsideOf(p, id));
     }
     const [x0, y0] = toPainting(e.clientX, e.clientY);
     let parts: Map<string, Canvas> | null = null;
@@ -6064,7 +6183,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         parts.set(id, part);
       }
     }
-    moving = { x0, y0, dx: 0, dy: 0, copies, root: f.node.id, parts };
+    moving = { x0, y0, dx: 0, dy: 0, copies, root: f.node.id, parts, outside, placed };
   }
   function dragMove(e: PointerEvent): void {
     const p = painting, m = moving;
@@ -6074,10 +6193,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (dx === m.dx && dy === m.dy) return;
     m.dx = dx;
     m.dy = dy;
+    if (m.sel) {
+      // (the selection shown where it goes, nothing kept yet)
+      const c = makeCanvas(p.width, p.height);
+      ctxOf(c).drawImage(m.sel, dx, dy);
+      p.selection = c;
+      return redraw();
+    }
     // (only its layers change: what is under them is kept, as for a stroke; the same pixels as moving the layer itself)
     p.hold(m.root, m.copies.keys());
     for (const [id, copy] of m.copies) {
-      const cx = ctxOf(p.canvases.get(id)!), part = m.parts?.get(id);
+      const cx = ctxOf(p.canvases.get(id)!), part = m.parts?.get(id), outside = m.outside.get(id);
       cx.clearRect(0, 0, p.width, p.height);
       if (part && p.selection) {
         cx.drawImage(copy, 0, 0);
@@ -6085,8 +6211,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
         cx.drawImage(p.selection, 0, 0);
         cx.globalCompositeOperation = "source-over";
         cx.drawImage(part, dx, dy);
-      } else cx.drawImage(copy, dx, dy);
+        continue;
+      }
+      // (a mask's colour outside what it holds where the move uncovers it, as ops.shiftPixels)
+      if (outside) (cx.fillStyle = outside), cx.fillRect(0, 0, p.width, p.height), cx.clearRect(dx, dy, p.width, p.height);
+      cx.drawImage(copy, dx, dy);
     }
+    // (clone and file layers by their place, nothing kept yet)
+    for (const { n, at } of m.placed) n.cloneAt = { x: at.x + dx, y: at.y + dy };
     p.recompose({ x0: 0, y0: 0, x1: p.width, y1: p.height }, false);
     redraw();
   }
@@ -6094,8 +6226,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const p = painting, m = moving;
     moving = null;
     if (!p || !m) return;
+    if (m.sel) {
+      p.selection = m.sel;
+      if (m.dx || m.dy) host.runCommand("layerShift", { layer: SELECTION_NODE.id, dx: m.dx, dy: m.dy });
+      else redraw();
+      return;
+    }
     p.hold(null);
     // (the layers as they were, then the move as one change)
+    for (const { n, was } of m.placed) if (was) n.cloneAt = was;
+    else delete n.cloneAt;
     for (const [id, copy] of m.copies) {
       const cx = ctxOf(p.canvases.get(id)!);
       cx.clearRect(0, 0, p.width, p.height);
@@ -6680,7 +6820,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     localValues: () => localPies,
     keepLocal: (m) => {
       localPies = m;
-      unsaved = true;
+      outside();
       syncValues();
     },
   });
@@ -6950,9 +7090,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (tf) transformEnd();
     const d = current;
     if (!d) return;
-    Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
+    Object.assign(d, { name, unsaved, savedAt, localPies, recorder, pose: { ...pose }, tag });
     // (what belongs to the painting, not the view, is the same in every tab of it)
-    for (const v of viewsOf(d)) Object.assign(v, { name, unsaved, localPies, recorder, tag });
+    for (const v of viewsOf(d)) Object.assign(v, { name, unsaved, savedAt, localPies, recorder, tag });
   }
   /** Paintings a crop made, and the paintings before and after them (to undo and redo the crop). */
   const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null; rect?: IRect; title?: string }>();
@@ -6978,6 +7118,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     hookTools(d.p);
     name = d.name;
     unsaved = d.unsaved;
+    savedAt = d.savedAt;
     localPies = d.localPies;
     recorder = d.recorder;
     tag = d.tag;
@@ -7356,24 +7497,28 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (live) return fail("Lift the pen first.");
         // (a crop is undone and redone by the painting before or after it, when this one has nothing of its own to undo or redo)
         const crop = crops.get(p!);
+        beforeMove();
         if (a === "undo" && p!.canUndo === null && crop?.before) {
           const before = crop.before;
           crops.set(before, { ...(crops.get(before) ?? { before: null }), after: p! });
           replacePainting(before);
-          unsaved = true;
+          unsaved = !atSaved();
+          drawDocs();
           return { ok: true, what: crop.title ?? "Crop to selection" };
         }
         if (a === "redo" && p!.canRedo === null && crop?.after) {
           const after = crop.after;
           replacePainting(after);
-          unsaved = true;
+          unsaved = !atSaved();
+          drawDocs();
           return { ok: true, what: crops.get(after)?.title ?? "Crop to selection" };
         }
         const t = a === "undo" ? p!.undo() : p!.redo();
         if (!t) return fail(a === "undo" ? "Nothing to undo." : "Nothing to redo.");
         // (a change after an undone crop: the crop can no longer be redone)
         if (a === "undo" && crop) crops.set(p!, { ...crop, after: null });
-        unsaved = true;
+        // (the mark follows the history, as the original's: back at the step saved or opened, it goes)
+        unsaved = !atSaved();
         refresh();
         return { ok: true, what: t };
       }
@@ -7921,9 +8066,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const step = num(o["step"]), h = p!.history;
         if (step === undefined || step < 0 || step > h.titles.length) return fail(`"step" is 0 to ${h.titles.length}.`);
         const to = Math.round(step);
+        beforeMove();
         while (p!.history.done > to && p!.undo());
         while (p!.history.done < to && p!.redo());
-        unsaved = true;
+        unsaved = !atSaved();
         refresh();
         return { ok: true, what: to === 0 ? "<empty>" : h.titles[to - 1]! };
       }
@@ -8833,7 +8979,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (undone) host.runCommand("references", { references: next, title });
           else {
             p!.refImages = next;
-            unsaved = true;
+            outside();
           }
         };
         if (num(o["opacity"]) !== undefined) set("Set opacity", (r) => ({ ...r, opacity: clamp(num(o["opacity"])!, 0, 1) }));
@@ -8927,7 +9073,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (hex !== undefined && !HEX.test(hex)) return fail('"colour" is #rrggbb.');
           const a = num(o["opacity"]) !== undefined ? Math.round((clamp(num(o["opacity"])!, 0, 100) / 100) * 255) : parseInt(p2.assistColour.slice(7, 9), 16);
           p2.assistColour = `${(hex ?? p2.assistColour.slice(0, 7)).toLowerCase()}${a.toString(16).padStart(2, "0")}`;
-          unsaved = true;
+          outside();
         }
         const own = ["snap", "locked", "custom", "customColour", "customOpacity", "density", "gridDensity", "vertical", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "offset"].filter((k) => k in o);
         if (own.length) {
@@ -8957,7 +9103,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             // (the handle moved is a change of the handles: one step to undo)
             p2.change("Edit Assistants", () => ensureLength(p2.assists, item, sh));
           }
-          unsaved = true;
+          outside();
         }
         toolOptions.draw();
         redraw();
@@ -9018,7 +9164,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         line("sub", ["solid", "dashed", "dotted"]);
         line("vertical", ["solid", "dashed", "dotted", "none"]);
         keep();
-        unsaved = true;
+        outside();
         redrawOver();
         gridPanel.sync();
         return { ok: true, what: `${g.show ? "Shown" : "Hidden"}, ${g.type}, ${g.type === "rectangle" ? `${g.spacing[0]} × ${g.spacing[1]} px` : g.type === "iso" ? `cell ${g.cellSize} px` : `cell spacing ${g.cellSpacing} px`}` };
@@ -9029,6 +9175,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const g = p!.guides, list = (v: unknown): number[] | null => (Array.isArray(v) && v.length <= 1000 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? (v as number[]).map((x) => Math.round(x * 100) / 100) : null);
         if (o["h"] !== undefined && !list(o["h"])) return fail('"h" is a list of y px: [120, 300].');
         if (o["v"] !== undefined && !list(o["v"])) return fail('"v" is a list of x px: [200].');
+        const flagsWas = JSON.stringify([g.show, g.snap, g.lock, prefs.guidesLook]);
         if (o["flip"] === "show" || o["flip"] === "snap" || o["flip"] === "lock") g[o["flip"]] = !g[o["flip"]];
         for (const k of ["show", "snap", "lock"] as const) if (typeof o[k] === "boolean") g[k] = o[k] as boolean;
         const h = list(o["h"]) ?? g.h, v = list(o["v"]) ?? g.v;
@@ -9044,7 +9191,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (c && /^#[0-9a-f]{6}$/i.test(c)) prefs.guidesLook = { ...prefs.guidesLook, colour: c.toLowerCase() };
         if (t === "solid" || t === "dashed" || t === "dotted") prefs.guidesLook = { ...prefs.guidesLook, type: t };
         keep();
-        unsaved = true;
+        // (only their places are steps of the history)
+        if (JSON.stringify([g.show, g.snap, g.lock, prefs.guidesLook]) !== flagsWas) outside();
+        else unsaved = true;
         refresh();
         gridPanel.sync();
         return { ok: true, what: `${p!.guides.h.length} across, ${p!.guides.v.length} down` };
@@ -9097,7 +9246,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
           default:
             return fail('"do" is new, apply, update, rename, delete, up, down or export.');
         }
-        unsaved = true;
+        // (only applying one is a step of the history; the list itself is kept in the file)
+        if (what === "apply") unsaved = true;
+        else outside();
         compositionsPanel.draw();
         return { ok: true, what: what === "new" ? list.at(-1)!.name : (c?.name ?? "") };
       }
@@ -9730,7 +9881,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
           run = { filter: id, values: id === o["filter"] ? cleanValues(id, o["values"]) : cleanValues(id, undefined) };
         }
         const layer = layerArg(o), f = p!.find(layer);
-        if (!f || f.node.kind !== "paint") return fail("Pick a paint layer: a filter changes its pixels.");
+        const why = ops.editable(p!, layer);
+        if (!f || why) return fail(why === "Pick a paint layer." ? "Pick a paint layer or a mask: a filter changes its pixels." : (why ?? "There is no such layer."));
         if (o["ask"] === true && asks(run.filter)) {
           openFilterWindow(filterCtx, run, layer);
           return { ok: true, what: `${FILTERS[run.filter]!.name}: its window` };
@@ -10633,7 +10785,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       p.clipToLayer = host.setting("clipTo") === "layer";
       p.cumulative = cumulativeNow();
       loadRefPictures(p);
-      const d: Doc = { p, name: n, unsaved: changed === true, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
+      const d: Doc = { p, name: n, unsaved: changed === true, savedAt: changed === true ? null : { p, rev: p.revision }, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
       d.recorder.reset(p);
       docs.push(d);
       fitted = false;
@@ -10664,8 +10816,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return true;
     },
     unsavedNow() {
-      unsaved = true;
-      if (current) current.unsaved = true;
+      outside();
+      if (current) Object.assign(current, { unsaved: true, savedAt: null });
       drawDocs();
     },
     retitle(n) {
@@ -10677,7 +10829,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     saved(n) {
       name = n;
       unsaved = false;
-      for (const v of current ? viewsOf(current) : []) Object.assign(v, { name: n, unsaved: false });
+      savedAt = painting ? { p: painting, rev: painting.revision } : null;
+      for (const v of current ? viewsOf(current) : []) Object.assign(v, { name: n, unsaved: false, savedAt });
       localPies = {};
       syncValues();
       drawDocs();
@@ -10862,7 +11015,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
         view: !gl ? "2d" : "graphics card",
-        under: { ready: !!p?.underReady, used: p?.underUsed ?? 0, inner: p?.innerUsed ?? 0 },
+        under: { ready: !!p?.underReady, used: p?.underUsed ?? 0, inner: p?.innerUsed ?? 0, maskedMade: p?.maskedMade ?? 0, made: p?.underMade ?? 0, sheetsOut: p?.sheetsOut ?? 0, sheetsMost: p?.sheetsMost ?? 0, drawn: p?.drawn ?? null },
         memory: p?.memoryParts() ?? null,
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },

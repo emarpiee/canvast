@@ -1,7 +1,5 @@
 // Open canvast for a bench driven with real input: a desktop AppImage (started on its own throwaway workspace and profile, never the
-// person's, reached over the DevTools port, its window maximised), the desktop build in dist-desktop ("desktop": its page may share
-// memory with workers, so the painting's helpers on the other cores work as in the app), or the single-file build in Chromium
-// (CANVAST_BUILD_DIR, default dist).
+// person's, reached over the DevTools port, its window maximised), or the single-file build in Chromium (CANVAST_BUILD_DIR, default dist).
 // Both open with the debug hook (#debug). Returns { page, browser, close }.
 import { _electron as electron, chromium } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -33,10 +31,12 @@ export async function openApp(target, { port = 9333, viewport = { width: 1600, h
     await wait(2000);
     return { page, browser, close };
   }
+  // ("desktop": the desktop build (CANVAST_DESKTOP_DIR, else dist-desktop) in Electron, on a throwaway workspace and profile: its page
+  // may share memory with workers, so the painting's helpers work on every core)
   if (target === "desktop") {
     const dir = mkdtempSync(join(tmpdir(), "canvast-bench-"));
     const app = await electron.launch({
-      args: [resolve("dist-desktop"), `--workspace=${join(dir, "ws")}`, `--user-data-dir=${join(dir, "data")}`],
+      args: [resolve(process.env.CANVAST_DESKTOP_DIR ?? "dist-desktop"), `--workspace=${join(dir, "ws")}`, `--user-data-dir=${join(dir, "data")}`],
       env: { ...process.env, CANVAST_HASH: "#debug", CANVAST_NO_OPEN: "1" },
       timeout: 600_000,
     });

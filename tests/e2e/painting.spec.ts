@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test, command } from "./harness";
 import type { App } from "./harness";
 import { makePng } from "./png";
+import { deflatedZip } from "./zips";
 
 /**
  * The painting tool (src/painting/, its host src/ui/painting-host.ts): its own view with pixel layers, brushes that follow pressure,
@@ -524,6 +525,39 @@ test.describe("the Painting view", () => {
     expect(s.layers.map((l) => l.name)).toEqual(["Paper", "Layer 1"]);
     expect((await pixel(p, 200, 100, s.active))![3]).toBeGreaterThan(0);
     await command(p, "painting.undo");
+    // merged down with a transparency mask on it, as the original's: what the mask hides stays hidden; a mask on the layer under it is
+    // kept in what it showed, so the stroke merged in is whole
+    const [, one, top] = (await state(p)).layers.map((l) => l.id) as [string, string, string];
+    await command(p, "painting.layerPick", { layer: top });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 150, y: 80, w: 100, h: 40 } });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    await command(p, "painting.layerPick", { layer: one });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 400, y: 300, w: 50, h: 40 } });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    await command(p, "painting.selectNone");
+    // (an undo with masks in the painting finds only what was painted changed, here the new mask, which is the one picked: every mask
+    // counted as new drew all of the painting again)
+    await stroke(p, [[100, 300, 1], [140, 320, 1]]);
+    await command(p, "painting.undo");
+    const drawn = ((await state(p)) as unknown as { under: { drawn: { changed: number; names: string[] } } }).under.drawn;
+    expect([drawn.changed, drawn.names]).toEqual([1, ["Transparency mask"]]);
+    await command(p, "painting.layerMerge", { layer: top });
+    s = await state(p);
+    expect(s.layers.map((l) => l.name)).toEqual(["Paper", "Layer 1"]);
+    expect(s.layers[1]!.masks).toBeUndefined();
+    expect((await pixel(p, 120, 100, s.layers[1]!.id))![3]).toBe(0);
+    expect((await pixel(p, 200, 100, s.layers[1]!.id))![3]).toBeGreaterThan(0);
+    await expect.poll(async () => (await pixel(p, 200, 100))![1]).toBeLessThan(250);
+    // (back to the three layers without masks: the selections and masks undone too)
+    const plain = async (): Promise<string> => JSON.stringify((await state(p)).layers.map((l) => [l.name, l.masks ?? null]));
+    for (let i = 0; i < 8 && (await plain()) !== '[["Paper",null],["Layer 1",null],["Shadows",null]]'; i++) await command(p, "painting.undo");
+    await command(p, "painting.selectNone");
+    expect((await state(p)).layers.map((l) => [l.name, l.masks ?? null])).toEqual([["Paper", null], ["Layer 1", null], ["Shadows", null]]);
+    await command(p, "painting.layerPick", { layer: top });
+    // a locked layer is not deleted, as the original's
+    await command(p, "painting.layerSet", { layer: top, locked: true });
+    expect(await p.evaluate(() => window.__canvastDebug.runCommand("painting.layerDelete", {}, "test"))).toMatchObject({ ok: false, error: expect.stringContaining("is locked") });
+    await command(p, "painting.layerSet", { layer: top, locked: false });
     await command(p, "painting.layerDelete");
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1"]);
     await command(p, "painting.undo");
@@ -551,7 +585,22 @@ test.describe("the Painting view", () => {
     await command(p, "painting.clonesArray", { layer: shadows, posCols: 2, posRows: 1, colX: 400, colY: 0 });
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows", "+ Array of Shadows", "Clone 1, 0"]);
     await expect.poll(async () => (await pixel(p, 600, 100))![1]).toBeLessThan(60);
-    await command(p, "painting.undo");
+    // (a stroke on the layer cloned: each step shows at the clone too, 400 px to the right, the same pixels as the whole painting drawn again)
+    await command(p, "painting.layerPick", { layer: shadows });
+    const c0 = await screenOf(p, 60, 420), c1 = await screenOf(p, 300, 440);
+    const twin = Array.from({ length: 13 }, (_, i) => [460 + 20 * i, 420 + Math.round((20 * i) / 12)] as const).flatMap(([x, y]) => [[x, y], [x, y - 6], [x, y + 6]] as const);
+    const bare = await Promise.all(twin.map(([x, y]) => pixel(p, x, y)));
+    await p.mouse.move(c0.x, c0.y);
+    await p.mouse.down();
+    await p.mouse.move(c1.x, c1.y, { steps: 8 });
+    await p.mouse.up();
+    const cloned = await Promise.all(twin.map(([x, y]) => pixel(p, x, y)));
+    expect(cloned.filter((px, i) => JSON.stringify(px) !== JSON.stringify(bare[i])).length).toBeGreaterThan(5);
+    await command(p, "painting.layerSet", { layer: shadows, visible: false });
+    await command(p, "painting.layerSet", { layer: shadows, visible: true });
+    expect(await Promise.all(twin.map(([x, y]) => pixel(p, x, y)))).toEqual(cloned);
+    // (hidden, shown, the stroke and the Clones Array: four steps)
+    for (let i = 0; i < 4; i++) await command(p, "painting.undo");
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
   });
 
@@ -622,6 +671,12 @@ test.describe("the Painting view", () => {
     let s = await state(p);
     expect(s.layers.at(-1)).toMatchObject({ kind: "fill", fill: "#808080", name: "Fill layer 1" });
     expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([128, 128, 128]);
+    // painted on in black, as the original's: the fill no longer shows there; one step to undo
+    await stroke(p, [[100, 500, 1], [300, 500, 1]], { colour: "#000000", size: 30 });
+    await expect.poll(async () => (await pixel(p, 200, 500))!.slice(0, 3)).not.toEqual([128, 128, 128]);
+    expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([128, 128, 128]);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await pixel(p, 200, 500))!.slice(0, 3)).toEqual([128, 128, 128]);
     // its generator, as the original's list: Pattern paints the Patterns panel's pattern (the app's grain, 256 px) over the layer; at
     // half its size it repeats every 128 px
     await command(p, "painting.layerProperties");
@@ -667,15 +722,37 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 140, 100))!.slice(0, 3)).toEqual([255, 255, 255]);
     expect((await pixel(p, 260, 100))!.slice(0, 3)).toEqual([255, 0, 0]);
     await expect(panel.locator(".pt-layer.is-mask .pt-layer-name")).toHaveText(["Transparency mask"]);
+    // Clear and Fill work on the mask too, as the original's: Clear in a selection hides the layer there, Fill in white shows it again
+    await command(p, "painting.select", { shape: { kind: "rect", x: 240, y: 80, w: 40, h: 40 } });
+    await command(p, "painting.clear");
+    await expect.poll(async () => (await pixel(p, 260, 100))!.slice(0, 3)).toEqual([255, 255, 255]);
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await expect.poll(async () => (await pixel(p, 260, 100))!.slice(0, 3)).toEqual([255, 0, 0]);
+    await command(p, "painting.selectNone");
     // split alpha: the mask written into the layer's own transparency, the mask gone
     await command(p, "painting.splitAlpha", { how: "write" });
     s = await state(p);
     expect(s.layers.find((l) => l.id === src)!.masks).toBeUndefined();
     expect((await pixel(p, 140, 100, src))![3]).toBe(0);
     await command(p, "painting.undo");
-    await command(p, "painting.undo");
-    await command(p, "painting.undo");
+    for (let i = 0; i < 8 && (await state(p)).layers.find((l) => l.id === src)!.masks; i++) await command(p, "painting.undo");
     expect((await state(p)).layers.find((l) => l.id === src)!.masks).toBeUndefined();
+    // a mask dropped onto another layer's row becomes its mask, as the original's; Move up at the top of its masks keeps it there
+    await command(p, "painting.layerPick", { layer: src });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    const tm = (await state(p)).active as string;
+    const other = (await state(p)).layers.find((l) => l.kind === "paint" && l.id !== src && l.name !== "Paper")!.id;
+    expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.layerUp", {}, "test"))).ok).toBe(false);
+    expect((await state(p)).layers.find((l) => l.id === src)!.masks!.map((m) => m.id)).toEqual([tm]);
+    // (a mask's row has its lock, as the original's)
+    await expect(panel.locator(`[data-layer="${tm}"] [data-lock]`)).toHaveCount(1);
+    // (what the panel's drop sends: the list is too short here to show both rows at once)
+    await command(p, "painting.layersMove", { ids: [tm], target: other, where: "into" });
+    await expect.poll(async () => (await state(p)).layers.find((l) => l.id === other)!.masks?.map((m) => m.id)).toEqual([tm]);
+    expect((await state(p)).layers.find((l) => l.id === src)!.masks).toBeUndefined();
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect((await state(p)).layers.every((l) => !l.masks)).toBe(true);
     // the right-click menu, as in the original
     await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
     const op = p.getByRole("menu", { name: "Layer" });
@@ -858,6 +935,29 @@ test.describe("the Painting view", () => {
     await expect.poll(() => selected(p)).toBeGreaterThan(0.25);
     await command(p, "painting.selectInvert");
     expect(await selected(p)).toBeLessThan(0.75);
+    // on a mask, as the original's: where it shows; Flatten layer then puts the mask into its layer's pixels (the paint it hid is gone)
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 400, h: 600 } });
+    await command(p, "painting.layerPick", { layer: sq });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    const sm = (await state(p)).active as string;
+    await command(p, "painting.selectNone");
+    await command(p, "painting.selectOpaque", { layer: sm });
+    await expect.poll(() => selected(p)).toBeCloseTo(0.5, 1);
+    await command(p, "painting.selectNone");
+    await command(p, "painting.flattenLayer", { layer: sq });
+    const flat = (await state(p)).active as string;
+    expect((await state(p)).layers.find((l) => l.id === flat)).toMatchObject({ kind: "paint" });
+    expect((await state(p)).layers.find((l) => l.id === flat)!.masks).toBeUndefined();
+    expect((await pixel(p, 600, 300, flat))![3]).toBe(0);
+    // Convert › To filter mask keeps the layer's greys, as the original's: white where it works, black where it does not
+    await command(p, "painting.layerNew");
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 100, h: 100 } });
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.layerConvert", { to: "filter", filter: { id: "invert", values: {} } });
+    const fm = (await state(p)).active as string;
+    expect((await pixel(p, 50, 50, fm))![0]).toBe(255);
+    expect((await pixel(p, 300, 300, fm))![0]).toBe(0);
   });
 
   test("the Select menu, as the original's: Feather, Grow, Shrink, Border and Smooth change the selection, each one undo step; their windows", async ({ app }) => {
@@ -926,6 +1026,22 @@ test.describe("the Painting view", () => {
     expect((await state(p)).layers).toEqual(layerWas);
     await command(p, "painting.undo");
     expect(await selected(p)).toBeCloseTo(selWas, 5);
+    // picked, the Move tool moves the selection itself and the Transform tool transforms it, as the original's; the layers stay
+    await command(p, "painting.tool", { tool: "move" });
+    const g0 = await screenOf(p, 300, 300), g1 = await screenOf(p, 310, 300);
+    await p.mouse.move(g0.x, g0.y);
+    await p.mouse.down();
+    await p.mouse.move(g1.x, g1.y, { steps: 4 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).undo).toBe("Move Selection");
+    expect((await state(p)).layers).toEqual(layerWas);
+    await command(p, "painting.transform", { layer: "selection", matrix: [1, 0, 0, 1, 0, 10] });
+    expect((await state(p)).undo).toBe("Transform Selection");
+    expect((await state(p)).layers).toEqual(layerWas);
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect(await selected(p)).toBeCloseTo(selWas, 5);
+    await command(p, "painting.tool", { tool: "brush" });
     await command(p, "painting.selectGlobalMask", { on: false });
     // Convert to Shape: the outline as a path on a new vector layer above, one undo step; the selection kept
     const nLayers = (await state(p)).layers.length;
@@ -1177,6 +1293,28 @@ test.describe("the Painting view", () => {
     expect(st.width).toBeLessThanOrEqual(60);
     expect(st.layers.map((l) => l.name)).toEqual(["Layer 1 (pasted)"]);
     await command(p, "painting.docClose", { discard: true });
+    // (before another program's picture is on the clipboard: Paste takes that one)
+    // a mask's pixels, as the original's: copied with a selection, they paste as a layer of their greys; cut, the mask hides there
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 100, h: 100 } });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    const tm = (await state(p)).active as string;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
+    await command(p, "painting.editCopy");
+    await command(p, "painting.editPaste");
+    const piece = (await state(p)).active as string;
+    // (where it was, or in the middle when the system clipboard gives the copy back as a picture of its own: the same greys)
+    const { width: pw, height: ph } = await state(p);
+    const [ox, oy] = JSON.stringify((await pixel(p, 75, 75, piece))?.slice(0, 4)) === "[255,255,255,255]" ? [0, 0] : [pw / 2 - 100, ph / 2 - 100];
+    expect((await pixel(p, 75 + ox, 75 + oy, piece))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
+    expect((await pixel(p, 125 + ox, 125 + oy, piece))?.slice(0, 4)).toEqual([0, 0, 0, 255]);
+    expect((await pixel(p, 25 + ox, 25 + oy, piece))?.[3]).toBe(0);
+    await command(p, "painting.undo");
+    await command(p, "painting.layerPick", { layer: tm });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
+    await command(p, "painting.editCut");
+    expect((await state(p)).undo).toBe("Cut");
+    expect((await pixel(p, 75, 75, tm))?.[3]).toBe(0);
+    expect((await pixel(p, 25, 25, tm))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
     // a picture copied in another program: a new layer in the middle, named as pasted
     await p.evaluate(async () => {
       const c = document.createElement("canvas");
@@ -2908,6 +3046,30 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Escape");
     await expect.poll(async () => await tf()).toBeNull();
     expect((await state(p)).undo).toBe("Transform");
+    // a transform mask picked, as the original's: the box goes round the layer's picture, a drag inside moves the mask's move, Enter keeps
+    // it in the mask as one step (the layer's own pixels stay); the tool again goes on from the move kept
+    await command(p, "painting.maskNew", { mask: "transform" });
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.tool", { tool: "transform" });
+    await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 99, y0: 99, x1: 501, y1: 301 }); // (its smoothed edge)
+    const t0 = await screenOf(p, 200, 150), t1 = await screenOf(p, 200, 210);
+    await p.mouse.move(t0.x, t0.y);
+    await p.mouse.down();
+    await p.mouse.move(t1.x, t1.y, { steps: 6 });
+    await p.mouse.up();
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await state(p)).undo).toBe("Transform");
+    expect((await pixel(p, 300, 340))!.slice(0, 3)).toEqual([0, 255, 0]);
+    expect((await pixel(p, 300, 340, layer))![3]).toBe(0);
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.tool", { tool: "transform" });
+    await expect.poll(async () => Math.round((await tf())?.args.tc[1] ?? 0)).toBe(Math.round((await state(p)).height / 2 + 60));
+    await p.keyboard.press("Escape");
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect((await state(p)).active).toBe(layer);
     // Perspective mode, as the original's: the top right corner dragged in, so the top side is shorter; its X vanishing point shows;
     // Enter keeps it as one step (the paint now 100 to 500 across, 100 to 300 down)
     await opts.getByRole("combobox", { name: "Mode", exact: true }).selectOption("perspective");
@@ -3714,9 +3876,27 @@ test.describe("the Painting view", () => {
     // Reload: as last saved, the stroke after it dropped; Open as Untitled: not tied to its file (Save makes a new one)
     await stroke(p, [[100, 400, 1], [200, 400, 1]]);
     // (its tab shows the modified mark at once after a stroke; it was drawn only when a tab was opened or saved)
-    await expect(p.locator('[data-docs] [role="tab"][aria-selected="true"]')).toHaveText(/\*$/);
+    const tab = p.locator('[data-docs] [role="tab"][aria-selected="true"]');
+    await expect(tab).toHaveText(/\*$/);
+    // (the mark follows the history, as the original's: undone back to the step saved it goes, a redo brings it back; a new change after
+    // undoing past that step leaves it out of reach until the next save)
+    await command(p, "painting.undo");
+    await expect(tab).not.toHaveText(/\*$/);
+    expect((await state(p)).unsaved).toBe(false);
+    await command(p, "painting.redo");
+    await expect(tab).toHaveText(/\*$/);
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    await expect(tab).toHaveText(/\*$/);
+    await stroke(p, [[100, 450, 1], [200, 450, 1]]);
+    await command(p, "painting.undo");
+    await expect(tab).toHaveText(/\*$/);
+    const under = async (): Promise<{ ready: boolean; made: number }> => ((await state(p)) as unknown as { under: { ready: boolean; made: number } }).under;
     await command(p, "painting.docReload", { discard: true });
     await expect(p.locator('[data-docs] [role="tab"][aria-selected="true"]')).not.toHaveText(/\*$/);
+    // (what is under the painted layer kept while the file was drawn, not drawn again after it opened: none of it drawn on its own)
+    await expect.poll(async () => (await under()).ready).toBe(true);
+    expect((await under()).made).toBe(0);
     await expect.poll(async () => (await state(p)).unsaved).toBe(false);
     expect((await state(p)).name).toBe("Night study.ora");
     // File › Rename: the Library's item renamed (its type kept) and the tab with it; then back
@@ -3971,6 +4151,28 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docClose", { discard: true });
     await command(p, "painting.open", { hash: kra2 });
     await expect.poll(async () => (await state(p)).layers.find((l) => l.kind === "file")).toMatchObject({ file: png });
+    // a .kra the original made (its files deflated): changed and saved over, its backup kept, and opened again with the change
+    const there = deflatedZip(Buffer.from((await p.evaluate((h) => window.__canvastDebug.originalBytes(h), (await named("red dot.kra"))!))!));
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
+    await p.getByTestId("assets-import-input").setInputFiles({ name: "painted there.kra", mimeType: "application/x-krita", buffer: there });
+    await expect.poll(() => named("painted there.kra")).toBeTruthy();
+    await command(p, "go.painting");
+    await command(p, "painting.open", { hash: (await named("painted there.kra"))! });
+    await expect.poll(async () => (await state(p)).name).toBe("painted there.kra");
+    s = await state(p);
+    const changed = s.layers.find((l) => l.id === s.active)!.name;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 30, y: 0, w: 10, h: 30 } });
+    await command(p, "painting.fill", { colour: "#00ff00" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.save");
+    await expect.poll(async () => (await state(p)).unsaved).toBe(false);
+    await expect.poll(() => named("painted there.kra~")).toBeTruthy();
+    const resaved = (await state(p)).hash!;
+    await command(p, "painting.docClose", { discard: true });
+    await command(p, "painting.open", { hash: resaved });
+    await expect.poll(async () => (await state(p)).name).toBe("painted there.kra");
+    s = await state(p);
+    expect((await pixel(p, 35, 15, s.layers.find((l) => l.name === changed)!.id))!.slice(0, 4)).toEqual([0, 255, 0, 255]);
   });
 
   test("several paintings open, each in a tab: each keeps its layers and undo; closing one with changes asks first", async ({ app }) => {
@@ -4317,6 +4519,52 @@ test.describe("the Painting view", () => {
     expect(await alpha(110, 170)).toBe(255);
     expect(await alpha(110, 120)).toBe(0);
     expect(await alpha(130, 120)).toBe(255);
+    // a filter mask moves with the Move tool, as the original's: what it uncovers takes its colour outside (black, made from a selection)
+    const layer = (await state(p)).active as string;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 100, w: 40, h: 40 } });
+    await command(p, "painting.maskNew", { mask: "filter", filter: { id: "invert", values: {} } });
+    await command(p, "painting.selectNone", {});
+    const mask = (await state(p)).active as string;
+    const grey = async (x: number, y: number, id = mask): Promise<number> => ((await pixel(p, x, y, id)) ?? [0, 0, 0, 0])[0]!;
+    expect(await grey(310, 110)).toBe(255);
+    const c = await screenOf(p, 310, 110), d = await screenOf(p, 310, 170);
+    await p.mouse.move(c.x, c.y);
+    await p.mouse.down();
+    await p.mouse.move(d.x, d.y, { steps: 6 });
+    await p.mouse.up();
+    expect(await grey(310, 170)).toBe(255);
+    expect(await grey(310, 110)).toBe(0);
+    expect(((await pixel(p, 310, 110, mask)) ?? [])[3]).toBe(255);
+    await command(p, "painting.undo");
+    expect(await grey(310, 110)).toBe(255);
+    // a layer moved or transformed takes its masks with it; a mask made over everything stays white where it is uncovered
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    const all = (await state(p)).active as string;
+    await command(p, "painting.layerShift", { layer, dx: 60, dy: 0 });
+    expect(await grey(370, 110)).toBe(255);
+    expect(await grey(310, 110)).toBe(0);
+    expect(await grey(5, 5, all)).toBe(255);
+    await command(p, "painting.transform", { layer, matrix: [1, 0, 0, 1, 0, 40] });
+    expect(await grey(370, 150)).toBe(255);
+    // a locked layer keeps its masks where they are
+    await command(p, "painting.layerSet", { layer, locked: true });
+    const locked = await p.evaluate((id) => window.__canvastDebug.runCommand("painting.layerShift", { layer: id, dx: 30, dy: 0 }, "test"), layer);
+    expect(locked).toMatchObject({ ok: false, error: expect.stringContaining("is locked") });
+    expect(await grey(370, 150)).toBe(255);
+    // a clone layer moves by where it shows what it copies, as the original's; one step to undo
+    await command(p, "painting.layerNew", {});
+    await command(p, "painting.select", { shape: { kind: "rect", x: 500, y: 30, w: 40, h: 40 } });
+    await command(p, "painting.fill", {});
+    await command(p, "painting.selectNone", {});
+    await command(p, "painting.layerKind", { kind: "clone", source: (await state(p)).active });
+    const shown = async (x: number, y: number): Promise<number> => ((await pixel(p, x, y)) ?? [255, 255, 255, 255])[1]!; // (green: the paint is red)
+    expect(await shown(420, 50)).toBe(255);
+    await command(p, "painting.layerShift", { dx: -100, dy: 0 });
+    // (the whole painting is drawn again a moment after)
+    await expect.poll(() => shown(420, 50)).toBeLessThan(100);
+    expect(await shown(520, 50)).toBeLessThan(100);
+    await command(p, "painting.undo");
+    await expect.poll(() => shown(420, 50)).toBe(255);
   });
 
   test("panels under the pointer: a panel's key floats it at the pointer and puts it back; a long press puts it back on letting go; pinned with Ctrl+`, its key moves it between the pointer and its pinned place; the three settings", async ({ app }) => {

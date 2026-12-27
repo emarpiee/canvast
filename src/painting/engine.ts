@@ -10,7 +10,7 @@ import { fillOutline } from "./shape-fill";
 import { healPatch } from "./heal";
 import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslToRgb, myPaintMappings, rgbToHsl } from "./mypaint";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
-import { nativeBox, nativeTexture, type NativeTexture } from "./native-dab";
+import { boxKept, nativeBox, nativeTexture, type NativeTexture } from "./native-dab";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { SpeedSmoother } from "./smoothing";
@@ -133,7 +133,7 @@ export interface LayerMeta {
   info?: Partial<Record<(typeof LAYER_INFO)[number], string>>;
   /** Its active channels, red, green, blue and alpha (the original's Active Channels); missing: all on. */
   channels?: readonly boolean[];
-  /** Where a clone layer shows it, px from where it is (a Clones Array's clones). */
+  /** Where a clone layer shows what it copies, or a file layer its picture, px from where it is (a Clones Array's clones, the Move tool). */
   cloneAt?: { x: number; y: number };
   /** A file layer's library item. */
   file?: string;
@@ -416,14 +416,20 @@ export function readDocInfo(raw: unknown): DocInfo {
 // for the part needed: the layers let go cost a stroke nothing, so this stays low)
 /** The size of the pieces the painting is drawn in where it is drawn a piece at a time (larger than a layer's squares: fewer draws). */
 const BLOCK = 256;
-/** The side of a masked layer's kept squares, px, and how many of them are kept at most (about 256 MB of RGBA). */
-const MASKED_SQ = 512;
-const MASKED_MOST = 256;
+/** The side of a masked layer's kept squares, px, and how many of them are kept at most (about 512 MB of RGBA): small enough that a
+ *  stroke's step, which makes the squares it reaches, makes little more than it needs, and fits many layers' squares at once. */
+/** The most pixels (bytes of the layers' squares) a painting may hold for a big brush's quick preview to be made: past it, none. */
+const PREVIEW_MOST = 256 * 1024 * 1024;
+const MASKED_SQ = 256;
+const MASKED_MOST = 2048;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
 /** A colour smudge dab's coverage as exact numbers, kept for the next dab. */
 let smudgeA = new Float64Array(0);
+/** A colour smudge dab's shape, kept for the next dab: written again unless it is made from the same kept box (`boxKept`) the same way. */
+let smudgeM = new Float32Array(0);
+let smudgeFrom: { cov: Float64Array; sharp: number | null; soft: number } | null = null;
 
 export class LayerPics extends Map<string, Canvas> {
   private readonly cold = new Set<string>();
@@ -573,10 +579,12 @@ export class Painting {
   undoBytes = UNDO_BYTES;
   /** The bytes undo and redo hold beyond the layers as they are now. */
   /** Where the painting's memory goes, in MB: its squares (with undo's), the whole layers kept ready, and the sheets of its own size. */
-  memoryParts(): { squares: number; history: number; ready: number; sheets: number } {
+  memoryParts(): { squares: number; history: number; ready: number; sheets: number; masked: number; pictures: number } {
     const mb = (b: number): number => Math.round(b / 1048576), one = this.width * this.height * 4;
     const sheets = 1 + (this.scratchPair ? 2 : 0) + (this.under ? 1 : 0) + this.inner.size + this.groupPool.length;
-    return { squares: mb(this.bank.bytes + this.selBank.bytes), history: mb(this.historyBytes()), ready: mb(this.canvases.size * one), sheets: mb(sheets * one) };
+    let pictures = 0;
+    for (const c of this.images.values()) pictures += c.width * c.height * 4;
+    return { squares: mb(this.bank.bytes + this.selBank.bytes), history: mb(this.historyBytes()), ready: mb(this.canvases.size * one), sheets: mb(sheets * one), masked: mb(this.maskedCount * MASKED_SQ * MASKED_SQ * 4), pictures: mb(pictures) };
   }
   historyBytes(): number {
     let now = this.selVersion === null ? 0 : (this.selBank.get(this.selVersion)?.data.byteLength ?? 0);
@@ -789,10 +797,11 @@ export class Painting {
    * The picture of a painting just read from a file drawn in bands, with a moment for the app between two, before it is shown: a big
    * file of many layers opens without stopping the app, and is seen whole, never filling in.
    */
-  async ready(): Promise<this> {
+  async ready(pictures = true): Promise<this> {
     if (!this.unready) return this;
-    // (its file and vector layers' pictures first: drawn without them, a big file was drawn whole again as each one came in)
-    if (pictureLoader) await pictureLoader(this).catch(() => undefined);
+    // (its file and vector layers' pictures first: drawn without them, a big file was drawn whole again as each one came in; a small
+    // copy has its own, made small)
+    if (pictures && pictureLoader) await pictureLoader(this).catch(() => undefined);
     for (let y = 0; y < this.height && !this.disposed; y += BLOCK) {
       const b: Box = { x0: 0, y0: y, x1: this.width, y1: Math.min(this.height, y + BLOCK) };
       if (this.wide()) {
@@ -804,7 +813,6 @@ export class Painting {
       await new Promise((r) => setTimeout(r, 0));
     }
     this.unready = false;
-    this.epoch++;
     this.onChange(null);
     this.warmUnder();
     return this;
@@ -883,7 +891,7 @@ export class Painting {
     if (f.node.mask === "colorize" && !f.node.colorize?.edit) return `“${f.node.name}” shows no key strokes; turn on Edit key strokes to paint them.`;
     // (a filter mask from an older file keeps no pixels: its filter shows everywhere)
     if (f.node.kind === "mask" && (!maskHasPixels(f.node.mask) || !f.node.tiles)) return `“${f.node.name}” has nothing to paint on; its properties (F3) change it.`;
-    if (f.node.kind !== "paint" && f.node.kind !== "mask") return `“${f.node.name}” is not a paint layer; convert it to one to paint on it.`;
+    if (f.node.kind !== "paint" && f.node.kind !== "mask" && f.node.kind !== "fill" && f.node.kind !== "filter") return `“${f.node.name}” is not a paint layer; convert it to one to paint on it.`;
     if (f.node.locked) return `“${f.node.name}” is locked.`;
     if (!this.shown(id)) return `“${f.node.name}” is hidden.`;
     return null;
@@ -987,7 +995,7 @@ export class Painting {
     this.finishTool();
     const was = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     const out = fn();
-    const box = this.dirtyBox();
+    const box = this.dirtyBox(), painted = [...this.dirty.keys()];
     for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
     for (const id of this.dirty.keys()) this.dirty.delete(id);
     const after = this.snapshot(), last = this.undoSteps.at(-1);
@@ -1008,13 +1016,14 @@ export class Painting {
     this.trimHistory();
     this.strokes += strokes;
     const changed = this.look() !== was;
-    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed);
+    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
     this.trimPics();
     return out;
   }
   /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
   private look(): string {
-    return JSON.stringify([this.nodes, this.selVersion, this.background], (k, v: unknown) => (k === "tiles" ? undefined : v));
+    // (a layer's squares are its pixels, not its look; whether it has pixels of its own is: a fill or filter layer painted on shows less)
+    return JSON.stringify([this.nodes, this.selVersion, this.background], (k, v: unknown) => (k === "tiles" ? (v ? 1 : undefined) : v));
   }
   /** The squares touched since the last change, as one box (null: none). */
   private dirtyBox(): Box | null {
@@ -1139,16 +1148,18 @@ export class Painting {
   private restore(s: Snapshot): void {
     const looked = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     let box: Box | null = null;
-    const was = new Map(this.all().filter((n) => n.tiles).map((n) => [n.id, n.tiles!]));
+    // (masks too: left out, each mask's squares counted as new at every undo, the whole painting drawn again under its filters, and
+    // their squares held once more each time)
+    const was = new Map([...walk(this.nodes)].filter((n) => n.tiles).map((n) => [n.id, n.tiles!]));
     for (const t of was.values()) this.bank.releaseAll(t);
     this.nodes = s.nodes.map(cloneMeta);
     for (const n of walk(this.nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
-    const live = new Set<string>();
+    const live = new Set<string>(), painted: string[] = [];
     for (const n of walk(this.nodes)) {
       if (!n.tiles) continue;
       live.add(n.id);
       const diff = this.syncPic(n.id, was.get(n.id), n.tiles);
-      if (diff.length) this.bump(n.id);
+      if (diff.length) (this.bump(n.id), painted.push(n.id));
       for (const d of diff) {
         const [tx, ty] = tileOf(d.key);
         const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
@@ -1172,14 +1183,15 @@ export class Painting {
     s.refs++;
     this.head = s;
     const changed = this.look() !== looked;
-    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed);
+    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
     this.trimPics();
   }
   /** The picture drawn again where pixels (`box`) or the layers' look (`looks`) changed, and only there. */
-  private redraw(box: Box | null, looks: Box | "all" | null, selection = false): void {
+  /** `from`: the layers whose pixels changed (only pixels: with the look changed too, every layer counts). */
+  private redraw(box: Box | null, looks: Box | "all" | null, selection = false, from?: readonly string[]): void {
     if (looks === "all") return this.recompose(null);
     const b = box && looks ? { x0: Math.min(box.x0, looks.x0), y0: Math.min(box.y0, looks.y0), x1: Math.max(box.x1, looks.x1), y1: Math.max(box.y1, looks.y1) } : (box ?? looks);
-    if (b) this.recompose(b, !!looks);
+    if (b) this.recompose(b, !!looks, looks || !from?.length ? undefined : from);
     // (the selection changed, not the picture: the view is told, for what it shows over it)
     if (selection && !looks) this.onChange(null);
   }
@@ -1410,6 +1422,14 @@ export class Painting {
     return f.node;
   }
 
+  /**
+   * A fill or filter layer's own pixels to paint on, as the original's (how much of it shows, as a transparency mask's), made white, so
+   * that it shows everywhere, the first time it is painted on; nothing for another kind or one that has them.
+   */
+  ownPixels(id: string): void {
+    const n = this.find(id)?.node;
+    if (n && (n.kind === "fill" || n.kind === "filter") && !n.tiles) this.givePixels(n, "#ffffff");
+  }
   /** Give a new node (a mask that keeps pixels) a sheet and an empty tile map; `fill` paints it white first (everything shows). */
   givePixels(n: LayerMeta, fill?: string): Canvas {
     n.tiles = new Map();
@@ -1454,9 +1474,9 @@ export class Painting {
   }
   private small: { key: string; p: Painting } | null = null;
   /** A copy of the painting `W` × `H` (smaller): its pixel layers drawn small from their squares, pictures, clones and moves scaled. */
-  private smallCopy(W: number, H: number): Painting {
+  private smallCopy(W: number, H: number, later = false): Painting {
     const kx = W / this.width, ky = H / this.height;
-    const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx));
+    const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx), later);
     for (const m of walk(p.nodes)) if (m.cloneAt) m.cloneAt = { x: m.cloneAt.x * kx, y: m.cloneAt.y * ky };
     for (const [lid, c] of this.images) {
       const t = makeCanvas(W, H);
@@ -1472,6 +1492,18 @@ export class Painting {
    */
   previewCopy(k: number): Painting {
     return this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)));
+  }
+  /**
+   * The same copy made while the app is free, a band of its picture at a time (`ready`), so a big file's copy never stops a stroke; null
+   * when its picture cannot be drawn in bands (a filter layer reading round it or a transform: drawn whole at once, it would stop the
+   * app as long as a big file's picture takes).
+   */
+  previewCopyLater(k: number): { copy: Painting; ready: Promise<Painting> } | null {
+    // (a painting whose layers hold more pixels than a copy is made from in a moment: none, as the copy's making cost more than the
+    // preview saved, every layer drawn small at once: 14 s on a big file)
+    if (this.wide() || this.bank.bytes - this.historyBytes() > PREVIEW_MOST) return null;
+    const copy = this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)), true);
+    return { copy, ready: copy.ready(false) };
   }
   /** The box of a copy `k` times this painting's size (its picture `pic`), shown in place of this picture there, a pixel wider for its
    *  smoothing, until the picture is made again there (`recompose`). */
@@ -1500,6 +1532,7 @@ export class Painting {
     const img = f.node.kind === "mask" ? this.canvases.get(id) ?? null : this.layerImage(f.node, full, ux, made);
     if (img) ctxOf(out).drawImage(img, 0, 0);
     for (const c of made) this.give(c);
+    freeCanvas(under);
     return out;
   }
 
@@ -1537,7 +1570,7 @@ export class Painting {
    * The painting at a new size, each of its pixel canvases (layers, masks and the selection) drawn into a clear one by `draw`, and a
    * transform mask's move changed by `retransform` when given. History starts again (the app keeps this one to go back to).
    */
-  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }, /** A pixel layer drawn into its new canvas some other way than from its picture by `draw` (false: left clear). */ own?: (id: string, to: Canvas) => boolean): Painting {
+  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }, /** A pixel layer drawn into its new canvas some other way than from its picture by `draw` (false: left clear). */ own?: (id: string, to: Canvas) => boolean, /** Its picture drawn by `ready`, not at once. */ later = false): Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
@@ -1566,7 +1599,7 @@ export class Painting {
         if (!p.selectionAlpha()?.some((v) => v)) p.selection = null;
         p.keepSelection();
       }
-    });
+    }, later);
   }
 
   // ---- checkpoints
@@ -1628,11 +1661,13 @@ export class Painting {
   // ---- drawing the painting
 
   /** Draw the layers into `comp` (all of it, or the box). */
-  recompose(box: Box | null, looks = !box, from?: string): void {
+  recompose(box: Box | null, looks = !box, from?: string | readonly string[]): void {
     if (looks) this.epoch++; // (the layers' look changed: what is kept under the painted layer is made again)
     // (a change shows as far round it as the effects carry it: those that see it, when the layer it is on is known)
     const readers = box && from !== undefined ? this.readersOf(from) : null;
     const b = box && this.grown(box, readers);
+    const ids = from === undefined ? [] : typeof from === "string" ? [from] : from;
+    this.drawn = { box: b && !this.wide(readers) ? { ...b } : null, readers: readers ? readers.size : -1, changed: ids.length, names: ids.slice(0, 8).map((id) => this.find(id)?.node.name ?? id) };
     this.drawComp(b, readers);
     this.onChange(b);
     if (!this.stand) this.warmUnder();
@@ -1652,7 +1687,8 @@ export class Painting {
       const go = (list: LayerMeta[], parent: string): void => {
         for (const n of list) {
           const { tiles: _t, children: _c, masks: _m, ...own } = n;
-          m.set(n.id, { sig: JSON.stringify(own), parent, node: n });
+          // (whether it has pixels of its own is part of its look: a fill or filter layer painted on, or back without them on undo)
+          m.set(n.id, { sig: `${JSON.stringify(own)}|${n.tiles ? 1 : 0}`, parent, node: n });
           if (n.children) go(n.children, n.id);
           if (n.masks) go(n.masks, n.id);
         }
@@ -1756,9 +1792,34 @@ export class Painting {
       this.drawStack(x, this.nodes.slice(kept.i), b);
     } else {
       this.fillBackground(x, b);
-      this.drawStack(x, this.nodes, b);
+      // (the painting drawn: what is under the painted layer kept on the way where this drawing gets it right, so it is not drawn a second
+      // time while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
+      const at = this.keepId ?? this.held?.top ?? this.active, u = at ? this.underFor(at, true) : null;
+      if (u && this.seedUnder(x, u, b, this.nodes)) this.drawStack(x, this.nodes.slice(u.i), b);
+      else this.drawStack(x, this.nodes, b);
     }
     x.restore();
+  }
+  /**
+   * The layers of `list` under level `lv` drawn into `x` over `b`, and its squares not made yet that this gets right copied into it on the
+   * way: those inside `b`, clear of its sides by as far as the filter layers under read (no room at the painting's own edges). False, with
+   * nothing drawn, when there are none.
+   */
+  private seedUnder(x: Ctx, lv: NonNullable<Painting["under"]>, b: Box, list: readonly LayerMeta[]): boolean {
+    let reach = 0;
+    for (const n of walk(list.slice(0, lv.i))) if (n.visible && n.kind === "filter" && n.filter) reach += Math.ceil(filterReach(n.filter));
+    const r = { x0: b.x0 <= 0 ? 0 : b.x0 + reach, y0: b.y0 <= 0 ? 0 : b.y0 + reach, x1: b.x1 >= this.width ? this.width : b.x1 - reach, y1: b.y1 >= this.height ? this.height : b.y1 - reach };
+    const sqs = this.blocksIn(r).filter((q) => q.x0 >= r.x0 && q.y0 >= r.y0 && q.x1 <= r.x1 && q.y1 <= r.y1 && !lv.done.has(`${q.x0},${q.y0}`));
+    if (!sqs.length) return false;
+    this.drawStack(x, list.slice(0, lv.i), b);
+    const cu = ctxOf(lv.canvas);
+    for (const q of sqs) {
+      const w = q.x1 - q.x0, h = q.y1 - q.y0;
+      cu.clearRect(q.x0, q.y0, w, h);
+      cu.drawImage(x.canvas, q.x0, q.y0, w, h, q.x0, q.y0, w, h);
+      lv.done.add(`${q.x0},${q.y0}`);
+    }
+    return true;
   }
   private fillBackground(x: Ctx, b: Box): void {
     const [r, g, bl, a] = this.background;
@@ -1811,6 +1872,12 @@ export class Painting {
   private inner = new Map<string, NonNullable<Painting["under"]>>();
   /** How many groups were drawn from what is kept inside them (for tests). */
   innerUsed = 0;
+  /** How many squares of what is kept under the painted layer (or inside a group) were drawn for it alone, not kept on the way (for tests). */
+  underMade = 0;
+  /** What the last change drew again: its box (null: all of the painting) and how many layers see it (−1: every one), for the speed bench. */
+  drawn: { box: Box | null; readers: number; changed: number; names: string[] } = { box: null, readers: -1, changed: 0, names: [] };
+  /** How many squares of masked layers and groups were made (for the speed bench: made again means not kept). */
+  maskedMade = 0;
   private innerFor(g: LayerMeta, id: string, begin: boolean): NonNullable<Painting["under"]> | null {
     const at = this.levelOf(g.children ?? [], id), u = this.inner.get(g.id);
     if (!at) return null;
@@ -1854,6 +1921,7 @@ export class Painting {
       const k = `${sq.x0},${sq.y0}`;
       if (u.done.has(k)) continue;
       u.done.add(k);
+      this.underMade++;
       const g = reach ? { x0: Math.max(0, sq.x0 - reach), y0: Math.max(0, sq.y0 - reach), x1: Math.min(this.width, sq.x1 + reach), y1: Math.min(this.height, sq.y1 + reach) } : sq;
       const x = sheet ? ctxOf(sheet) : cx;
       x.save();
@@ -1910,10 +1978,18 @@ export class Painting {
 
   /** A sheet of the painting's size for a moment (given back with `give`). */
   private take(): Canvas {
+    this.sheetsOut++;
+    this.sheetsMost = Math.max(this.sheetsMost, this.sheetsOut);
     return this.groupPool.pop() ?? makeCanvas(this.width, this.height);
   }
+  /** Sheets of the painting's size taken and not yet given back, and the most at once (for the speed bench). */
+  sheetsOut = 0;
+  sheetsMost = 0;
   private give(c: Canvas): void {
+    this.sheetsOut--;
     if (c.width === this.width && c.height === this.height && this.groupPool.length < 8) this.groupPool.push(c);
+    // (one more than is kept: its pixels given back at once; left to the browser's clean-up, a big painting's drawing held gigabytes)
+    else freeCanvas(c);
     // (kept for the next draw, given back a few seconds after the last: a still painting holds no spare sheet of its size)
     clearTimeout(this.poolWait);
     this.poolWait = setTimeout(() => {
@@ -2089,7 +2165,7 @@ export class Painting {
       if (this.stand?.id === m.id || this.held?.ids.has(m.id) || m.kind === "clone" || m.id === this.vectorEditing || (m !== n && hasEffects(m.style))) return null;
       if (m.kind === "mask" && m.mask !== "transparency" && m.mask !== "filter" && m.mask !== "selection" && m.mask !== "transform") return null;
       const img = m.kind === "file" || m.kind === "vector" ? (this.images.get(m.id) ?? undefined) : undefined;
-      key += `|${m.id}:${m.kind}:${this.revOf(m.id)}:${m.visible ? 1 : 0}:${m.opacity}:${m.blend}:${m.inherit ? 1 : 0}:${m.passThrough ? 1 : 0}:${this.peek.has(m.id) ? 1 : 0}:${m.channels?.map(Number).join("") ?? ""}:${id(m.tiles)}:${id(img)}:${m.fill ?? ""}:${m.mask ?? ""}:${JSON.stringify([m.gen ?? null, m.filter ?? null, m.transform ?? null])}`;
+      key += `|${m.id}:${m.kind}:${this.revOf(m.id)}:${m.visible ? 1 : 0}:${m.opacity}:${m.blend}:${m.inherit ? 1 : 0}:${m.passThrough ? 1 : 0}:${this.peek.has(m.id) ? 1 : 0}:${m.channels?.map(Number).join("") ?? ""}:${id(m.tiles)}:${id(img)}:${m.fill ?? ""}:${m.mask ?? ""}:${JSON.stringify([m.gen ?? null, m.filter ?? null, m.transform ?? null, m.cloneAt ?? null])}`;
     }
     return key;
   }
@@ -2131,20 +2207,29 @@ export class Painting {
       const u = missing.reduce((a, q) => ({ x0: Math.min(a.x0, q.x0), y0: Math.min(a.y0, q.y0), x1: Math.max(a.x1, q.x1), y1: Math.max(a.y1, q.y1) }));
       const inner: Canvas[] = [], img = this.layerImageOwn(n, this.needBox(n, u), under, inner);
       const ix = img ? ctxOf(img) : null;
-      for (const q of missing) {
-        const w = q.x1 - q.x0, h = q.y1 - q.y0;
-        let pic: Canvas | null = null;
-        if (ix) {
-          const px = ix.getImageData(q.x0, q.y0, w, h);
-          let any = false;
-          for (let i = 3; i < px.data.length && !any; i += 4) any = px.data[i] !== 0;
-          if (any) {
-            pic = makeCanvas(w, h);
-            ctxOf(pic).putImageData(px, 0, 0);
-            this.maskedCount++;
+      this.maskedMade += missing.length;
+      // (read a row of squares at a time, in one read of the picture, each square's pixels put from it: the same bytes as one read a
+      // square, with a few reads where a big drawing made thousands)
+      const rows = new Map<number, Box[]>();
+      for (const q of missing) rows.set(q.y0, [...(rows.get(q.y0) ?? []), q]);
+      for (const row of rows.values()) {
+        const rx0 = Math.min(...row.map((q) => q.x0)), rx1 = Math.max(...row.map((q) => q.x1)), ry0 = row[0]!.y0, rh = row[0]!.y1 - ry0, rw = rx1 - rx0;
+        const all = ix ? ix.getImageData(rx0, ry0, rw, rh) : null;
+        for (const q of row) {
+          const w = q.x1 - q.x0, h = q.y1 - q.y0;
+          let pic: Canvas | null = null;
+          if (all) {
+            let any = false;
+            for (let y = 0; y < h && !any; y++)
+              for (let i = (y * rw + q.x0 - rx0) * 4 + 3, end = i + w * 4; i < end && !any; i += 4) any = all.data[i] !== 0;
+            if (any) {
+              pic = makeCanvas(w, h);
+              ctxOf(pic).putImageData(all, rx0 - q.x0, 0, q.x0 - rx0, 0, w, h);
+              this.maskedCount++;
+            }
           }
+          k.sq.set(`${q.x0},${q.y0}`, pic);
         }
-        k.sq.set(`${q.x0},${q.y0}`, pic);
       }
       for (const t of inner) this.give(t);
       while (this.maskedCount > MASKED_MOST) if (!this.dropOldestMasked(n.id, this.maskedEra)) break;
@@ -2205,13 +2290,31 @@ export class Painting {
         cx.drawImage(lv.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
         this.innerUsed++;
         this.drawStack(cx, kids.slice(lv.i), b);
-      } else this.drawStack(cx, kids, b);
+      } else {
+        // (a group drawn holding the layer painted: its layers under that one kept on the way, as `composeInto` keeps the painting's, so
+        // they are not drawn a second time while the app rests)
+        const at = this.held?.top ?? this.active, seed = at && n.id !== at ? this.innerFor(n, at, true) : null;
+        if (seed && this.seedUnder(cx, seed, b, kids)) this.drawStack(cx, kids.slice(seed.i), b);
+        else this.drawStack(cx, kids, b);
+      }
       src = c;
     } else if (n.kind === "fill" && n.gen) src = this.fillPicture(n);
     else if (n.kind === "fill") {
       const [c, cx] = sheet();
       cx.fillStyle = n.fill ?? "#000000";
       cx.fillRect(b.x0, b.y0, w, h);
+      src = c;
+    } else if (n.kind === "file" && n.cloneAt && (Math.round(n.cloneAt.x) || Math.round(n.cloneAt.y))) {
+      // (a file layer moved: its picture drawn that far from its top left)
+      const pic = this.images.get(n.id);
+      if (!pic) return null;
+      const [c, cx] = sheet(), dx = Math.round(n.cloneAt.x), dy = Math.round(n.cloneAt.y);
+      cx.save();
+      cx.beginPath();
+      cx.rect(b.x0, b.y0, w, h);
+      cx.clip();
+      cx.drawImage(pic, dx, dy);
+      cx.restore();
       src = c;
     } else if (n.kind === "file" || n.kind === "vector") src = n.id === this.vectorEditing ? null : (this.images.get(n.id) ?? null);
     else if (n.kind === "clone") {
@@ -2236,6 +2339,18 @@ export class Painting {
       src = c;
     }
     if (!src) return null;
+    if ((n.kind === "fill" || n.kind === "filter") && n.tiles) {
+      // (its own pixels, as the original's fill and filter layers have: how much of it shows, as a transparency mask's)
+      const own = this.pixels(n.id, b, made);
+      if (own) {
+        const [c, cx] = made.includes(src) ? [src, ctxOf(src)] : sheet();
+        if (c !== src) cx.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        const img = cx.getImageData(b.x0, b.y0, w, h), px = img.data, mp = ctxOf(own).getImageData(b.x0, b.y0, w, h).data;
+        for (let i = 0; i < px.length; i += 4) px[i + 3] = (px[i + 3]! * ((mp[i]! * 0.299 + mp[i + 1]! * 0.587 + mp[i + 2]! * 0.114) / 255) * mp[i + 3]!) / 255;
+        cx.putImageData(img, b.x0, b.y0);
+        src = c;
+      }
+    }
     const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
     if (!masks.some((m) => m.mask !== "selection")) return src;
     // (masks change a copy, never the layer's own pixels)
@@ -2346,18 +2461,20 @@ export class Painting {
   }
   /**
    * The layers whose look follows layer `id`'s pixels (a mask's too): itself and the groups holding it, and over it in its own list or
-   * in a list holding it (inside groups passing through too) the filter layers and those taking the alpha under them. Null when it cannot
-   * be told (a clone shows a layer somewhere else; no such layer): then every layer counts.
+   * in a list holding it (inside groups passing through too) the filter layers and those taking the alpha under them; a clone of any of
+   * those, and what follows it the same way. Null when it cannot be told (no such layer): then every layer counts.
    */
-  private readersOf(id: string): ReadonlySet<LayerMeta> | null {
-    const out = new Set<LayerMeta>();
-    let found = false;
-    for (const n of walk(this.nodes)) if (n.visible && n.kind === "clone") return null;
+  private readersOf(from: string | readonly string[]): ReadonlySet<LayerMeta> | null {
+    const ids = typeof from === "string" ? [from] : from;
+    const out = new Set<LayerMeta>(), sources = new Set(ids);
+    // (every layer changed must be one of the painting's: one that is not (gone, or not a layer) counts every layer)
+    const all = new Set([...walk(this.nodes)].map((m) => m.id));
+    const found = ids.length > 0 && ids.every((id) => all.has(id));
+    const holds = (n: LayerMeta): boolean => [...walk([n])].some((m) => sources.has(m.id));
     const go = (list: readonly LayerMeta[], under: boolean): boolean => {
       let reads = under;
       for (const n of list) {
-        if ([...walk([n])].some((m) => m.id === id)) {
-          found = true;
+        if (holds(n)) {
           out.add(n);
           if (n.children) go(n.children, false);
           reads = true;
@@ -2367,8 +2484,16 @@ export class Painting {
       }
       return reads;
     };
-    go(this.nodes, false);
-    return found ? out : null;
+    // (a clone shows its source elsewhere: a clone of a layer that sees the change is one more place it starts from)
+    for (let pass = 0; pass < 8; pass++) {
+      go(this.nodes, false);
+      const ids = new Set([...out].map((n) => n.id));
+      let more = false;
+      for (const n of walk(this.nodes))
+        if (n.kind === "clone" && n.source && !sources.has(n.id) && (sources.has(n.source) || ids.has(n.source))) (sources.add(n.id), (more = true));
+      if (!more) return found ? out : null;
+    }
+    return null;
   }
   /** A transform mask's matrix in the painting's pixels (its whole free transform, or a move, scale and turn about the centre). */
   private maskMatrix(t: NonNullable<LayerMeta["transform"]>): Projective {
@@ -2502,6 +2627,7 @@ export class Painting {
     }
     const why = this.whyNotPaint();
     if (why) return why;
+    this.ownPixels(this.active);
     return new StrokeSession(this, this.find(this.active)!.node, this.canvases.get(this.active)!, style);
   }
 
@@ -4405,7 +4531,7 @@ export class StrokeSession {
     cs.last = centre;
     // (the first dab only notes where the paint is taken from)
     if (first) return null;
-    const mask = new Float32Array(rect.w * rect.h), sh = ds.shape, n = sh.samples, step = 1 / n, k8 = 1 / (n * n);
+    const sh = ds.shape, n = sh.samples, step = 1 / n, k8 = 1 / (n * n);
     const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1, mx = rect.x + ox, my = rect.y + oy;
     const tex = this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null;
     const sel = this.p.selectionAlpha();
@@ -4414,36 +4540,45 @@ export class StrokeSession {
     // (each pixel's coverage, kept as exact numbers until the texture and the selection have changed it: the texture worked out by the
     // compiled loop when it can, the same values)
     if (smudgeA.length < rect.w * rect.h) smudgeA = new Float64Array(rect.w * rect.h);
-    const pre = smudgeA;
-    for (let y = 0; y < rect.h; y++)
-      for (let x = 0; x < rect.w; x++) {
-        let a = 0;
-        if (cov) a = cov[y * rect.w + x]!;
-        else {
-          for (let sy = 0; sy < n; sy++) {
-            const dy = rect.y + y + (sy + 0.5) * step - my;
-            for (let sx = 0; sx < n; sx++) {
-              const dx = rect.x + x + (sx + 0.5) * step - mx;
-              a += sh.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+    if (smudgeM.length < rect.w * rect.h) {
+      smudgeM = new Float32Array(rect.w * rect.h);
+      smudgeFrom = null;
+    }
+    const pre = smudgeA, mask = smudgeM.subarray(0, rect.w * rect.h);
+    // (the same kept shape, sharpened the same way, with no texture and no selection: the last dab's mask, as it is)
+    const same = !tex && !sel && boxKept(cov) && smudgeFrom?.cov === cov && smudgeFrom.sharp === look.sharpness && smudgeFrom.soft === b.sharpSoftness;
+    if (!same) {
+      for (let y = 0; y < rect.h; y++)
+        for (let x = 0; x < rect.w; x++) {
+          let a = 0;
+          if (cov) a = cov[y * rect.w + x]!;
+          else {
+            for (let sy = 0; sy < n; sy++) {
+              const dy = rect.y + y + (sy + 0.5) * step - my;
+              for (let sx = 0; sx < n; sx++) {
+                const dx = rect.x + x + (sx + 0.5) * step - mx;
+                a += sh.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+              }
             }
+            a *= k8;
           }
-          a *= k8;
+          if (look.sharpness !== null) a = sharpen(a, look.sharpness, b.sharpSoftness);
+          pre[y * rect.w + x] = a;
         }
-        if (look.sharpness !== null) a = sharpen(a, look.sharpness, b.sharpSoftness);
-        pre[y * rect.w + x] = a;
-      }
-    const nt = tex ? (tex as { native?: NativeTexture }).native : undefined;
-    const texDone = !!nt && nativeTexture(nt, rect.x, rect.y, rect.w, rect.h, pre);
-    for (let y = 0; y < rect.h; y++)
-      for (let x = 0; x < rect.w; x++) {
-        let a = pre[y * rect.w + x]!;
-        if (tex && !texDone) a = tex(rect.x + x, rect.y + y, a);
-        if (sel) {
-          const px = rect.x + x, py = rect.y + y;
-          a *= px >= 0 && py >= 0 && px < W && py < H ? sel[py * W + px]! / 255 : 0;
+      const nt = tex ? (tex as { native?: NativeTexture }).native : undefined;
+      const texDone = !!nt && nativeTexture(nt, rect.x, rect.y, rect.w, rect.h, pre);
+      for (let y = 0; y < rect.h; y++)
+        for (let x = 0; x < rect.w; x++) {
+          let a = pre[y * rect.w + x]!;
+          if (tex && !texDone) a = tex(rect.x + x, rect.y + y, a);
+          if (sel) {
+            const px = rect.x + x, py = rect.y + y;
+            a *= px >= 0 && py >= 0 && px < W && py < H ? sel[py * W + px]! / 255 : 0;
+          }
+          mask[y * rect.w + x] = a;
         }
-        mask[y * rect.w + x] = a;
-      }
+      smudgeFrom = !tex && !sel && boxKept(cov) ? { cov: cov!, sharp: look.sharpness, soft: b.sharpSoftness } : null;
+    }
     const opacity = Math.max(0, Math.min(1, look.opacity * this.style.opacity));
     const maxSmudge = b.options.smudge?.value ?? b.strength;
     // (the paint colour taken from the gradient where the pen says, then turned by the brush's Hue, Saturation and Value at this dab)

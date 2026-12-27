@@ -1,3 +1,5 @@
+import { crc32, deflateRawSync } from "node:zlib";
+
 // Archives made by real tools (Info-ZIP's zip, 7-Zip), so the reader is checked against what people have, not only against itself:
 // comic/pages/2.png (stored), comic/pages/10.png and comic/readme.txt (deflated); password "secret" for the last three.
 export const ZIPS = {
@@ -6,3 +8,54 @@ export const ZIPS = {
   aes128: "UEsDBBQAAAAAACxPcF0AAAAAAAAAAAAAAAAGAAAAY29taWMvUEsDBBQAAAAAACxPcF0AAAAAAAAAAAAAAAAMAAAAY29taWMvcGFnZXMvUEsDBDMAAQBjACxPcF0AAAAAMQAAAGgBAAASAAsAY29taWMvcGFnZXMvMTAucG5nAZkHAAIAQUUBCACrMAe569loT+dbQ79UjlF0g2wQUEBmBu8ZCQEES42ZpYdZRR9+AYEhM/2tsbEV2XeuUEsDBDMAAQBjACxPcF0AAAAAHQAAAAkAAAARAAsAY29taWMvcGFnZXMvMi5wbmcBmQcAAgBBRQEAAOu0yns1ko+oZ9g2SPhlVn8ILuWpnS6112ioCZGgUEsDBDMAAQBjACxPcF0AAAAANwAAAMIBAAAQAAsAY29taWMvcmVhZG1lLnR4dAGZBwACAEFFAQgAInrjR9IqOy7CYGax2cIV1CgRSjIiwh4rsjPujf28EFz9tDf/PULcw5p8p9h67s6Be8PPQk94LVBLAQI/AxQAAAAAACxPcF0AAAAAAAAAAAAAAAAGACQAAAAAAAAAEIDtQQAAAABjb21pYy8KACAAAAAAAAEAGAAzoYDSbXXdAQAAAAAAAAAAAAAAAAAAAABQSwECPwMUAAAAAAAsT3BdAAAAAAAAAAAAAAAADAAkAAAAAAAAABCA7UEkAAAAY29taWMvcGFnZXMvCgAgAAAAAAABABgAM6GA0m113QEAAAAAAAAAAAAAAAAAAAAAUEsBAj8DMwABAGMALE9wXQAAAAAxAAAAaAEAABIALwAAAAAAAAAggKSBTgAAAGNvbWljL3BhZ2VzLzEwLnBuZwoAIAAAAAAAAQAYADOhgNJtdd0BAAAAAAAAAAAAAAAAAAAAAAGZBwACAEFFAQgAUEsBAj8DMwABAGMALE9wXQAAAAAdAAAACQAAABEALwAAAAAAAAAggKSBugAAAGNvbWljL3BhZ2VzLzIucG5nCgAgAAAAAAABABgAM6GA0m113QEAAAAAAAAAAAAAAAAAAAAAAZkHAAIAQUUBAABQSwECPwMzAAEAYwAsT3BdAAAAADcAAADCAQAAEAAvAAAAAAAAACCApIERAQAAY29taWMvcmVhZG1lLnR4dAoAIAAAAAAAAQAYADOhgNJtdd0BAAAAAAAAAAAAAAAAAAAAAAGZBwACAEFFAQgAUEsFBgAAAAAFAAUAAAIAAIEBAAAAAA==",
   aes256: "UEsDBBQAAAAAACxPcF0AAAAAAAAAAAAAAAAGAAAAY29taWMvUEsDBBQAAAAAACxPcF0AAAAAAAAAAAAAAAAMAAAAY29taWMvcGFnZXMvUEsDBDMAAQBjACxPcF0AAAAAOQAAAGgBAAASAAsAY29taWMvcGFnZXMvMTAucG5nAZkHAAIAQUUDCAA7Sd9nInriJHJiKfFPM6H6pNd6vvNkT8WUYgs3to/A/vDDapJNinND4aKs+6RatpL/Fo81JcRF4Z1QSwMEMwABAGMALE9wXQAAAAAlAAAACQAAABEACwBjb21pYy9wYWdlcy8yLnBuZwGZBwACAEFFAwAAB4DLhXinb2qJX5S9yZgukzueUic4ynNbRsAzAzqGSX4jtZw2KVBLAwQzAAEAYwAsT3BdAAAAAD8AAADCAQAAEAALAGNvbWljL3JlYWRtZS50eHQBmQcAAgBBRQMIABOLIuy+YzsarrfFuVaV7/ePpnxnNqMhgpr09p/Eqc1G2i6pzDNbGOUJoYSJs+NnKJU26LnIxvPjvYnj010ASVBLAQI/AxQAAAAAACxPcF0AAAAAAAAAAAAAAAAGACQAAAAAAAAAEIDtQQAAAABjb21pYy8KACAAAAAAAAEAGAAzoYDSbXXdAQAAAAAAAAAAAAAAAAAAAABQSwECPwMUAAAAAAAsT3BdAAAAAAAAAAAAAAAADAAkAAAAAAAAABCA7UEkAAAAY29taWMvcGFnZXMvCgAgAAAAAAABABgAM6GA0m113QEAAAAAAAAAAAAAAAAAAAAAUEsBAj8DMwABAGMALE9wXQAAAAA5AAAAaAEAABIALwAAAAAAAAAggKSBTgAAAGNvbWljL3BhZ2VzLzEwLnBuZwoAIAAAAAAAAQAYADOhgNJtdd0BAAAAAAAAAAAAAAAAAAAAAAGZBwACAEFFAwgAUEsBAj8DMwABAGMALE9wXQAAAAAlAAAACQAAABEALwAAAAAAAAAggKSBwgAAAGNvbWljL3BhZ2VzLzIucG5nCgAgAAAAAAABABgAM6GA0m113QEAAAAAAAAAAAAAAAAAAAAAAZkHAAIAQUUDAABQSwECPwMzAAEAYwAsT3BdAAAAAD8AAADCAQAAEAAvAAAAAAAAACCApIEhAQAAY29taWMvcmVhZG1lLnR4dAoAIAAAAAAAAQAYADOhgNJtdd0BAAAAAAAAAAAAAAAAAAAAAAGZBwACAEFFAwgAUEsFBgAAAAAFAAUAAAIAAJkBAAAAAA==",
 };
+
+/** A stored ZIP's files packed again as the original painting app packs its .kra: in their order, "mimetype" stored, every other file deflated. */
+export function deflatedZip(zip: Buffer): Buffer {
+  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = zip.readUInt16LE(end + 10);
+  const files: Array<{ name: Buffer; data: Buffer }> = [];
+  for (let p = zip.readUInt32LE(end + 16), i = 0; i < count; i++) {
+    const size = zip.readUInt32LE(p + 20), nameLen = zip.readUInt16LE(p + 28), at = zip.readUInt32LE(p + 42);
+    const start = at + 30 + zip.readUInt16LE(at + 26) + zip.readUInt16LE(at + 28);
+    files.push({ name: zip.subarray(p + 46, p + 46 + nameLen), data: zip.subarray(start, start + size) });
+    p += 46 + nameLen + zip.readUInt16LE(p + 30) + zip.readUInt16LE(p + 32);
+  }
+  const locals: Buffer[] = [], dir: Buffer[] = [];
+  let offset = 0;
+  for (const f of files) {
+    const method = f.name.toString() === "mimetype" ? 0 : 8, packed = method ? deflateRawSync(f.data) : f.data, crc = crc32(f.data);
+    const head = (sig: number, size: number): Buffer => {
+      const b = Buffer.alloc(size);
+      b.writeUInt32LE(sig, 0);
+      return b;
+    };
+    const l = head(0x04034b50, 30);
+    l.writeUInt16LE(20, 4);
+    l.writeUInt16LE(method, 8);
+    l.writeUInt16LE(33, 12); // (1 January 1980)
+    l.writeUInt32LE(crc, 14);
+    l.writeUInt32LE(packed.length, 18);
+    l.writeUInt32LE(f.data.length, 22);
+    l.writeUInt16LE(f.name.length, 26);
+    const c = head(0x02014b50, 46);
+    c.writeUInt16LE(20, 4);
+    c.writeUInt16LE(20, 6);
+    c.writeUInt16LE(method, 10);
+    c.writeUInt16LE(33, 14);
+    c.writeUInt32LE(crc, 16);
+    c.writeUInt32LE(packed.length, 20);
+    c.writeUInt32LE(f.data.length, 24);
+    c.writeUInt16LE(f.name.length, 28);
+    c.writeUInt32LE(offset, 42);
+    locals.push(l, f.name, packed);
+    dir.push(c, f.name);
+    offset += 30 + f.name.length + packed.length;
+  }
+  const cd = Buffer.concat(dir), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0);
+  e.writeUInt16LE(files.length, 8);
+  e.writeUInt16LE(files.length, 10);
+  e.writeUInt32LE(cd.length, 12);
+  e.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, e]);
+}

@@ -1,5 +1,291 @@
 # Changelog
 
+## 1.4.530 — Saving a .kra made in the original works (2026-12-27)
+
+- **Fixed:** in the painting tool, saving a `.kra` made in the original (after painting on it) failed with "is compressed; only archives exported by canvast can be imported": the backup kept on saving (`name~`) read the file as it was with the reader of canvast's own backups, which takes only files canvast wrote. It now reads it as opening a painting does, so the save, its backup and its autosave copy work for the original's files too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting-host.ts: `keepCopy` (backups, autosave copies) and `keepBeside` (a new file the same as another) put the file's name inside with `nameInside`, which reads the parts with `openArchive` (stored or deflated) in their order (mimetype first), instead of `readZip`, which refuses deflated entries. The picture/autosave/backup test opens a `.kra` repacked deflated (`deflatedZip` in `tests/e2e/zips.ts`), paints, saves, checks its backup and opens it again.
+
+## 1.4.529 — Undo and redo draw only what changed when masks are there (2026-12-27)
+
+- **Fixed:** in the painting tool, undo and redo in a painting with masks draw again only where the step changed; every mask was counted as changed, so each undo drew the whole painting again with all its filters (about 30 s on a big file), and kept the masks' squares once more each time ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `restore`: the squares before the step are taken from every layer and mask (`walk`), not `all()` (layers only): each mask's squares were diffed against nothing and held again without being let go. The merge-down test checks an undo finds only the layer painted changed (`painting().under.drawn`).
+
+## 1.4.528 — No quick preview copy for very big files (2026-12-27)
+
+- **Fixed:** in the painting tool, a very big file (its layers holding more than about 256 MB of pixels) has no quick preview for big brushes: making its small copy drew every layer at once and stopped the stroke for many seconds, longer than the preview saves; its strokes catch up with the pen as a small brush's do ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `previewCopyLater` returns null past `PREVIEW_MOST` (the layers' current squares, 256 MB): on the big-file bench the copy's `smallCopy` (each layer drawn small, its squares made) took 13.7 s before its bands.
+
+## 1.4.527 — Locked layers are not deleted; masks can be locked (2026-12-27)
+
+- **Fixed:** in the painting tool, a locked layer or mask is not deleted, as the original's: Delete says it is locked, and with several picked, one locked among them keeps them all ([The Painting view](MANUAL.md#the-painting-view)).
+- **Added:** in the painting tool, a mask's row in the Layers panel has its lock, as the original's: a locked mask is not painted on, moved or deleted. The lock is kept in the original's file and in canvast's ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `deleteLayer` and `deleteLayers` refuse locked nodes (the original's `canModifyLayers`). layers-panel.ts shows the lock on mask rows (the original's `KisBaseNode::sectionModelProperties` gives every node visible and locked). kra.ts writes and reads a mask's `locked`; ora.ts keeps it in the masks' JSON. Extended the layers test (Delete of a locked layer) and the Layers panel test (a mask's lock).
+
+## 1.4.526 — A big brush's quick preview no longer stops the stroke (2026-12-27)
+
+- **Fixed:** in the painting tool, the quick preview of a big brush falling behind the pen is made while the app is free, a part at a time, and shown once it is ready; on a big file it was made at once and stopped the stroke for many seconds. A file whose filters read round each pixel paints without that preview, as small brushes do ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `previewCopyLater`: the small copy made unready (`remade`/`smallCopy` take `later`) and drawn by `ready(false)` in bands (null when `wide()`); app.ts `startPreview` starts it, waits for it (`pv.ready`), and lets a copy of an earlier `revision` go. Found on the big-file bench (masks, filter masks and filter layers at 6000 × 4000): a long stroke's 20 s stop was `startPreview` → `previewCopy` → `smallCopy`.
+
+## 1.4.525 — Move and transform the selection itself (2026-12-27)
+
+- **Fixed:** in the painting tool, with the selection's own row picked in the Layers panel (Show Global Selection Mask), the Move tool moves the selection itself and the Transform tool transforms it, as the original's, each one step to undo; they moved the layer under it instead ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed before release:** in the painting tool, undoing the first stroke on a fill or filter layer shows it everywhere again; the picture was still not drawn again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `shiftLayer` and `transformLayer` take the selection's id (`SELECTION_NODE`): "Move Selection" and "Transform Selection" steps. app.ts `startMove`/`dragMove`/`endMove` and `transformStart`/`transformPreview`/`transformRestore` move or transform `p.selection` while `p.onSelection` (`moving.sel`, `tf.selEdit`). engine.ts `lookBox` counts whether a layer has its own squares in its look. Extended the Select menu test (the Move tool and a transform on the selection's row); the Edit menu test copies from a mask before another program's picture is on the clipboard.
+
+## 1.4.524 — Undo on a painted fill layer, and the layer just picked (2026-12-27)
+
+- **Fixed before release:** in the painting tool, undoing the first stroke on a fill or filter layer shows it everywhere again at once; the picture was not drawn again ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, a command right after another layer or mask is picked (Copy, Cut, Merge, Delete of the picked layers) works on that one; it could still use the layers picked before, until the Layers panel was drawn again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `look`: whether a layer has squares of its own is part of its look (a fill or filter layer given its own pixels, or back without them on undo, is drawn again). layers-panel.ts `picked()` gives the active layer alone when it is not among those picked, as the list draws it.
+
+## 1.4.523 — Cut and copy from a mask (2026-12-27)
+
+- **Fixed:** in the painting tool, Cut and Copy work on a mask with a selection, as the original's: its greys are taken and paste as a layer, and a cut hides the mask there. They said to pick a layer to cut or copy from ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- edit-ops.ts `cutCopyPixels`: each picked mask's pixels become a paint layer of the clip (and part of its picture), as `clipLayers` leaves masks out. Extended the Edit menu test (copy, paste and cut on a transparency mask).
+
+## 1.4.522 — Fill and filter layers can be painted on (2026-12-27)
+
+- **Fixed:** in the painting tool, a fill layer or a filter layer can be painted on, as the original's, to show it only in places: black or the eraser hides it there, white shows it, with the brushes and every tool that changes pixels; the Move tool moves where it shows. It said to convert it to a paint layer. Where it shows is saved in the original's file and in canvast's, and a file of the original whose fill or filter layer was painted on opens the same way (it opened as a transparency mask on it) ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `ownPixels` gives a fill or filter layer its own pixels (white) the first time it is painted on (`begin`, ops.ts `editable`); `layerImage` shows it by their grey times alpha, as a transparency mask's; `whyNotPaint` lets it be painted. kra.ts writes and reads them as the layer's own `pixelselection`; ora.ts and file.ts keep them as `data/<id>s.png` (`own`). ops.ts `outsideOf` gives them their outside colour too. Extended the Layers panel test (a stroke on a fill layer, undone).
+
+## 1.4.521 — Undo back to the saved painting clears its mark (2026-12-27)
+
+- **Fixed:** in the painting tool, the * on a painting's tab follows the undo history, as the original's: undoing back to where it was saved or opened takes the * away, and a redo or a new change brings it back. A new change made after undoing past that point keeps the * until the next save. The * stayed after every undo ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts keeps `savedAt` (the painting and its `revision` when saved or opened) per tab; undo, redo, the Undo History step and a crop undone or redone set `unsaved` from it. Changes the history does not hold (reference image looks, assistant colours, the grid and guides' look, compositions, a painting's pies, an autosave copy opened) drop it with `outside()`, so the mark then stays. Extended the save test (undo, redo, a change after undoing past the save).
+
+## 1.4.520 — Select opaque, Flatten layer and filter masks from layers (2026-12-27)
+
+- **Fixed:** in the painting tool, Select opaque works on every kind, as the original's: on a mask it selects where the mask shows, and on a group or a fill, filter, clone, file or vector layer what it shows; it selected nothing ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, **Flatten layer** on a paint layer with masks puts the masks into its pixels (its local selections stay); it said the layer was a paint layer already ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, Convert › **To filter mask** keeps the layer's greys as where the filter works, as the original's, so it can be painted on; the layer's pixels were thrown away and the filter worked everywhere ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `selectOpaque`: a paint layer's own canvas, a mask's grey times alpha (`shownOf`; a selection mask its alpha), else `layerPicture`. `toPaintLayer` takes a paint layer with masks other than local selections ("Flatten Layer"). `toMask` gives a filter mask the greys as a transparency mask's. Extended the Select opaque test. The Move tool and Layers panel tests of 1.4.518 and 1.4.519 are rerun with it.
+
+## 1.4.519 — Masks can be dragged to another layer (2026-12-27)
+
+- **Fixed:** in the painting tool, a mask can be dragged in the Layers panel, as the original's: onto another layer, it becomes that layer's mask; above or below another mask, it changes their order. Masks could not be dragged at all ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, **Move up** on a layer's top mask (or **Move down** on its lowest) leaves it where it is; it was moved out of its layer into the list of layers, where it was no longer drawn ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `moveLayers` sends masks to `moveMasks` (onto a layer, or beside a mask in its layer's list); `moveLayer` stops a mask at either end of its list. layers-panel.ts `dropAt` takes the dragged ids: masks drop onto any layer row or beside a mask row, layers never on a mask row. Extended the Layers panel test (a mask dragged onto another layer, Move up at the top). The Move tool test reads green for its red clone.
+
+## 1.4.518 — The Fill tool, Clear and filters work on masks (2026-12-27)
+
+- **Fixed:** in the painting tool, a transparency, filter or selection mask can be changed with every tool that changes pixels, as the original's: the Fill tool, the gradient, the shape tools, Enclose and fill, Fill with colour or pattern, Stroke Selection, Clear (`Delete`) and the Filter menu (a blur softens the mask's edge). They said "You cannot use this tool with the selected layer type" or "Pick a paint layer"; only the brushes worked ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `editable` takes a mask that keeps pixels (not a colorize mask) as well as a paint layer; edit-ops.ts `fillSelection`, filters.ts `applyFilter` and the app's `filter` command use it instead of their own paint-only checks. Extended the Layers panel test (Clear and Fill on a transparency mask). Tests: the clone move and the merged look are read once the painting is drawn again (`expect.poll`), and the merge check drops its selection after undoing.
+
+## 1.4.517 — Merge down keeps what shows (2026-12-27)
+
+- **Fixed:** in the painting tool, Merge down keeps what the two layers show, as the original's: the top layer's masks and style are kept in what it merges (what a mask hid stays hidden; they were dropped), the lower layer's masks no longer cut into the paint merged in (they are kept in what it showed, its local selections stay), and any kind of layer merges down, a group, a fill, filter, file, clone or vector layer, or onto one (they were refused) ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `mergeDown`: the top layer's `layerPicture` (clipped to the lower layer when it inherits alpha, its style through `drawStyled`) drawn with its blend and opacity; the lower layer keeps its own pixels when it is a paint layer with no masks but local selections and no style, else it becomes a paint layer of its `layerPicture` with its name, visibility, opacity, blend, label and local selections. Extended the layers test; the Move tool test's clone moved inside the painting.
+
+## 1.4.516 — The Move tool moves clone and file layers (2026-12-27)
+
+- **Fixed:** in the painting tool, the Move tool moves a clone layer and a file layer, as the original's: where it shows its picture changes, as one step, inside a moved group too (a clone of a layer moved with it follows that layer, not moved twice). It said they were locked. A file layer's place is saved in the original's file and read from it ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `placedNodes`: the clone and file layers a move changes by `cloneAt` (now also a file layer's place), used by `shiftLayer` and app.ts `startMove`/`dragMove`/`endMove`. engine.ts `layerImage` draws a file layer at its place, and `groupKey` holds `cloneAt`. kra.ts writes and reads a file layer's `x`/`y`. The Transform tool test expects its box one pixel round the smoothed edge; the Move tool test has a clone layer moved.
+
+## 1.4.515 — The Transform tool edits a transform mask (2026-12-27)
+
+- **Fixed:** in the painting tool, the Transform tool works on a transform mask, as the original's: with the mask picked, its box goes round what the layer shows and starts from the mask's move as it is; moving, turning, scaling, slanting or a perspective is shown as you go and kept in the mask as one step, the layer's pixels untouched. It said the mask was locked, and the mask could only be changed by numbers in its properties ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts `maskTransformStart` and `maskMoveOf`: a transform mask's `transform` read into the tool's free args and perspective and written back (a perspective after the move goes in `persp` in place of the turn, as `moveMatrix` reads it); the preview sets the mask's move without a step, Escape puts it back, Enter keeps it with `setLayer` ("Transform"). Warp, Cage, Liquify and Mesh, and a box turn from the original's file, are refused with a message. Extended the Transform tool test; the Move tool test now expects the locked layer's refusal instead of failing on it.
+
+## 1.4.514 — Masks move with the Move and Transform tools (2026-12-27)
+
+- **Fixed:** in the painting tool, the Move and Transform tools work on masks, as the original's: a filter, transparency or selection mask picked in the Layers panel moves or transforms alone, and a layer moved or transformed takes its masks with it (a group: every layer and mask in it). They said a mask was locked, and a moved layer left its masks behind. What a move uncovers in a mask keeps its colour outside, white or black ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, a locked group is no longer moved or transformed through its unlocked layers, and a layer that cannot be moved says why (locked, or a file or clone layer that needs a transform mask) instead of "locked" ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `pixelNodes` is the one rule for what a tool that moves pixels changes (a layer, its masks, all a group holds, locked ones left out); the Move tool (app.ts `startMove`, ops.ts `shiftLayer`), the Transform tool (app.ts `transformStart`, ops.ts `transformLayer`) and the Layer › Transform rows (image-ops.ts `canvasesOf`) all use it. `whyNoPixels` says why none was found. `outsideOf` reads a mask's colour outside (its corners'), which `shiftPixels` and `transformPixels` lay where a whole move uncovers it. The Transform tool's box is round the layers' paint, round a mask's grey only when a mask is transformed alone. Extended the Move tool test in painting.spec.ts.
+
+## 1.4.513 — Big files keep twice as much filter work (2026-12-27)
+
+- **Fixed:** in the painting tool, a big file with many filters and masks keeps twice as much of their work ready, so the first stroke on another layer no longer pauses for many seconds, and showing or hiding a part of the painting is several times quicker, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `MASKED_MOST` 1024 → 2048 squares of 256 px (512 MB at most). Bench compare on one runner (bench/cmp-masked-2048 against 1.4.512): first stroke 4.3 s, longest stop 1.6 s (were 28.6 s and 12.3 s); hiding the groups part 9.1 s (61.2 s), the passthrough part 8.9 s (28.1 s); highest memory 9.0 GB (10.4 GB).
+
+## 1.4.512 — Styled layers give their memory back at once (2026-12-27)
+
+- **Fixed:** in the painting tool, a layer with a style (shadow, glow, stroke, overlays) gives back the memory of the pictures it is drawn with as soon as it is drawn; they were left for the browser to clean up later, so painting on a big file with many styled layers could fill the memory and close the app ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- layer-style.ts `drawStyled`: every canvas made while it draws (`newCanvas`) is freed (width and height 0) when it ends; `fillPicture` called on its own keeps its canvas. Found with the big-file bench's memory by process: the page's renderer went from 8.5 to 14.9 GB in one stroke on a runner with less memory.
+
+## 1.4.511 — Filter pieces read a row at a time (2026-12-27)
+
+- **Fixed:** in the painting tool, the smaller filter pieces of a big file are read from the picture a row at a time instead of one by one, so redrawing all of a big file after hiding a part is not slowed by their number, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `maskedKept`: the missing squares are read with one `getImageData` per row of squares and each put from it (`putImageData` with its part), the same bytes as one read per square; hiding the groups part measured 78 s on 1.4.510 against 43 s on 1.4.509.
+
+## 1.4.510 — Big files keep their filter work in smaller pieces (2026-12-27)
+
+- **Fixed:** in the painting tool, a big file with many filters and masks keeps their work in smaller pieces, four times as many in the same memory, so a stroke works out only what it reaches and showing or hiding a layer redraws about twice as fast, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts: `MASKED_SQ` 512 → 256 and `MASKED_MOST` 256 → 1024 (the same 256 MB). Measured on the big-file bench (bench/kra-masked256 against bench/kra-509): strokes after a change stop 3.2–3.6 s (were 4.3–13.8 s), hiding a part 18–19 s (were 33–44 s), on a slower runner.
+
+## 1.4.509 — Wet brushes mix in passes again (2026-12-27)
+
+- **Fixed:** in the painting tool, smudge brushes mix their paint in separate passes again: mixing each spot in one go, tried in the last versions, measured slower for big wet brushes ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: the one-pass path removed (its unit test with it); the base and steps are mixed over the whole dab by `mixAll`, then laid in, as in 1.4.501. engine.ts `sheetsOut`/`sheetsMost` count sheets of the painting's size in use (debug `painting().under`), for the big-file bench.
+
+## 1.4.508 — Wet brushes mix in one go without slowing down (2026-12-27)
+
+- **Fixed:** in the painting tool, the one-go mixing of smudge brushes is written out for the usual ways paint is mixed, so it is quicker than mixing in several passes, with the same paint; the first version of it was slower than before for big wet brushes ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: the one-pass path works the copy and over steps inline on four numbers, each rounded to 32 bits as `mixAll` keeps them (`Math.fround`); another mode takes the passes over the whole dab. `mixOne` removed.
+
+## 1.4.507 — Big files give back their drawing sheets at once (2026-12-27)
+
+- **Fixed:** in the painting tool, the sheets of the painting's size used while a big file is drawn give their memory back as soon as they are done, beyond the few kept for the next drawing; they were left for the browser to clean up later, so drawing a big file with many groups could hold gigabytes and close the app ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `give`: a sheet past the eight kept is freed (`freeCanvas`) instead of dropped; `layerPictureNow` frees its sheet of what is under the layer.
+
+## 1.4.506 — An opened file keeps what is under the painted layer (2026-12-27)
+
+- **Fixed:** in the painting tool, a file just opened keeps what is under the layer painted on (and inside its groups) while it is drawn, as it was meant to; it was dropped once the file was shown, so a big file was drawn a second time while the app rested after opening, holding the pointer ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `seedUnder`: any drawing of the painting or of a group holding the painted layer fills the squares of what is kept under it that it gets right (inside the box, clear of its sides by the filter layers' reach under it); `ready` no longer counts a new look after its bands. `underMade` counts squares drawn for it alone; the OpenRaster reload test expects none after opening.
+
+## 1.4.505 — Wet brushes lay their paint in one go everywhere (2026-12-27)
+
+- **Fixed:** in the painting tool, a smudge brush mixes its paint and lays it in one go on any single layer, and keeps the shape of its tip from one touch to the next when nothing about it changed, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: the one-pass path also takes a base of its own (the paint where the last dab was, or one colour) for any one layer written; the unit test compares it with two layers written.
+- engine.ts `colourSmudge`: the mask is the last dab's when it comes from the same kept box (`boxKept`), sharpened the same way, with no texture and no selection.
+
+## 1.4.504 — The speed bench counts the filter work made again (2026-12-27)
+
+### For developers
+
+- engine.ts `maskedMade` counts the squares of masked layers and groups made; the debug hook's `painting().under` gives it, and the big-file bench prints `under` (kept under the painted layer, used, inner, masked made) after each step.
+
+## 1.4.503 — Wet brushes reuse their shape's memory (2026-12-27)
+
+- **Fixed:** in the painting tool, a big smudge brush keeps the memory for its tip's shape from one dab to the next instead of asking for new memory at every dab, so long strokes with big wet brushes pause less ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `colourSmudge`: the dab's mask is a view of one kept buffer (`smudgeM`), fully written each dab and not kept after it.
+
+## 1.4.502 — Wet brushes mix their paint in one go (2026-12-27)
+
+- **Fixed:** in the painting tool, a smudge brush that takes its paint from the layer it paints on reads, mixes and lays each pixel in one go, only where its tip reaches, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: what a dab lays in is a base and mixing steps; when the only layer written is the one read and the dab is copied in, each pixel under the tip is read, mixed (`mixOne`, `mixAll`'s arithmetic in four 32-bit numbers) and laid in one pass; `painting-colour-smudge.test.ts` checks it against the passes over a second layer, every engine and mix, to the bit.
+
+## 1.4.501 — Big smudge brushes work out their shape once (2026-12-27)
+
+- **Fixed:** in the painting tool, a big smudge or clone brush works out the shape of its tip once and keeps it while each dab is the same shape at the same place in its pixels, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- native-dab.ts `nativeBox`: with one sample a pixel and the box and the tip's middle on whole and half pixels, every pixel's offset from the middle is exact, so the last box is kept by its tip, size, offset, turn and flips and given again; `painting-native-dab.test.ts` checks a box kept and one far away against the tip's own reading.
+
+## 1.4.500 — Groups keep what is under the painted layer on the way too (2026-12-27)
+
+- **Fixed:** in the painting tool, a group holding the layer painted keeps the layers under it from the whole drawing of the file, as the painting does, so a big file is not drawn a second time while the app rests after it opens ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `layerImageOwn`: a group drawn over the whole painting, holding the active layer, fills its `innerFor` level on the way (its layers under the active one, then the rest).
+
+## 1.4.499 — A stroke on a big file ends without redrawing all of it (2026-12-27)
+
+- **Fixed:** in the painting tool, a stroke kept, an undo or a redo on a file with many filters and masks draws again only as far round as the layers that see it carry the change; it counted every filter of the file, so the end of each stroke drew most of the picture again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts: `change` and `restore` pass the layers whose pixels changed to `redraw` → `recompose(box, false, ids)`; `readersOf` takes several layers (each must be one of the painting's, else every layer counts).
+
+## 1.4.498 — The desktop app's helpers start with the painting (2026-12-27)
+
+- **Fixed:** in the desktop app, the painting's helpers on the other cores start as soon as the painting tool opens, not at the first big dab: the first strokes are shared too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- dab-pool.ts: the pool is made once `nativeReady` (native-dab.ts) resolves; `dabHelpers` reads it without making it. The desktop test checks the helpers are ready before any dab.
+
+## 1.4.497 — Strokes on big files with clone layers draw only where they show (2026-12-27)
+
+- **Fixed:** in the painting tool, a file with clone layers no longer draws most of the picture again at each step of a stroke: only the clones of what the stroke changes count ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `readersOf`: a clone of a layer that sees the change starts it again where it shows (up to eight rounds, else every layer counts); a clone anywhere no longer makes every layer count. Test 146: a stroke on a cloned layer shows at its clone as the whole painting drawn again.
+
+## 1.4.496 — A big file answers the pointer once it has opened (2026-12-27)
+
+- **Fixed:** in the painting tool, once a file is drawn whole (opened, a layer shown or hidden), what is under the layer painted is kept from that drawing, not drawn a second time while the app rests; on a big file that second time held the pointer for a long while after it opened ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `composeInto`: a whole drawing with no kept picture under the painted layer keeps it on the way (the background and the layers under drawn, copied into `under`, every block marked done, then the rest).
+
 ## 1.4.495 — Strokes on big files draw only where they show (2026-12-27)
 
 - **Fixed:** in the painting tool, a stroke on a file with many filters and masks draws again only as far round as the layers that see it carry it; every filter of the file was counted, so each step drew most of the picture again ([The Painting view](MANUAL.md#the-painting-view)).

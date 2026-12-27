@@ -49,6 +49,9 @@ async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
   for (const n of p.all()) {
     const c = n.kind === "paint" ? p.pictureOf(n.id) : n.kind !== "group" ? p.layerPicture(n.id) : undefined;
     if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
+    // (a fill or filter layer's own pixels, where it shows)
+    const own = n.kind !== "paint" && n.tiles ? p.pictureOf(n.id) : undefined;
+    if (own) parts.push({ name: layerFile(`${n.id}s`), data: await png(own) });
     for (const m of n.masks ?? []) {
       const mc = m.tiles ? p.pictureOf(m.id) : undefined;
       if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });

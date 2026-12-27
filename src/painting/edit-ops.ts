@@ -43,15 +43,26 @@ const boxOf = (c: Canvas): PixelClip["box"] => exactBounds(devOfCanvas(c));
 export function cutCopyPixels(p: Painting, ids: readonly string[], o: { cut: boolean; sharp: boolean }): { clip: PixelClip; done: Done } | null {
   const sel = p.selection;
   if (!sel) return null;
-  const base = clipLayers(p, ids);
+  // (a mask picked gives its pixels, its greys, as a layer of its own, as the original's copy of a mask)
+  const picked = ids.map((id) => p.find(id)?.node).filter((n): n is LayerMeta => !!n);
+  const maskNodes = picked.filter((n) => n.kind === "mask" && p.canvases.has(n.id));
+  const base = clipLayers(p, ids) ?? (maskNodes.length ? { nodes: [], pics: new Map<string, Canvas>() } : null);
   if (!base) return { clip: { nodes: [], pics: new Map(), merged: makeCanvas(p.width, p.height), box: null }, done: no("Pick a layer to cut or copy from.") };
-  const masks = new Set<string>();
-  for (const id of ids) if (p.find(id)?.node.mask) masks.add(id);
+  const masks = new Set(maskNodes.map((n) => n.id)), fromMasks: Canvas[] = [];
+  for (const m of maskNodes) {
+    const n: LayerMeta = { id: newId("l"), name: m.name, kind: "paint", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
+    const c = makeCanvas(p.width, p.height);
+    ctxOf(c).drawImage(p.canvases.get(m.id)!, 0, 0);
+    base.pics.set(n.id, c);
+    base.nodes.push(n);
+    fromMasks.push(c);
+  }
   const walk = (n: LayerMeta, f: (m: LayerMeta) => void): void => (f(n), n.masks?.forEach((m) => walk(m, f)), n.children?.forEach((m) => walk(m, f)));
   for (const n of base.nodes) walk(n, (m) => void (m.kind !== "mask" && base.pics.has(m.id) && trim(base.pics.get(m.id)!, sel, o.sharp)));
   const keep = new Set<string>();
   for (const n of base.nodes) walk(n, (m) => keep.add(m.id));
   const merged = p.composeOnly((n) => keep.has(n.id) || ids.includes(n.id));
+  for (const c of fromMasks) ctxOf(merged).drawImage(c, 0, 0);
   trim(merged, sel, false);
   const clip: PixelClip = { ...base, merged, box: boxOf(merged) };
   if (!o.cut) return { clip, done: { ok: true, what: "Copy" } };
@@ -151,11 +162,9 @@ export function clipPicture(clip: PixelClip): Canvas | null {
  * alpha is locked. One step ("Flood Fill Layer").
  */
 export function fillSelection(p: Painting, id: string, colour: string | CanvasPattern, opacity: number, blend: BlendMode): Done {
-  const f = p.find(id);
-  if (!f) return no("There is no such layer.");
-  if (f.node.kind !== "paint") return no("Pick a paint layer.");
-  if (f.node.locked) return no(`“${f.node.name}” is locked.`);
-  const c = p.canvases.get(id)!, n = f.node;
+  const why = editable(p, id);
+  if (why) return no(why);
+  const c = p.canvases.get(id)!, n = p.find(id)!.node;
   p.change("Flood Fill Layer", () => {
     const t = makeCanvas(p.width, p.height), tx = ctxOf(t);
     if (p.selection) {
