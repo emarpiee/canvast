@@ -365,13 +365,15 @@ const poolScratch = (k: number, len: number): Float32Array<ArrayBuffer> => {
 export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonly ExactPixels[], dab: SmudgeDab, alphaLocked: boolean, dulled: Float32Array): void {
   const { dst, src, mask, colour, opacity, smudgeRate } = dab;
   const n = dst.w * dst.h;
-  // (one layer written and copied in: the dab mixed and laid by the compiled code, its pixels in its memory from the start)
-  const room = !alphaLocked && targets.length === 1 && !(e.legacy && !e.smearAlpha) ? smudgeRoom(n) : null;
-  const scratch = (k: number, len: number): Float32Array => (room ? room.slots[k]!.subarray(0, len) : poolScratch(k, len));
   const smearOp: Composite = e.legacy || e.smearAlpha ? copyOp : overOp;
   const colourRateOpacity = e.legacy
     ? clamp01(Math.max(1 - dab.maxSmudgeRate, 0.2) * dab.colourRate * opacity)
     : dab.colourRate * dab.colourRate * opacity;
+  // (one layer written and copied in, mixed only by copying and putting over: the dab mixed and laid by the compiled code, its pixels in
+  // its memory from the start; another mode of the paint colour is mixed in JavaScript, with nothing made for the compiled code)
+  const plain = colourRateOpacity <= 0 || e.colourOp === copyOp || e.colourOp === overOp;
+  const room = plain && !alphaLocked && targets.length === 1 && !(e.legacy && !e.smearAlpha) ? smudgeRoom(n) : null;
+  const scratch = (k: number, len: number): Float32Array => (room ? room.slots[k]!.subarray(0, len) : poolScratch(k, len));
   if (e.dulling) sampleColour(source, src, dab.radius, e.legacy ? null : mask, dulled);
   const dullingRate = e.legacy ? 1 : 0.8 * smudgeRate * opacity;
   // (one colour over the whole dab: its four numbers, then what is filled copied after itself, doubling: a few copies, not one a pixel)
