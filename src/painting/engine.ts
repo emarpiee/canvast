@@ -1762,12 +1762,20 @@ export class Painting {
       this.underUsed++;
       this.drawStack(x, this.nodes.slice(kept.i), b);
     } else {
-      this.fillBackground(x, b);
-      // (the painting drawn: what is under the painted layer kept on the way where this drawing gets it right, so it is not drawn a second
-      // time while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
       const at = this.keepId ?? this.held?.top ?? this.active, u = at ? this.underFor(at, true) : null;
-      if (u && this.seedUnder(x, u, b, this.nodes)) this.drawStack(x, this.nodes.slice(u.i), b);
-      else this.drawStack(x, this.nodes, b);
+      if (u && this.blocksIn(b).every((q) => u.done.has(`${q.x0},${q.y0}`))) {
+        // (what is under the active layer already kept over all of the box, as at a stroke's end: drawn from it, then the layers over it,
+        // as a stroke's step draws them: the same pixels)
+        x.drawImage(u.canvas, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+        this.underUsed++;
+        this.drawStack(x, this.nodes.slice(u.i), b);
+      } else {
+        this.fillBackground(x, b);
+        // (the painting drawn: what is under the painted layer kept on the way where this drawing gets it right, so it is not drawn a
+        // second time while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
+        if (u && this.seedUnder(x, u, b, this.nodes)) this.drawStack(x, this.nodes.slice(u.i), b);
+        else this.drawStack(x, this.nodes, b);
+      }
     }
     x.restore();
   }
