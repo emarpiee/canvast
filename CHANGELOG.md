@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.568 — The opened-picture save test steadied (2026-12-28)
+
+### For developers
+
+- The test of saving an opened picture paints again before **Replace file**: the first painting went into the copy only.
+
 ## 1.4.567 — A hidden painting's files stay hidden (2026-12-28)
 
 - **Fixed before release:** everything Painting saves or makes from a hidden item's painting (Save As, versions, backups, autosave copies, exports, timelapse, a copy of the painting) is a hidden item too; hidden autosave copies are not named in **Recover paintings?** ([The Painting view](MANUAL.md#the-painting-view))

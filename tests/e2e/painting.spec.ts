@@ -4222,6 +4222,10 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docClose", { discard: true });
     await command(p, "painting.open", { hash: first });
     await expect.poll(async () => (await state(p)).name).toBe("red dot.png");
+    // (the blue half is only in the copy: painted again, so the replaced picture holds it)
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 20, h: 30 } });
+    await command(p, "painting.fill", { colour: "#0000ff" });
+    await command(p, "painting.selectNone");
     await command(p, "painting.layerNew");
     await p.evaluate(() => window.__canvastDebug.paintingAutosave());
     saving = command(p, "painting.save");
