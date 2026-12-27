@@ -457,8 +457,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       // (the resource folder's brushes read while the last painting opens, not after it: a brush brought in paints at once even when a
       // big painting takes long to open; one listing of the library for both; and again when the folder named in Settings changes)
       const listing = session.catalog?.list().catch(() => undefined);
-      void readResources(made, listing).catch(() => null);
-      await openFirst(made, listing);
+      const opening = openFirst(made, listing);
+      // (begun once the open has the listing: the painting's own first step before the brushes')
+      void Promise.resolve(listing).then(() => readResources(made, listing)).catch(() => null);
+      await opening;
       settings.subscribe((k) => k === "painting.resources" && void readResources(made).catch(() => null));
       // commands: painting.showPanel (Tool options location, as the original's: in the toolbar, the Tool Options panel leaves its dock and opens from the bar's button)
       settings.subscribe((k) => k === "painting.toolOptionsPlace" && void commands.press("painting.showPanel", { panel: "toolOptions", on: settings.get("painting.toolOptionsPlace") !== "toolbar" }));
