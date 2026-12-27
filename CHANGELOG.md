@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.514 — Masks move with the Move and Transform tools (2026-12-27)
+
+- **Fixed:** in the painting tool, the Move and Transform tools work on masks, as the original's: a filter, transparency or selection mask picked in the Layers panel moves or transforms alone, and a layer moved or transformed takes its masks with it (a group: every layer and mask in it). They said a mask was locked, and a moved layer left its masks behind. What a move uncovers in a mask keeps its colour outside, white or black ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, a locked group is no longer moved or transformed through its unlocked layers, and a layer that cannot be moved says why (locked, or a file or clone layer that needs a transform mask) instead of "locked" ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `pixelNodes` is the one rule for what a tool that moves pixels changes (a layer, its masks, all a group holds, locked ones left out); the Move tool (app.ts `startMove`, ops.ts `shiftLayer`), the Transform tool (app.ts `transformStart`, ops.ts `transformLayer`) and the Layer › Transform rows (image-ops.ts `canvasesOf`) all use it. `whyNoPixels` says why none was found. `outsideOf` reads a mask's colour outside (its corners'), which `shiftPixels` and `transformPixels` lay where a whole move uncovers it. The Transform tool's box is round the layers' paint, round a mask's grey only when a mask is transformed alone. Extended the Move tool test in painting.spec.ts.
+
 ## 1.4.513 — Big files keep twice as much filter work (2026-12-27)
 
 - **Fixed:** in the painting tool, a big file with many filters and masks keeps twice as much of their work ready, so the first stroke on another layer no longer pauses for many seconds, and showing or hiding a part of the painting is several times quicker, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).

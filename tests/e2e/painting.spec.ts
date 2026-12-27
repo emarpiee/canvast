@@ -4336,6 +4336,37 @@ test.describe("the Painting view", () => {
     expect(await alpha(110, 170)).toBe(255);
     expect(await alpha(110, 120)).toBe(0);
     expect(await alpha(130, 120)).toBe(255);
+    // a filter mask moves with the Move tool, as the original's: what it uncovers takes its colour outside (black, made from a selection)
+    const layer = (await state(p)).active as string;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 100, w: 40, h: 40 } });
+    await command(p, "painting.maskNew", { mask: "filter", filter: { id: "invert", values: {} } });
+    await command(p, "painting.selectNone", {});
+    const mask = (await state(p)).active as string;
+    const grey = async (x: number, y: number, id = mask): Promise<number> => ((await pixel(p, x, y, id)) ?? [0, 0, 0, 0])[0]!;
+    expect(await grey(310, 110)).toBe(255);
+    const c = await screenOf(p, 310, 110), d = await screenOf(p, 310, 170);
+    await p.mouse.move(c.x, c.y);
+    await p.mouse.down();
+    await p.mouse.move(d.x, d.y, { steps: 6 });
+    await p.mouse.up();
+    expect(await grey(310, 170)).toBe(255);
+    expect(await grey(310, 110)).toBe(0);
+    expect(((await pixel(p, 310, 110, mask)) ?? [])[3]).toBe(255);
+    await command(p, "painting.undo");
+    expect(await grey(310, 110)).toBe(255);
+    // a layer moved or transformed takes its masks with it; a mask made over everything stays white where it is uncovered
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    const all = (await state(p)).active as string;
+    await command(p, "painting.layerShift", { layer, dx: 60, dy: 0 });
+    expect(await grey(370, 110)).toBe(255);
+    expect(await grey(310, 110)).toBe(0);
+    expect(await grey(5, 5, all)).toBe(255);
+    await command(p, "painting.transform", { layer, matrix: [1, 0, 0, 1, 0, 40] });
+    expect(await grey(370, 150)).toBe(255);
+    // a locked layer keeps its masks where they are
+    await command(p, "painting.layerSet", { layer, locked: true });
+    await command(p, "painting.layerShift", { layer, dx: 30, dy: 0 });
+    expect(await grey(370, 150)).toBe(255);
   });
 
   test("panels under the pointer: a panel's key floats it at the pointer and puts it back; a long press puts it back on letting go; pinned with Ctrl+`, its key moves it between the pointer and its pinned place; the three settings", async ({ app }) => {

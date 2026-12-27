@@ -5,6 +5,7 @@
  * one before to go back to, as for a crop).
  */
 import { blendLayer } from "./composite-ops";
+import { pixelNodes } from "./ops";
 import { type Canvas, type LayerMeta, type Painting, ctxOf, makeCanvas, MAX_SIDE, newId } from "./engine";
 import { cut, devOf, exactBounds, filterById, mapRect, mirrored, offsetIn, transformDev, workerMatrix, type Dev, type FilterStrategy } from "./resample";
 
@@ -322,20 +323,8 @@ export function splitRects(w: number, h: number, horizontal: number, vertical: n
  * masks), locked ones left out; null: every layer of the painting (Transform All Layers).
  */
 function canvasesOf(p: Painting, ids: readonly string[] | null): Array<[string, Canvas]> {
-  const out = new Map<string, Canvas>();
-  const add = (n: LayerMeta): void => {
-    if (n.locked) return;
-    const c = p.canvases.get(n.id);
-    if (c && n.tiles) out.set(n.id, c);
-    n.children?.forEach(add);
-    n.masks?.forEach(add);
-  };
-  if (ids === null) p.nodes.forEach(add);
-  else for (const id of ids) {
-    const f = p.find(id);
-    if (f) add(f.node);
-  }
-  return [...out];
+  const nodes = ids === null ? p.nodes : ids.flatMap((id) => p.find(id)?.node ?? []);
+  return pixelNodes(p, nodes).map((id) => [id, p.canvases.get(id)!]);
 }
 
 /** Each canvas changed by `f` where it is; with a selection (unless `whole`), only its selected pixels, put back over the rest. */

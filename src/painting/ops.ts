@@ -1139,19 +1139,54 @@ export function selectionToLayer(p: Painting, cut: boolean): Done {
  * The layer's pixels moved by (dx, dy) px (a group's: each of its unlocked paint layers'), one step to undo. With a selection, only the
  * selected pixels move, and the selection with them. What goes past the edge is cut off.
  */
+/**
+ * What the Move and Transform tools and the Layer › Transform rows change of some layers, as the original's move: the pixels of each, of
+ * its masks and, in a group, of every layer and mask inside; a locked layer or group keeps all it holds.
+ */
+export function pixelNodes(p: Painting, nodes: readonly LayerMeta[]): string[] {
+  const out = new Set<string>();
+  const add = (n: LayerMeta): void => {
+    if (n.locked) return;
+    if (n.tiles && p.canvases.has(n.id)) out.add(n.id);
+    n.children?.forEach(add);
+    n.masks?.forEach(add);
+  };
+  nodes.forEach(add);
+  return [...out];
+}
+
+/** Why a tool that moves pixels (`what`: "moved", "transformed") finds none in a layer: it is locked, or of a kind that holds none. */
+export function whyNoPixels(n: LayerMeta, what: string): string {
+  if (n.locked) return `“${n.name}” is locked.`;
+  if (n.kind === "file" || n.kind === "clone") return `“${n.name}” cannot be ${what}; use a transform mask on it.`;
+  return `“${n.name}” has no pixels to be ${what}.`;
+}
+
+/**
+ * A mask's colour outside what it holds, as the original's mask has one (white when it was made over everything, black when made from a
+ * selection): its four corners' colour when they are one opaque colour, else none. What a move uncovers in it takes this colour.
+ */
+export function outsideOf(p: Painting, id: string): string | null {
+  const f = p.find(id), c = p.canvases.get(id);
+  if (f?.node.kind !== "mask" || !c) return null;
+  const x = ctxOf(c), w = c.width - 1, h = c.height - 1;
+  const at = [[0, 0], [w, 0], [0, h], [w, h]].map(([a, b]) => x.getImageData(a!, b!, 1, 1).data);
+  const [r, g, b, al] = at[0]!;
+  if (al !== 255 || !at.every((d) => d[0] === r && d[1] === g && d[2] === b && d[3] === 255)) return null;
+  return `rgb(${r},${g},${b})`;
+}
+
 export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
   dx = Math.round(dx);
   dy = Math.round(dy);
   if (!dx && !dy) return { ok: true };
-  const ids: string[] = [];
-  const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
-  add(f.node);
-  if (!ids.length) return no(`“${f.node.name}” is locked.`);
+  const ids = pixelNodes(p, [f.node]);
+  if (!ids.length) return no(whyNoPixels(f.node, "moved"));
   p.change("Move", () => {
     const sel = p.selection;
-    for (const i of ids) shiftPixels(p.canvases.get(i)!, sel, dx, dy);
+    for (const i of ids) shiftPixels(p.canvases.get(i)!, sel, dx, dy, undefined, sel ? null : outsideOf(p, i));
     if (sel) {
       const moved = makeCanvas(p.width, p.height);
       ctxOf(moved).drawImage(sel, dx, dy);
@@ -1171,13 +1206,11 @@ export function transformLayer(p: Painting, id: string, m: AnyMatrix): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
   if (flat(m)) return no("That transform squashes it flat.");
-  const ids: string[] = [];
-  const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
-  add(f.node);
-  if (!ids.length) return no(`“${f.node.name}” is locked.`);
+  const ids = pixelNodes(p, [f.node]);
+  if (!ids.length) return no(whyNoPixels(f.node, "transformed"));
   p.change("Transform", () => {
     const sel = p.selection;
-    for (const i of ids) transformPixels(p.canvases.get(i)!, sel, m);
+    for (const i of ids) transformPixels(p.canvases.get(i)!, sel, m, undefined, sel ? null : outsideOf(p, i));
     if (sel) {
       p.selection = transformedCopy(sel, m);
       p.keepSelection();
@@ -1262,7 +1295,7 @@ function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend): void {
 /** What a transform shown as it is dragged moves of a layer kept as it was (`from`): the part in the selection, made once for that
  *  selection, not at every step (with no selection the layer itself). */
 const heldPart = new WeakMap<Canvas, { sel: Canvas; part: Canvas }>();
-export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, from: Canvas = c): void {
+export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, from: Canvas = c, outside: string | null = null): void {
   const w = c.width, hh = c.height, x = ctxOf(c);
   let copy: Canvas;
   if (from !== c) {
@@ -1297,6 +1330,8 @@ export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, fro
       x.globalCompositeOperation = "source-over";
     } else x.clearRect(0, 0, w, hh);
   }
+  // (a mask's colour outside what it holds, where the whole of it moved off: see outsideOf)
+  if (!sel && outside) (x.fillStyle = outside), x.fillRect(0, 0, w, hh);
   if (isBend(m)) return drawBend(x, copy, m);
   if (m.length === 9 && !tfm.isAffine(m)) return tfm.drawProjective(x, copy, m);
   const a = m.length === 9 ? tfm.toAffine(m) : m;
@@ -1309,17 +1344,25 @@ export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, fro
 }
 
 /** A canvas's pixels (those of the selection, when there is one) moved by (dx, dy). Also used to show a move as it is dragged. */
-export function shiftPixels(c: Canvas, sel: Canvas | null, dx: number, dy: number): void {
+/**
+ * A canvas's pixels (`from`'s: the canvas itself by default) moved by whole px; with a selection only the selected ones, over the rest.
+ * What the move uncovers is clear, or `outside` (a mask's colour outside what it holds) when the whole canvas moves.
+ */
+export function shiftPixels(c: Canvas, sel: Canvas | null, dx: number, dy: number, from: Canvas = c, outside: string | null = null): void {
   const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);
-  cx.drawImage(c, 0, 0);
+  cx.drawImage(from, 0, 0);
   const x = ctxOf(c);
   if (sel) {
+    if (from !== c) (x.clearRect(0, 0, w, hh), x.drawImage(from, 0, 0));
     cx.globalCompositeOperation = "destination-in";
     cx.drawImage(sel, 0, 0);
     x.globalCompositeOperation = "destination-out";
     x.drawImage(sel, 0, 0);
     x.globalCompositeOperation = "source-over";
-  } else x.clearRect(0, 0, w, hh);
+  } else {
+    x.clearRect(0, 0, w, hh);
+    if (outside) (x.fillStyle = outside), x.fillRect(0, 0, w, hh), x.clearRect(dx, dy, w, hh);
+  }
   x.drawImage(copy, dx, dy);
 }
 
