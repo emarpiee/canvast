@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.513 — Big files keep twice as much filter work (2026-12-27)
+
+- **Fixed:** in the painting tool, a big file with many filters and masks keeps twice as much of their work ready, so the first stroke on another layer no longer pauses for many seconds, and showing or hiding a part of the painting is several times quicker, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `MASKED_MOST` 1024 → 2048 squares of 256 px (512 MB at most). Bench compare on one runner (bench/cmp-masked-2048 against 1.4.512): first stroke 4.3 s, longest stop 1.6 s (were 28.6 s and 12.3 s); hiding the groups part 9.1 s (61.2 s), the passthrough part 8.9 s (28.1 s); highest memory 9.0 GB (10.4 GB).
+
 ## 1.4.512 — Styled layers give their memory back at once (2026-12-27)
 
 - **Fixed:** in the painting tool, a layer with a style (shadow, glow, stroke, overlays) gives back the memory of the pictures it is drawn with as soon as it is drawn; they were left for the browser to clean up later, so painting on a big file with many styled layers could fill the memory and close the app ([The Painting view](MANUAL.md#the-painting-view)).

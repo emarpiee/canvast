@@ -416,10 +416,10 @@ export function readDocInfo(raw: unknown): DocInfo {
 // for the part needed: the layers let go cost a stroke nothing, so this stays low)
 /** The size of the pieces the painting is drawn in where it is drawn a piece at a time (larger than a layer's squares: fewer draws). */
 const BLOCK = 256;
-/** The side of a masked layer's kept squares, px, and how many of them are kept at most (about 256 MB of RGBA): small enough that a
+/** The side of a masked layer's kept squares, px, and how many of them are kept at most (about 512 MB of RGBA): small enough that a
  *  stroke's step, which makes the squares it reaches, makes little more than it needs, and fits many layers' squares at once. */
 const MASKED_SQ = 256;
-const MASKED_MOST = 1024;
+const MASKED_MOST = 2048;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
