@@ -59,7 +59,6 @@ function resultsOf(log) {
 }
 
 function add(ids) {
-  const byKind = new Map();
   let added = 0;
   for (const id of ids) {
     const a = JSON.parse(gh("api", `repos/${REPO}/actions/runs/${id}`));
@@ -67,18 +66,17 @@ function add(ids) {
     const kind = (m.path ?? "").match(/bench-([\w-]+)\.ya?ml$/)?.[1];
     if (!kind) { console.log(`${id}: not a benchmark (${m.workflowName})`); continue; }
     if (m.status !== "completed") { console.log(`${id}: still running`); continue; }
-    if (!byKind.has(kind)) byKind.set(kind, load(kind));
-    const runs = byKind.get(kind);
+    // (read again at each run: another add may have written the file meanwhile)
+    const runs = load(kind);
     if (runs.some((r) => r.run === m.databaseId)) continue;
     let log = "";
     try { log = gh("run", "view", String(id), "-R", REPO, "--log"); } catch { console.log(`${id}: no log left`); continue; }
     const { rows, tables, cut } = resultsOf(log);
     if (!rows.length && !tables.length) { console.log(`${id}: no results in its log`); continue; }
-    runs.push({ run: m.databaseId, kind, workflow: m.workflowName, branch: m.headBranch, sha: m.headSha.slice(0, 8), version: versionAt(m.headSha), date: m.createdAt, conclusion: m.conclusion, ...(cut ? { cut: true } : {}), rows, tables });
+    save(kind, [...runs, { run: m.databaseId, kind, workflow: m.workflowName, branch: m.headBranch, sha: m.headSha.slice(0, 8), version: versionAt(m.headSha), date: m.createdAt, conclusion: m.conclusion, ...(cut ? { cut: true } : {}), rows, tables }]);
     added++;
     console.log(`${id}: ${kind} ${m.headBranch} — ${rows.length} results, ${tables.length} table rows`);
   }
-  for (const [kind, runs] of byKind) save(kind, runs);
   writeIndex();
   console.log(`${added} run${added === 1 ? "" : "s"} added`);
 }
