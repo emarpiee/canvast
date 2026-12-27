@@ -380,7 +380,7 @@ export const PAINTING_ACTIONS = {
     options: [{ name: "which", type: "choice", doc: "selected or all", choices: ["selected", "all"], required: true }],
   },
   referencePick: {
-    title: "Pick reference images", hint: "All of them, or none (Select All and Deselect with the tool)", kind: "view", icon: "selectAll",
+    title: "Pick reference images", hint: "All the reference images, or none", kind: "view", icon: "selectAll",
     options: [{ name: "which", type: "choice", doc: "all or none", choices: ["all", "none"], required: true }],
   },
   referenceOptions: {
