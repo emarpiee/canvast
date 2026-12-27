@@ -1289,9 +1289,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.editCopy");
     await command(p, "painting.editPaste");
     const piece = (await state(p)).active as string;
-    expect((await pixel(p, 75, 75, piece))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
-    expect((await pixel(p, 125, 125, piece))?.slice(0, 4)).toEqual([0, 0, 0, 255]);
-    expect((await pixel(p, 25, 25, piece))?.[3]).toBe(0);
+    // (where it was, or in the middle when the system clipboard gives the copy back as a picture of its own: the same greys)
+    const { width: pw, height: ph } = await state(p);
+    const [ox, oy] = JSON.stringify((await pixel(p, 75, 75, piece))?.slice(0, 4)) === "[255,255,255,255]" ? [0, 0] : [pw / 2 - 100, ph / 2 - 100];
+    expect((await pixel(p, 75 + ox, 75 + oy, piece))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
+    expect((await pixel(p, 125 + ox, 125 + oy, piece))?.slice(0, 4)).toEqual([0, 0, 0, 255]);
+    expect((await pixel(p, 25 + ox, 25 + oy, piece))?.[3]).toBe(0);
     await command(p, "painting.undo");
     await command(p, "painting.layerPick", { layer: tm });
     await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
