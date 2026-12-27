@@ -2923,6 +2923,30 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Escape");
     await expect.poll(async () => await tf()).toBeNull();
     expect((await state(p)).undo).toBe("Transform");
+    // a transform mask picked, as the original's: the box goes round the layer's picture, a drag inside moves the mask's move, Enter keeps
+    // it in the mask as one step (the layer's own pixels stay); the tool again goes on from the move kept
+    await command(p, "painting.maskNew", { mask: "transform" });
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.tool", { tool: "transform" });
+    await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 100, y0: 100, x1: 500, y1: 300 });
+    const t0 = await screenOf(p, 200, 150), t1 = await screenOf(p, 200, 210);
+    await p.mouse.move(t0.x, t0.y);
+    await p.mouse.down();
+    await p.mouse.move(t1.x, t1.y, { steps: 6 });
+    await p.mouse.up();
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await state(p)).undo).toBe("Transform");
+    expect((await pixel(p, 300, 340))!.slice(0, 3)).toEqual([0, 255, 0]);
+    expect((await pixel(p, 300, 340, layer))![3]).toBe(0);
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.tool", { tool: "transform" });
+    await expect.poll(async () => Math.round((await tf())?.args.tc[1] ?? 0)).toBe(Math.round((await state(p)).height / 2 + 60));
+    await p.keyboard.press("Escape");
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect((await state(p)).active).toBe(layer);
     // Perspective mode, as the original's: the top right corner dragged in, so the top side is shorter; its X vanishing point shows;
     // Enter keeps it as one step (the paint now 100 to 500 across, 100 to 300 down)
     await opts.getByRole("combobox", { name: "Mode", exact: true }).selectOption("perspective");
@@ -4365,7 +4389,8 @@ test.describe("the Painting view", () => {
     expect(await grey(370, 150)).toBe(255);
     // a locked layer keeps its masks where they are
     await command(p, "painting.layerSet", { layer, locked: true });
-    await command(p, "painting.layerShift", { layer, dx: 30, dy: 0 });
+    const locked = await p.evaluate((id) => window.__canvastDebug.runCommand("painting.layerShift", { layer: id, dx: 30, dy: 0 }, "test"), layer);
+    expect(locked).toMatchObject({ ok: false, error: expect.stringContaining("is locked") });
     expect(await grey(370, 150)).toBe(255);
   });
 

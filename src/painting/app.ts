@@ -5108,7 +5108,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
   // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
-  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
+  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
   /** The Warp mode's points, as the original's: where each started and where it is now, the picked ones, and whether points are being placed. */
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
@@ -5121,7 +5121,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const meshOptions = (): { showHandles: boolean; symmetrical: boolean; scaleHandles: boolean } => ({ showHandles: prefs.transformTool.meshShowHandles, symmetrical: prefs.transformTool.meshSymmetrical, scaleHandles: prefs.transformTool.meshScaleHandles });
   const liqOf = (t: Tf): LiquifyGrid => (t.liq ??= liquifyGrid(t.bounds));
   const liqOptions = (): LiquifyOptions => prefs.transformTool.liquify[prefs.transformTool.liquifyMode];
-  const tfChanged = (t: Tf): boolean => meshing() ? meshCells(meshOf(t), 32).some(([a, b]) => a.some((q, i) => Math.abs(q[0] - b[i]![0]) + Math.abs(q[1] - b[i]![1]) > 0.01)) : liquifying() ? liquifyMoved(liqOf(t)) > 0 : (warping() ? warpOf(t).transf.some((q, i) => q[0] !== warpOf(t).orig[i]![0] || q[1] !== warpOf(t).orig[i]![1]) : !tfm.isIdentity(t.args) || !tfm.isPIdentity(t.persp));
+  const tfChanged = (t: Tf): boolean => t.mask ? JSON.stringify(maskMoveOf(t)) !== JSON.stringify(t.mask.was) : meshing() ? meshCells(meshOf(t), 32).some(([a, b]) => a.some((q, i) => Math.abs(q[0] - b[i]![0]) + Math.abs(q[1] - b[i]![1]) > 0.01)) : liquifying() ? liquifyMoved(liqOf(t)) > 0 : (warping() ? warpOf(t).transf.some((q, i) => q[0] !== warpOf(t).orig[i]![0] || q[1] !== warpOf(t).orig[i]![1]) : !tfm.isIdentity(t.args) || !tfm.isPIdentity(t.persp));
   const warping = (): boolean => prefs.transformTool.mode === "warp" || prefs.transformTool.mode === "cage";
   const caging = (): boolean => prefs.transformTool.mode === "cage";
   /** The Warp mode's points, made when first needed: a grid of Subdivide by Subdivide over the box, or none to place (Draw). */
@@ -5186,6 +5186,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       tf = { root: f.node.id, ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
       return true;
     }
+    if (f.node.mask === "transform" && f.parent) return maskTransformStart(p, f.node, f.parent);
     // (as the original's: the layer, its masks and, in a group, all it holds; a mask alone; not a colorize mask's key strokes alone)
     if (f.node.mask === "colorize") return flash(`“${f.node.name}” cannot be transformed.`), false;
     const ids = ops.pixelNodes(p, [f.node]);
@@ -5224,6 +5225,55 @@ export function createPainting(host: PaintingHost): PaintingApp {
     tf = { root: f.node.id, ids, copies, outside, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
     return true;
   }
+  /**
+   * The Transform tool on a transform mask, as the original's: its box round the layer's own picture, the mask's move as it was to go on
+   * from, shown on the mask as it changes and kept in it as one step. A transform mask keeps a free transform and a perspective.
+   */
+  function maskTransformStart(p: Painting, m: LayerMeta, owner: LayerMeta): boolean {
+    if (m.locked) return flash(`“${m.name}” is locked.`), false;
+    const mode = prefs.transformTool.mode;
+    if (mode !== "free" && mode !== "perspective") return flash("A transform mask keeps a free or perspective transform: pick Free."), false;
+    const t0: tfm.MaskMove = m.transform ? { ...m.transform } : { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 };
+    if (t0.br) return flash(`“${m.name}” has a turned box; change it in its properties (F3).`), false;
+    // (the box round what the layer shows under this mask)
+    const shown = m.visible;
+    m.visible = false;
+    let pic: Canvas;
+    try {
+      pic = p.layerPicture(owner.id);
+    } finally {
+      m.visible = shown;
+    }
+    const d = ctxOf(pic).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
+    for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]!;
+    const box = exactBox({ w: p.width, h: p.height, a });
+    if (!box) return flash("Cannot transform empty layer "), false;
+    const w = p.width, h = p.height, oc: tfm.Pt = t0.oc ? [t0.oc[0], t0.oc[1]] : [w / 2, h / 2], tc: tfm.Pt = [w / 2 + t0.dx, h / 2 + t0.dy];
+    const persp = t0.persp?.length === 9;
+    const args: tfm.FreeArgs = {
+      oc, tc, sx: t0.sx, sy: t0.sy, shx: t0.shx ?? 0, shy: t0.shy ?? 0, az: persp ? 0 : (t0.angle * Math.PI) / 180,
+      pivot: [(box.x0 + box.x1) / 2 - oc[0], (box.y0 + box.y1) / 2 - oc[1]],
+      ...(!persp && (t0.ax || t0.ay) ? { ax: t0.ax ?? 0, ay: t0.ay ?? 0, cam: t0.cam ?? 1024 } : {}),
+    };
+    // (its perspective is kept after its move: seen by the tool, before it)
+    const P = persp ? tfm.mulP([1, 0, tc[0], 0, 1, tc[1], 0, 0, 1], tfm.mulP(t0.persp as unknown as tfm.Projective, [1, 0, -tc[0], 0, 1, -tc[1], 0, 0, 1])) : tfm.P_IDENTITY;
+    tf = { root: m.id, ids: [], copies: new Map(), sel: null, bounds: box, args, start: args, drag: null, hover: null, persp: P, pdrag: null, phover: null, mask: { id: m.id, was: t0 } };
+    return true;
+  }
+  /** The transform mask's move the tool shows now (the reverse of maskTransformStart). */
+  function maskMoveOf(t: Tf): tfm.MaskMove {
+    const p = painting!, w = p.width, h = p.height, a = t.args;
+    const out: tfm.MaskMove = { dx: a.tc[0] - w / 2, dy: a.tc[1] - h / 2, sx: a.sx, sy: a.sy, angle: (a.az * 180) / Math.PI };
+    if (a.shx) out.shx = a.shx;
+    if (a.shy) out.shy = a.shy;
+    if (a.oc[0] !== w / 2 || a.oc[1] !== h / 2) out.oc = [a.oc[0], a.oc[1]];
+    if (!tfm.isPIdentity(t.persp)) {
+      // (the turns and the perspective as one, after the move: what moveMatrix puts in place of its turn)
+      out.persp = [...tfm.mulP([1, 0, -a.tc[0], 0, 1, -a.tc[1], 0, 0, 1], tfm.mulP(t.persp, tfm.mulP([1, 0, a.tc[0], 0, 1, a.tc[1], 0, 0, 1], tfm.turnOf(a))))];
+      out.angle = 0;
+    } else if (a.ax || a.ay) Object.assign(out, { ax: a.ax ?? 0, ay: a.ay ?? 0, cam: a.cam ?? 1024 });
+    return out;
+  }
   /** A Mesh mode drag, as the original's: a handle or node, a side (its two handles), a patch, or the picked nodes (else all) moved, turned or scaled. */
   function meshDragTo(t: Tf, q: tfm.Pt): void {
     const d = t.mdrag!, h = d.h, m = meshOf(t), o = meshOptions(), off: tfm.Pt = [q[0] - d.last[0], q[1] - d.last[1]];
@@ -5249,6 +5299,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function transformPreview(): void {
     const p = painting, t = tf;
     if (!p || !t) return;
+    if (t.mask) {
+      // (a transform mask: its move as the tool has it now, nothing kept yet)
+      const n = p.find(t.mask.id)?.node;
+      if (n) n.transform = maskMoveOf(t);
+      p.recompose({ x0: 0, y0: 0, x1: p.width, y1: p.height }, false);
+      redraw();
+      toolOptions.draw();
+      return;
+    }
     const m = tfMap(t, true);
     // (only its layers change: what is under them is kept, as for a stroke, and each step draws them and those over them; the same pixels)
     p.hold(t.root, t.copies.keys());
@@ -5288,6 +5347,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function transformRestore(): void {
     const p = painting, t = tf;
     if (!p || !t) return;
+    const n = t.mask ? p.find(t.mask.id)?.node : undefined;
+    if (n) n.transform = { ...t.mask!.was };
     p.hold(null);
     for (const [id, copy] of t.copies) {
       const cx = ctxOf(p.canvases.get(id)!);
@@ -5302,7 +5363,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!t) return ok;
     transformRestore();
     tf = null;
-    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : ops.transformLayer(painting!, t.root, tfMap(t));
+    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : t.mask ? ops.setLayer(painting!, t.mask.id, { transform: maskMoveOf(t) }) : ops.transformLayer(painting!, t.root, tfMap(t));
     if (r.ok && (t.paste || tfChanged(t))) changed();
     redraw();
     return r;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.515 — The Transform tool edits a transform mask (2026-12-27)
+
+- **Fixed:** in the painting tool, the Transform tool works on a transform mask, as the original's: with the mask picked, its box goes round what the layer shows and starts from the mask's move as it is; moving, turning, scaling, slanting or a perspective is shown as you go and kept in the mask as one step, the layer's pixels untouched. It said the mask was locked, and the mask could only be changed by numbers in its properties ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts `maskTransformStart` and `maskMoveOf`: a transform mask's `transform` read into the tool's free args and perspective and written back (a perspective after the move goes in `persp` in place of the turn, as `moveMatrix` reads it); the preview sets the mask's move without a step, Escape puts it back, Enter keeps it with `setLayer` ("Transform"). Warp, Cage, Liquify and Mesh, and a box turn from the original's file, are refused with a message. Extended the Transform tool test; the Move tool test now expects the locked layer's refusal instead of failing on it.
+
 ## 1.4.514 — Masks move with the Move and Transform tools (2026-12-27)
 
 - **Fixed:** in the painting tool, the Move and Transform tools work on masks, as the original's: a filter, transparency or selection mask picked in the Layers panel moves or transforms alone, and a layer moved or transformed takes its masks with it (a group: every layer and mask in it). They said a mask was locked, and a moved layer left its masks behind. What a move uncovers in a mask keeps its colour outside, white or black ([The Painting view](MANUAL.md#the-painting-view)).
