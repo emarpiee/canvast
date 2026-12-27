@@ -1,0 +1,55 @@
+# How soon a brought-in brush paints when the Painting view starts (scripts/bench-brushes.mjs, START=1), two builds on one machine, one
+# after the other: the base, this branch, the base again, this branch again. The original's own bundles brought in, a big painting
+# (scripts/bench-kra/make.mjs) the one last open. The build compared against is named in .github/bench-base (a commit or branch) on
+# the bench branch. Run by pushing a branch named bench/bstart…
+name: Bench brushes start
+
+on:
+  push:
+    branches: ["bench/bstart*"]
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # (the original's brush bundles, brought in as a person does)
+      - run: BUNDLES_ONLY=1 bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build this branch
+        run: node scripts/build.mjs --readable && cp -r dist /tmp/head
+      - name: Build the base
+        run: |
+          git worktree add /tmp/basesrc "$(cat .github/bench-base)"
+          cd /tmp/basesrc && npm ci && node scripts/build.mjs --readable && cp -r dist /tmp/base
+      - name: Make the big painting
+        run: node scripts/bench-kra/make.mjs big-test.kra 6000 4000 none
+      - name: Time both, base first
+        env:
+          START: "1"
+          PROF: "1"
+          PRESETS: "m)_RGBA_04_Impasto.kpp"
+        run: |
+          for b in base head base head; do
+            for big in "" big-test.kra; do
+              echo "=== $b ${big:-no painting}"
+              BIG="$big" CANVAST_BUILD_DIR=/tmp/$b timeout 1200 node scripts/bench-brushes.mjs || echo "=== $b ended: $?"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: start-profiles
+          path: "*.cpuprofile"
+          if-no-files-found: ignore

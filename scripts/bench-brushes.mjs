@@ -7,6 +7,9 @@
 //                                                  frames, pen-up)
 //   URL=<address> node scripts/bench-brushes.mjs   another app's tools dragged the same way (its own brush sizes, set by its keys)
 // PROF=1: a CPU profile of canvast's biggest size of each preset. Each result is a JSON line; a table at the end.
+// START=1: how soon a brought-in brush paints when the Painting view starts: the first preset of PRESETS (from the original's bundles,
+// brought in) chosen, BIG=<file.kra> opened as the painting last open (scripts/bench-kra/make.mjs), then the page started again REPS
+// times, each timed from the view's start until the painting is open, the brush is listed and the brush is read.
 import { writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -102,6 +105,48 @@ try {
         await page.keyboard.press("Control+z");
         await wait(800);
       }
+    }
+  } else if (process.env.START === "1") {
+    await run("go.painting");
+    await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
+    const extra = join("compare-out", "tmp", "extra"), bundles = existsSync(extra) ? readdirSync(extra).filter((f) => f.endsWith(".bundle") && !f.startsWith("cmp-")).map((f) => join(extra, f)) : [];
+    const id = `file:${PRESETS[0]}`;
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("painting-brushes").getByRole("button", { name: /Import brushes/ }).click()]);
+    await chooser.setFiles(bundles);
+    await page.waitForFunction((i) => (window.__canvastDebug.painting()?.brushes ?? []).some((b) => b.id === i), id, { timeout: 180000 });
+    if (process.env.BIG) {
+      const name = process.env.BIG.split("/").pop();
+      await run("go.library");
+      await page.getByTestId("assets-import-input").setInputFiles(process.env.BIG);
+      let hash;
+      for (let i = 0; i < 900 && !hash; i++) { await wait(200); hash = (await page.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === name)?.hash; }
+      await run("go.painting");
+      await run("painting.open", { hash });
+      await page.waitForFunction(() => (window.__canvastDebug.painting()?.layers?.length ?? 0) > 3, null, { timeout: 600000 });
+    }
+    await run("painting.brush", { id });
+    await page.waitForFunction((i) => window.__canvastDebug.painting()?.brushes.find((b) => b.id === i)?.read, id, { timeout: 60000 });
+    await wait(4000);
+    for (let rep = 1; rep <= Number(process.env.REPS ?? 3); rep++) {
+      await page.reload();
+      await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+      // (PROF=1: a CPU profile of the first start)
+      const prof = process.env.PROF && rep === 1 ? await page.context().newCDPSession(page) : null;
+      if (prof) { await prof.send("Profiler.enable"); await prof.send("Profiler.start"); }
+      const t0 = Date.now(), at = {};
+      await run("go.painting");
+      while (!at.read || !at.open) {
+        const s = await page.evaluate(() => { const p = window.__canvastDebug.painting(); return p ? { open: p.open === true && (p.layers?.length ?? 0) > 0, brush: p.brush, b: p.brushes.find((x) => x.id === p.brush) } : null; });
+        const ms = Date.now() - t0;
+        if (s?.open && at.open === undefined) at.open = ms;
+        if (s?.b && at.listed === undefined) at.listed = ms;
+        if (s?.b?.read && at.read === undefined) at.read = ms;
+        if (ms > 600000) break;
+        await wait(50);
+      }
+      if (prof) writeFileSync(`start-${process.env.BIG ? "big" : "none"}-${(process.env.CANVAST_BUILD_DIR ?? "dist").replace(/\W+/g, "")}.cpuprofile`, JSON.stringify((await prof.send("Profiler.stop")).profile));
+      say({ app: "canvast", start: rep, preset: PRESETS[0], big: !!process.env.BIG, openMs: at.open, listedMs: at.listed, readMs: at.read });
+      await wait(3000);
     }
   } else {
     await run("go.painting");

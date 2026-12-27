@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.544 — Brought-in brushes paint at once (2026-12-27)
+
+- **Fixed:** in the painting tool, brushes brought in from bundles or brush files are ready as soon as the Painting view starts: they are read while the last painting opens, not after it, so with a big painting the chosen brush paints in about half a second instead of five, and it no longer paints as a plain round brush meanwhile; the default brushes are ready sooner too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting-host.ts: `readResources` starts once the library's listing is in, beside `openFirst` (one `catalog.list()` for both, not two); the presets are listed before the resource index is saved; a library bundle is opened from its stored Blob (`openBundleFile`: only the entries read), not copied whole. New src/painting/default-bundle.ts imports `default-brushes.bundle` statically: `import()` of the binary file made esbuild wrap it as CommonJS and `__toESM` defined a getter per byte (about 0.7 s of stopped page at each start, from a CPU profile). New `START=1` mode of scripts/bench-brushes.mjs and workflow `Bench brushes start` (bench/bstart…). Measured base 1.4.532 against the fix on one runner, 6 starts each: big painting last open, the brought-in brush read 5.0-5.4 s → 0.4-0.6 s, the painting open 4.0-4.2 s → 4.1-4.3 s; no painting, read 0.9-1.1 s → 0.3-0.4 s.
+
 ## 1.4.543 — A painting made without the window is 72 ppi again (2026-12-27)
 
 - **Fixed before release:** a new painting made without **Create New Document** (by an agent, or with its size given) is 72 pixels per inch again, with a paper layer and one to paint on; only the window starts at 300 ppi, as the original's, and shows what Create last made ([The Painting view](MANUAL.md#the-painting-view)).
