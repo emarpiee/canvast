@@ -1116,7 +1116,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   const DEFAULT_BRUSHES = "Default brushes.bundle";
   let defaults: Promise<{ hash: string; bytes: Uint8Array }> | null = null;
   const defaultBrushes = (): Promise<{ hash: string; bytes: Uint8Array }> =>
-    (defaults ??= import("../painting/default-brushes.bundle").then((m) => ({ hash: `default-brushes:${m.default.length}`, bytes: m.default })));
+    (defaults ??= import("../painting/default-bundle").then((m) => ({ hash: `default-brushes:${m.DEFAULT_BUNDLE.length}`, bytes: m.DEFAULT_BUNDLE })));
   async function bytesOf(hash: string): Promise<Uint8Array | null> {
     if (hash.startsWith("default-brushes:")) return (await defaultBrushes()).bytes;
     const r = await assets.record(hash).catch(() => undefined);

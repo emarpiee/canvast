@@ -28,16 +28,17 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Build this branch
-        run: npm run build && cp -r dist /tmp/head
+        run: node scripts/build.mjs --readable && cp -r dist /tmp/head
       - name: Build the base
         run: |
           git worktree add /tmp/basesrc "$(cat .github/bench-base)"
-          cd /tmp/basesrc && npm ci && npm run build && cp -r dist /tmp/base
+          cd /tmp/basesrc && npm ci && node scripts/build.mjs --readable && cp -r dist /tmp/base
       - name: Make the big painting
         run: node scripts/bench-kra/make.mjs big-test.kra 6000 4000 none
       - name: Time both, base first
         env:
           START: "1"
+          PROF: "1"
           PRESETS: "m)_RGBA_04_Impasto.kpp"
         run: |
           for b in base head base head; do
@@ -46,3 +47,9 @@ jobs:
               BIG="$big" CANVAST_BUILD_DIR=/tmp/$b timeout 1200 node scripts/bench-brushes.mjs || echo "=== $b ended: $?"
             done
           done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: start-profiles
+          path: "*.cpuprofile"
+          if-no-files-found: ignore
