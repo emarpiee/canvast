@@ -1664,7 +1664,8 @@ export class Painting {
     // (a change shows as far round it as the effects carry it: those that see it, when the layer it is on is known)
     const readers = box && from !== undefined ? this.readersOf(from) : null;
     const b = box && this.grown(box, readers);
-    this.drawn = { box: b && !this.wide(readers) ? { ...b } : null, readers: readers ? readers.size : -1 };
+    const ids = from === undefined ? [] : typeof from === "string" ? [from] : from;
+    this.drawn = { box: b && !this.wide(readers) ? { ...b } : null, readers: readers ? readers.size : -1, changed: ids.length, names: ids.slice(0, 8).map((id) => this.find(id)?.node.name ?? id) };
     this.drawComp(b, readers);
     this.onChange(b);
     if (!this.stand) this.warmUnder();
@@ -1872,7 +1873,7 @@ export class Painting {
   /** How many squares of what is kept under the painted layer (or inside a group) were drawn for it alone, not kept on the way (for tests). */
   underMade = 0;
   /** What the last change drew again: its box (null: all of the painting) and how many layers see it (−1: every one), for the speed bench. */
-  drawn: { box: Box | null; readers: number } = { box: null, readers: -1 };
+  drawn: { box: Box | null; readers: number; changed: number; names: string[] } = { box: null, readers: -1, changed: 0, names: [] };
   /** How many squares of masked layers and groups were made (for the speed bench: made again means not kept). */
   maskedMade = 0;
   private innerFor(g: LayerMeta, id: string, begin: boolean): NonNullable<Painting["under"]> | null {
