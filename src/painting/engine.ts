@@ -2196,6 +2196,9 @@ export class Painting {
    *  away before the next (a big file of many groups took minutes to open, and each stroke as long). */
   private maskedEra = 0;
   private maskedKept(n: LayerMeta, key: string, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
+    // (the layer painted now, or a group holding it: its picture changes at every step of the stroke, so nothing kept would be used
+    // again; worked out over the box asked only, not over whole squares round it, the same pixels there)
+    if (this.stand && (n.id === this.stand.id || [...walk(n.children ?? [])].some((m) => m.id === this.stand!.id))) return this.layerImageOwn(n, b, under, made);
     let k = this.masked.get(n.id);
     if (!k || k.key !== key) {
       if (k) this.dropMasked(n.id);

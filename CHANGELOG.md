@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.536 — A layer with a filter on it paints with fewer slow frames (2026-12-27)
+
+- **Fixed:** in the painting tool, while a stroke paints a layer with a filter mask, the filter is worked out only where the brush went at each step, not over the whole pieces round it, so painting such a layer on a big file drops fewer frames, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `maskedKept`: the layer painted (`stand`) and the groups holding it are drawn over the box asked (`layerImageOwn`), not kept in squares, as their picture changes at every step. Bench compare in the desktop app on the usual big file: during a long stroke frames over 25 ms 46 (were 61), the 95th 17 ms (33 ms).
+
 ## 1.4.535 — The new painting window's list beside its rows (2026-12-27)
 
 - **Fixed before release:** in **Create New Document** the kinds of document stand down the left beside the size and content, whole, instead of above them and cut ([The Painting view](MANUAL.md#the-painting-view)).
