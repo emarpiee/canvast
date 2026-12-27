@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.563 — The Painting view's table whole again (2026-12-28)
+
+- **Docs:** the manual's *The Painting view* table after the New Document picture has its header again, so the website shows it as a table, not as text with bars ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `npm run check:shots` also fails on a manual table with no header row (a picture put between two rows splits a table).
+
 ## 1.4.562 — Fast undo on big paintings (2026-12-28)
 
 - **Changed:** undo and redo of the newest stroke on a big painting are about 35 times faster (15 s → 0.4 s on a large test painting): the painting keeps the picture from before and after that stroke and puts it back, with exactly the same pixels; older steps redraw as before ([The Painting view](MANUAL.md#the-painting-view)).

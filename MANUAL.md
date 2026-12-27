@@ -1056,6 +1056,8 @@ Paint a study with pixels, your references beside it in a Pins window.
 
 ![The New Document window on its Print tab, the A4 preset picked, its name, width, height and resolution under Preset Details](docs/screenshots/painting-new.webp)
 
+| | |
+| --- | --- |
 | The bar | New, Open, Save and Place on canvas; Undo and Redo; **Edit**, **Image**, **Select**, **Filter** and **View**; the gradient; the brush's blending mode and the eraser; opacity and size. The tools are in the Toolbox panel |
 | Tabs | Each open painting has a tab under the bar (one alone too: its × closes it), with its own layers and undo; a * after its name says it has changes not saved, and closing it then asks first; undoing back to where it was saved or opened takes the * away again |
 | Start page | With no painting open: **New painting**, **Open painting**, and the paintings opened lately, one press to open again. With **Reopen last painting** off ([Painting settings](#painting-settings)), the painting tool always starts here |

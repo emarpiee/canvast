@@ -11,6 +11,10 @@ const OTHER = new Set(readFileSync("tests/shots/other-pictures.txt", "utf8").spl
 const problems = [];
 for (const n of linked) if (!declared.has(n) && !OTHER.has(n)) problems.push(`the manual links docs/screenshots/${n}.webp, which no shot declares (tests/shots/manifest.ts)`);
 for (const n of declared) if (!linked.has(n)) problems.push(`the shot "${n}" is declared but the manual does not show it`);
+// (a picture put between two rows splits a table: the rows after it, with no header of their own, show as raw text on the site)
+readme.split("\n").forEach((line, i, all) => {
+  if (line.startsWith("|") && !all[i - 1]?.startsWith("|") && !/^\|[ :|-]+\|?$/.test(all[i + 1] ?? "")) problems.push(`MANUAL.md line ${i + 1}: a table with no header row (a picture between its rows?): ${line.slice(0, 60)}`);
+});
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
