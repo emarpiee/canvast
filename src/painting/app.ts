@@ -3740,7 +3740,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     } else sx.clearRect(0, 0, surface.width, surface.height);
     sx.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(m));
     sx.imageSmoothingEnabled = pose.zoom < 6; // (smooth when zoomed in; past 600 % each pixel shows as a square, to work on single pixels)
-    sx.imageSmoothingQuality = pose.zoom < 1 ? "medium" : "low";
+    sx.imageSmoothingQuality = pose.zoom < 1 && !(box && live) ? "medium" : "low";
     if (!box) {
       // the painting's edge: a thin line, not a blurred shadow (a shadow is blurred again at every frame, and that is what made the
       // computer work hard while painting)
