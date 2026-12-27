@@ -151,11 +151,9 @@ export function clipPicture(clip: PixelClip): Canvas | null {
  * alpha is locked. One step ("Flood Fill Layer").
  */
 export function fillSelection(p: Painting, id: string, colour: string | CanvasPattern, opacity: number, blend: BlendMode): Done {
-  const f = p.find(id);
-  if (!f) return no("There is no such layer.");
-  if (f.node.kind !== "paint") return no("Pick a paint layer.");
-  if (f.node.locked) return no(`“${f.node.name}” is locked.`);
-  const c = p.canvases.get(id)!, n = f.node;
+  const why = editable(p, id);
+  if (why) return no(why);
+  const c = p.canvases.get(id)!, n = p.find(id)!.node;
   p.change("Flood Fill Layer", () => {
     const t = makeCanvas(p.width, p.height), tx = ctxOf(t);
     if (p.selection) {

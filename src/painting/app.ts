@@ -9800,7 +9800,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
           run = { filter: id, values: id === o["filter"] ? cleanValues(id, o["values"]) : cleanValues(id, undefined) };
         }
         const layer = layerArg(o), f = p!.find(layer);
-        if (!f || f.node.kind !== "paint") return fail("Pick a paint layer: a filter changes its pixels.");
+        const why = ops.editable(p!, layer);
+        if (!f || why) return fail(why === "Pick a paint layer." ? "Pick a paint layer or a mask: a filter changes its pixels." : (why ?? "There is no such layer."));
         if (o["ask"] === true && asks(run.filter)) {
           openFilterWindow(filterCtx, run, layer);
           return { ok: true, what: `${FILTERS[run.filter]!.name}: its window` };

@@ -7,7 +7,7 @@ import { inpaint } from "./inpaint";
 import { colorRangeMask, type ColorRange } from "./color-range";
 import { colourName, splitColours } from "./split-layer";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, keyIndex, prefilter, watershedSteps, type ColorizeMeta } from "./colorize";
-import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, newId, type LayerBlend } from "./engine";
+import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, maskHasPixels, newId, type LayerBlend } from "./engine";
 import * as tfm from "./transform";
 import { gridWarp, warpCells } from "./grid-warp";
 import type { StrokePoint } from "./stroke";
@@ -395,10 +395,15 @@ export function pick(p: Painting, id: string): Done {
 
 // ---- fill and clear
 
+/**
+ * Whether a tool that changes pixels (fill, gradient, shapes, Clear, a filter) works on a layer, as the original's: a paint layer, or a
+ * mask that keeps pixels (a transparency, filter or selection mask: what it paints is grey, how much shows), unlocked. Null: it does.
+ */
 export function editable(p: Painting, id: string): string | null {
   const f = p.find(id);
   if (!f) return "There is no such layer.";
-  if (f.node.kind !== "paint") return "Pick a paint layer.";
+  const mask = f.node.kind === "mask" && f.node.mask !== "colorize" && maskHasPixels(f.node.mask) && !!f.node.tiles && p.canvases.has(id);
+  if (f.node.kind !== "paint" && !mask) return "Pick a paint layer.";
   if (f.node.locked) return `“${f.node.name}” is locked.`;
   return null;
 }

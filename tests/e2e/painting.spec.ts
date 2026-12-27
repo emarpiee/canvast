@@ -540,10 +540,11 @@ test.describe("the Painting view", () => {
     expect(s.layers[1]!.masks).toBeUndefined();
     expect((await pixel(p, 120, 100, s.layers[1]!.id))![3]).toBe(0);
     expect((await pixel(p, 200, 100, s.layers[1]!.id))![3]).toBeGreaterThan(0);
-    expect((await pixel(p, 200, 100))![1]).toBeLessThan(250);
+    await expect.poll(async () => (await pixel(p, 200, 100))![1]).toBeLessThan(250);
     // (back to the three layers without masks: the selections and masks undone too)
     const plain = async (): Promise<string> => JSON.stringify((await state(p)).layers.map((l) => [l.name, l.masks ?? null]));
     for (let i = 0; i < 8 && (await plain()) !== '[["Paper",null],["Layer 1",null],["Shadows",null]]'; i++) await command(p, "painting.undo");
+    await command(p, "painting.selectNone");
     expect((await state(p)).layers.map((l) => [l.name, l.masks ?? null])).toEqual([["Paper", null], ["Layer 1", null], ["Shadows", null]]);
     await command(p, "painting.layerPick", { layer: top });
     await command(p, "painting.layerDelete");
@@ -704,14 +705,20 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 140, 100))!.slice(0, 3)).toEqual([255, 255, 255]);
     expect((await pixel(p, 260, 100))!.slice(0, 3)).toEqual([255, 0, 0]);
     await expect(panel.locator(".pt-layer.is-mask .pt-layer-name")).toHaveText(["Transparency mask"]);
+    // Clear and Fill work on the mask too, as the original's: Clear in a selection hides the layer there, Fill in white shows it again
+    await command(p, "painting.select", { shape: { kind: "rect", x: 240, y: 80, w: 40, h: 40 } });
+    await command(p, "painting.clear");
+    await expect.poll(async () => (await pixel(p, 260, 100))!.slice(0, 3)).toEqual([255, 255, 255]);
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await expect.poll(async () => (await pixel(p, 260, 100))!.slice(0, 3)).toEqual([255, 0, 0]);
+    await command(p, "painting.selectNone");
     // split alpha: the mask written into the layer's own transparency, the mask gone
     await command(p, "painting.splitAlpha", { how: "write" });
     s = await state(p);
     expect(s.layers.find((l) => l.id === src)!.masks).toBeUndefined();
     expect((await pixel(p, 140, 100, src))![3]).toBe(0);
     await command(p, "painting.undo");
-    await command(p, "painting.undo");
-    await command(p, "painting.undo");
+    for (let i = 0; i < 8 && (await state(p)).layers.find((l) => l.id === src)!.masks; i++) await command(p, "painting.undo");
     expect((await state(p)).layers.find((l) => l.id === src)!.masks).toBeUndefined();
     // the right-click menu, as in the original
     await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
@@ -4423,10 +4430,11 @@ test.describe("the Painting view", () => {
     const shown = async (x: number, y: number): Promise<number> => ((await pixel(p, x, y)) ?? [255, 255, 255, 255])[0]!;
     expect(await shown(420, 50)).toBe(255);
     await command(p, "painting.layerShift", { dx: -100, dy: 0 });
-    expect(await shown(420, 50)).toBeLessThan(100);
+    // (the whole painting is drawn again a moment after)
+    await expect.poll(() => shown(420, 50)).toBeLessThan(100);
     expect(await shown(520, 50)).toBeLessThan(100);
     await command(p, "painting.undo");
-    expect(await shown(420, 50)).toBe(255);
+    await expect.poll(() => shown(420, 50)).toBe(255);
   });
 
   test("panels under the pointer: a panel's key floats it at the pointer and puts it back; a long press puts it back on letting go; pinned with Ctrl+`, its key moves it between the pointer and its pinned place; the three settings", async ({ app }) => {

@@ -5,7 +5,7 @@
  */
 import type { PaintSetting } from "./tool-options";
 import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterReach, setFilterRunner } from "./engine";
-import { selectionBox, type Done } from "./ops";
+import { editable, selectionBox, type Done } from "./ops";
 export { setFilterResources } from "./filter-kit";
 import { resolveResource as resolve, FILTER_GROUP_IDS, FILTER_GROUP_NAMES, type FilterDef, type FilterGroup, type FilterIO, type FilterValues, type FilterWidget } from "./filter-kit";
 import { ADJUST_FILTERS } from "./filter-adjust";
@@ -161,9 +161,8 @@ export function previewSheet(p: Painting, id: string, run: FilterRun, sheet: Can
 
 /** Run the filter on the layer, as one undo step. */
 export function applyFilter(p: Painting, id: string, run: FilterRun): Done {
-  const f = p.find(id);
-  if (!f || f.node.kind !== "paint") return { ok: false, error: "Pick a paint layer." };
-  if (f.node.locked) return { ok: false, error: `“${f.node.name}” is locked.` };
+  const why = editable(p, id);
+  if (why) return { ok: false, error: why };
   const d = FILTERS[run.filter];
   if (!d) return { ok: false, error: `A filter is one of: ${FILTER_IDS.join(", ")}.` };
   const layer = p.canvases.get(id)!, b = filterBox(p);

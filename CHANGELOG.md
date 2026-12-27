@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.518 — The Fill tool, Clear and filters work on masks (2026-12-27)
+
+- **Fixed:** in the painting tool, a transparency, filter or selection mask can be changed with every tool that changes pixels, as the original's: the Fill tool, the gradient, the shape tools, Enclose and fill, Fill with colour or pattern, Stroke Selection, Clear (`Delete`) and the Filter menu (a blur softens the mask's edge). They said "You cannot use this tool with the selected layer type" or "Pick a paint layer"; only the brushes worked ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `editable` takes a mask that keeps pixels (not a colorize mask) as well as a paint layer; edit-ops.ts `fillSelection`, filters.ts `applyFilter` and the app's `filter` command use it instead of their own paint-only checks. Extended the Layers panel test (Clear and Fill on a transparency mask). Tests: the clone move and the merged look are read once the painting is drawn again (`expect.poll`), and the merge check drops its selection after undoing.
+
 ## 1.4.517 — Merge down keeps what shows (2026-12-27)
 
 - **Fixed:** in the painting tool, Merge down keeps what the two layers show, as the original's: the top layer's masks and style are kept in what it merges (what a mask hid stays hidden; they were dropped), the lower layer's masks no longer cut into the paint merged in (they are kept in what it showed, its local selections stay), and any kind of layer merges down, a group, a fill, filter, file, clone or vector layer, or onto one (they were refused) ([The Painting view](MANUAL.md#the-painting-view)).
