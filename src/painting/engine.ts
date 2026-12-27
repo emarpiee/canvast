@@ -995,7 +995,7 @@ export class Painting {
     this.finishTool();
     const was = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     const out = fn();
-    const box = this.dirtyBox(), painted = [...this.dirty.keys()];
+    const box = this.dirtyBox(), painted = [...this.dirty.keys()], tiles = [...this.dirty.values()].flatMap((t) => [...t]);
     for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
     for (const id of this.dirty.keys()) this.dirty.delete(id);
     const after = this.snapshot(), last = this.undoSteps.at(-1);
@@ -1016,7 +1016,7 @@ export class Painting {
     this.trimHistory();
     this.strokes += strokes;
     const changed = this.look() !== was;
-    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
+    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted, tiles);
     this.trimPics();
     return out;
   }
@@ -1154,13 +1154,14 @@ export class Painting {
     for (const t of was.values()) this.bank.releaseAll(t);
     this.nodes = s.nodes.map(cloneMeta);
     for (const n of walk(this.nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
-    const live = new Set<string>(), painted: string[] = [];
+    const live = new Set<string>(), painted: string[] = [], tiles: string[] = [];
     for (const n of walk(this.nodes)) {
       if (!n.tiles) continue;
       live.add(n.id);
       const diff = this.syncPic(n.id, was.get(n.id), n.tiles);
       if (diff.length) (this.bump(n.id), painted.push(n.id));
       for (const d of diff) {
+        tiles.push(d.key);
         const [tx, ty] = tileOf(d.key);
         const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
         box = box ? { x0: Math.min(box.x0, t.x0), y0: Math.min(box.y0, t.y0), x1: Math.max(box.x1, t.x1), y1: Math.max(box.y1, t.y1) } : t;
@@ -1183,13 +1184,20 @@ export class Painting {
     s.refs++;
     this.head = s;
     const changed = this.look() !== looked;
-    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
+    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted, tiles);
     this.trimPics();
   }
   /** The picture drawn again where pixels (`box`) or the layers' look (`looks`) changed, and only there. */
   /** `from`: the layers whose pixels changed (only pixels: with the look changed too, every layer counts). */
-  private redraw(box: Box | null, looks: Box | "all" | null, selection = false, from?: readonly string[]): void {
+  private redraw(box: Box | null, looks: Box | "all" | null, selection = false, from?: readonly string[], tiles?: Iterable<string>): void {
     if (looks === "all") return this.recompose(null);
+    // (only pixels changed, in the squares `tiles`: drawn again a run of pieces at a time, so a long stroke across the painting draws
+    // what it touched, not the whole box round it; the same pixels, each piece drawn as in any box)
+    if (box && !looks && from?.length && tiles && !this.wide(this.readersOf(from))) {
+      for (const r of this.runsOf(tiles)) this.recompose(r, false, from);
+      if (selection) this.onChange(null);
+      return;
+    }
     const b = box && looks ? { x0: Math.min(box.x0, looks.x0), y0: Math.min(box.y0, looks.y0), x1: Math.max(box.x1, looks.x1), y1: Math.max(box.y1, looks.y1) } : (box ?? looks);
     if (b) this.recompose(b, !!looks, looks || !from?.length ? undefined : from);
     // (the selection changed, not the picture: the view is told, for what it shows over it)
@@ -1939,6 +1947,27 @@ export class Painting {
       }
     }
     if (sheet) this.give(sheet);
+  }
+  /** The pieces of `BLOCK` px the squares `tiles` are in, as runs along each row of pieces (one box each). */
+  private runsOf(tiles: Iterable<string>): Box[] {
+    const rows = new Map<number, Set<number>>();
+    for (const k of tiles) {
+      const [tx, ty] = tileOf(k), bx = Math.floor((tx * TILE) / BLOCK), by = Math.floor((ty * TILE) / BLOCK);
+      let r = rows.get(by);
+      if (!r) rows.set(by, (r = new Set()));
+      r.add(bx);
+    }
+    const out: Box[] = [];
+    for (const [by, cols] of [...rows].sort((a, b) => a[0] - b[0])) {
+      const xs = [...cols].sort((a, b) => a - b);
+      for (let i = 0; i < xs.length; ) {
+        let j = i;
+        while (j + 1 < xs.length && xs[j + 1] === xs[j]! + 1) j++;
+        out.push({ x0: xs[i]! * BLOCK, y0: by * BLOCK, x1: Math.min(this.width, (xs[j]! + 1) * BLOCK), y1: Math.min(this.height, (by + 1) * BLOCK) });
+        i = j + 1;
+      }
+    }
+    return out;
   }
   /** The pieces of `BLOCK` px of the painting that `b` reaches (what is kept under the painted layer is made a piece at a time). */
   private blocksIn(b: Box): Box[] {
