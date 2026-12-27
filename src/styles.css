@@ -4770,8 +4770,14 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 dialog.pt-image-dlg.is-wide { width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); max-width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); }
 /* (New Document: the tabs and cards of presets on the left, the details beside them) */
 dialog.pt-image-dlg.has-side { width: min(var(--dlg-2xl), calc(100vw - 2 * var(--edge))); max-width: min(var(--dlg-2xl), calc(100vw - 2 * var(--edge))); }
-.pt-image-split { display: flex; gap: var(--s-10); align-items: stretch; }
-.pt-image-split > .pt-image-main { flex: none; display: flex; flex-direction: column; gap: var(--s-4); width: var(--dlg-side); min-width: 0; }
+/* (it never scrolls as a whole: the title, tabs, headings, Name and buttons stay; the grid and the details scroll) */
+dialog.pt-image-dlg.has-side[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog.pt-image-dlg.has-side > :is(h2, .confirm-actions) { flex: none; }
+.pt-image-split { display: flex; flex: 0 1 auto; min-height: 0; gap: var(--s-10); align-items: stretch; }
+.pt-image-split > .pt-image-main { flex: none; display: flex; flex-direction: column; gap: var(--s-4); width: var(--dlg-side); min-width: 0; min-height: 0; }
+.pt-image-main > :not(.pt-image-scroll) { flex: none; }
+.pt-image-scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; gap: var(--s-4); margin: calc(-1 * var(--ring-w)); padding: var(--ring-w); } /* (room for a focus ring at its edges) */
+.pt-image-scroll > * { flex: none; }
 /* (the presets take the height the details give: their own size counts for nothing, and the grid scrolls in what is left) */
 .pt-new-browse { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s-4); contain: size; }
 .pt-new-tabs { margin: 0; flex-wrap: wrap; }
@@ -4782,7 +4788,7 @@ dialog.pt-image-dlg.has-side { width: min(var(--dlg-2xl), calc(100vw - 2 * var(-
 .pt-new-page svg { width: var(--sp-15); height: var(--sp-15); }
 .pt-new-cards .lib-name { justify-content: center; white-space: normal; overflow-wrap: anywhere; }
 .pt-new-cards .pt-new-name { color: var(--hud-fg); font-weight: var(--weight-semibold); }
-@media (max-width: 720px) { .pt-image-split { flex-direction: column; } .pt-image-split > .pt-image-main { width: auto; } .pt-new-browse { contain: none; } .pt-new-cards { flex: none; max-height: var(--choice-h); } }
+@media (max-width: 720px) { .pt-image-split { flex-direction: column; } .pt-image-split > .pt-image-main { flex: 0 1 auto; width: auto; } .pt-new-browse { flex: 0 1 var(--choice-h); min-height: 0; contain: none; } }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
 /* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */
 dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow: hidden; align-items: stretch; }

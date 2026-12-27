@@ -66,6 +66,8 @@ interface Form {
   /** Its Cancel button's name (Close). */
   cancelLabel?: string;
   /** A fold under the rows (Advanced Options): its name, facts read at a glance in it, and its own rows. */
+  /** Rows that stay above the others while those scroll (with `side`). */
+  head?(v: Values): readonly PaintSection[];
   more?: { label: string; facts?: string; sections(v: Values): readonly PaintSection[] };
   /** Its rows without their groups' headings (the window gives its own). */
   noHeads?: boolean;
@@ -102,7 +104,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     className: `confirm pt-selop-dlg pt-image-dlg${f.wide ? " is-wide" : ""}${f.side ? " has-side" : ""}`,
     testid: f.testid,
     titleId: "pt-image-title",
-    html: `<h2 id="pt-image-title">${f.title}</h2>${f.side ? `<div class="pt-image-split">${f.side}<div class="pt-image-main">` : ""}${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}${f.more ? `<button type="button" class="ex-more" data-i-more data-view-state aria-expanded="false" aria-controls="pt-image-more">${ctx.icon("chevronDown")}<span>${f.more.label}</span></button><div class="ex-more-box" id="pt-image-more" data-i-more-box hidden>${f.more.facts ?? ""}<div data-i-more-rows></div></div>` : ""}${f.side ? "</div></div>" : ""}
+    html: `<h2 id="pt-image-title">${f.title}</h2>${f.side ? `<div class="pt-image-split">${f.side}<div class="pt-image-main">` : ""}${f.above ?? ""}${f.head ? `<div data-i-head></div>` : ""}${f.side ? `<div class="pt-image-scroll">` : ""}<div data-i-rows></div>${f.below ?? ""}${f.more ? `<button type="button" class="ex-more" data-i-more data-view-state aria-expanded="false" aria-controls="pt-image-more">${ctx.icon("chevronDown")}<span>${f.more.label}</span></button><div class="ex-more-box" id="pt-image-more" data-i-more-box hidden>${f.more.facts ?? ""}<div data-i-more-rows></div></div>` : ""}${f.side ? "</div></div></div>" : ""}
       <div class="confirm-actions">${f.closeOnly ? `<button type="button" class="is-primary" value="cancel" data-i-cancel>Close</button>` : `<button type="button" value="cancel" data-i-cancel>${f.cancelLabel ?? "Cancel"}</button><button type="button" class="is-primary" value="ok" data-i-ok>${f.okLabel ?? "OK"}</button>`}</div>`,
   });
   const defs = new Map<string, number | string | boolean>(Object.entries(v));
@@ -125,17 +127,20 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     ...(f.extra ? { extra: (s: PaintSetting) => f.extra!(s, v) } : {}),
   });
   const rows = ctx.rows(dlg.querySelector<HTMLElement>("[data-i-rows]")!, { ...rowsOf(f.sections), ...(f.noHeads ? { noHeads: true } : {}) });
+  const headRows = f.head ? ctx.rows(dlg.querySelector<HTMLElement>("[data-i-head]")!, { ...rowsOf(f.head), noHeads: true }) : null;
   // (the fold's name is its heading)
   const moreRows = f.more ? ctx.rows(dlg.querySelector<HTMLElement>("[data-i-more-rows]")!, { ...rowsOf(f.more.sections), noHeads: true }) : null;
   let shownOnce = false;
   // (built again after a change that moves other values, the focus kept on the field being typed in)
   const redraw = (): void => {
     const id = (document.activeElement as HTMLElement | null)?.id;
+    headRows?.build();
     rows.build();
     moreRows?.build();
     if (id) document.getElementById(id)?.focus();
     if (shownOnce) f.shown?.(dlg, v, redraw);
   };
+  headRows?.build();
   rows.build();
   moreRows?.build();
   f.shown?.(dlg, v, redraw);
@@ -1132,11 +1137,13 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
     side: `<div class="pt-new-browse"><div class="seg pg-tabs pt-new-tabs" role="tablist" aria-label="Preset Categories" data-view-state>${tabs.map(([id, name]) => `<button type="button" role="tab" data-n-tab="${id}" aria-selected="${id === st.tab}">${esc(name)}</button>`).join("")}</div><div data-n-browse></div></div>`,
     above: `<h3 class="dlg-label" data-n-heading>Preset Details</h3>`,
     below: `<dl class="confirm-facts" data-n-facts></dl>`,
+    head: () => (st.naming ? [] : [{ title: "Preset Name", items: [
+      { k: "name", t: "text", label: "Name", tip: "The painting's name (none: Painting and the time)", def: "", max: 200, act: { label: "Save Preset", icon: "save" } },
+    ] }]),
     sections: () =>
       st.naming
         ? [{ title: "Save Document Preset", items: [{ k: "presetName", t: "text", label: "Preset Name", def: "", max: 200 }] }]
         : [{ title: "Preset Details", items: [
-          { k: "name", t: "text", label: "Name", tip: "The painting's name (none: Painting and the time)", def: "", max: 200, act: { label: "Save Preset", icon: "save" } },
           { k: "w", t: "range", label: "Width", min: rounded(toUnit(16, String(v["unit"]), facts()), 2), max: toUnit(MOST_PX, String(v["unit"]), facts()), step: v["unit"] === "px" ? 1 : 0.01, def: Number(v["w"]), usual: [1, MOST_PX], field: true },
           { k: "h", t: "range", label: "Height", min: rounded(toUnit(16, String(v["unit"]), facts(), true), 2), max: toUnit(MOST_PX, String(v["unit"]), facts(), true), step: v["unit"] === "px" ? 1 : 0.01, def: Number(v["h"]), usual: [1, MOST_PX], field: true },
           { k: "unit", t: "choice", label: "Size unit", opts: SIZE_UNITS, def: "px", dropdown: true },

@@ -4330,6 +4330,14 @@ test.describe("the Painting view", () => {
     await expect(nw).toContainText("Your Recent Items");
     await nw.getByRole("tab", { name: "Print" }).click();
     await expect(nw).toContainText("Blank Document Presets (14)");
+    // a short window: the dialog itself does not scroll; the tabs, both headings and Name stay while the details scroll
+    const size = p.viewportSize()!;
+    await p.setViewportSize({ width: size.width, height: 360 });
+    await nw.locator(".pt-image-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(await nw.locator(".pt-image-scroll").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await nw.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    for (const part of [nw.getByRole("tab", { name: "Print" }), nw.getByRole("heading", { name: "Preset Details" }), nw.getByRole("textbox", { name: "Name" }), nw.getByRole("button", { name: "Create" })]) await expect(part).toBeInViewport({ ratio: 1 });
+    await p.setViewportSize(size);
     await nw.locator('[data-n-card="a6"]').click();
     await expect(nw.locator('[data-n-card="a6"]')).toHaveAttribute("aria-selected", "true");
     await expect(nw.getByRole("combobox", { name: "Size unit" })).toHaveValue("mm");

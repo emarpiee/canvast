@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.555 — New Document keeps its tabs and details in place (2026-12-28)
+
+- **Fixed before release:** **New Document** no longer scrolls as a whole in a short window: its tabs, headings, **Name** and buttons stay, while the preset cards and the details scroll ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- A painting window with a side list can keep rows above its scrolling ones (`Form.head`).
+
 ## 1.4.554 — A closed painting's vector editor closes first (2026-12-28)
 
 - **Fixed before release:** closing a painting with a vector layer picked closes its tools before the painting ([The Painting view](MANUAL.md#the-painting-view)).
