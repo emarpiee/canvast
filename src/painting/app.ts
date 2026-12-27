@@ -4601,7 +4601,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The stroke's preview begun (its points so far painted there at once), where it can have one. */
   function startPreview(l: Live): void {
     const p = painting;
-    if (l.pre || !p || l.style.hands?.length || l.style.clone || p.onSelection) return;
+    // (every stroke waiting its turn is shown by the preview too, or none is: the preview's picture is the small copy, so a stroke painted
+    // in full but missing there was covered by the copy's older picture wherever another stroke's preview showed)
+    const cannot = (t: Live): boolean => !!t.style.hands?.length || !!t.style.clone;
+    if (l.pre || !p || cannot(l) || turns.some(cannot) || p.onSelection) return;
     // (a copy made for an earlier state of the painting and not in use: let go, a new one made)
     if (pv && pv.of !== p.revision && !turns.some((t) => t.pre)) {
       if (pv.frame) cancelAnimationFrame(pv.frame);
@@ -4622,14 +4625,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (!pv.ready) return;
-    const t = l.style.brush.texture;
+    // (in the order they were drawn, so they lie over each other there as they will in full)
+    for (const t of turns) if (!t.pre) beginPreview(t);
+    if (!l.pre) beginPreview(l);
+  }
+  /** A stroke's preview begun on the small copy, its points so far painted there; one whose pen is already up ended there too. */
+  function beginPreview(l: Live): void {
+    const v = pv;
+    if (!v) return;
+    const k = v.k, t = l.style.brush.texture;
     const brush = t ? { ...l.style.brush, texture: { ...t, scale: t.scale * k, offset: [t.offset[0] * k, t.offset[1] * k] as const } } : l.style.brush;
-    const pre = pv.p.begin({ ...l.style, brush, size: l.style.size * k, zoom: (l.style.zoom ?? 1) / k });
+    const pre = v.p.begin({ ...l.style, brush, size: l.style.size * k, zoom: (l.style.zoom ?? 1) / k });
     if (typeof pre === "string") return;
     pre.holdShow = true;
     l.pre = pre;
     previewsMade++;
     preview(l, l.fed);
+    if (l !== live) {
+      v.p.change("Preview", () => void pre.end(), 1);
+      l.preEnded = true;
+    }
   }
   /** Points painted on the preview, shown at the next frame. */
   function preview(l: Live, pts: readonly StrokePoint[]): void {
@@ -4669,7 +4684,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       for (const l of turns) {
         if (!l.pre || !l.preBox) continue;
         const b = box ? { x0: Math.max(box.x0, l.preBox.x0), y0: Math.max(box.y0, l.preBox.y0), x1: Math.min(box.x1, l.preBox.x1), y1: Math.min(box.y1, l.preBox.y1) } : l.preBox;
-        if (b.x1 > b.x0 && b.y1 > b.y0) p.showSmall(v.p.comp, b, v.k);
+        // (what it shows reaches a little past the box, for its smoothing: kept as its own, to be drawn again when it shows in full)
+        const shown = b.x1 > b.x0 && b.y1 > b.y0 ? p.showSmall(v.p.comp, b, v.k) : null;
+        if (shown) l.preBox = unite(l.preBox, shown);
       }
     } finally {
       showingPreview = false;
@@ -5893,6 +5910,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (its preview let go first: the stroke shown in full replaces it, the picture made again where the preview was)
     const was = l.preBox;
     turns.splice(turns.indexOf(l), 1);
+    // (a small copy still being made misses this stroke where it was made already: made again for the next preview)
+    if (pv && !pv.ready && !l.pre && !turns.some((t) => t.pre)) {
+      if (pv.frame) cancelAnimationFrame(pv.frame);
+      pv.p.dispose();
+      pv = null;
+    }
     dropPreview(l);
     const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
     host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}), ...(l.dyna ? { dynamic: true } : {}) });

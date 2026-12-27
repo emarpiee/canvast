@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.573 — No holes or lines under a big brush's preview (2026-12-28)
+
+- **Fixed:** in the painting tool, a big brush's quick preview showed squares of paper over strokes painted just before it, while they were still being painted: the preview's small copy did not have them. Every stroke still painting is now shown by the preview too, in the order drawn ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** thin lines were left along the edges of where a preview had shown, after the strokes were done: a preview shown again over a part drawn again reached a few pixels past what was drawn in full afterwards ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts: `startPreview` begins a preview (`beginPreview`) for every stroke in `turns` without one, in order (none while one can never have one: hands, clone); `keepPreviews` unites what `showSmall` returns into `preBox`; a small copy still being made is dropped when a stroke without a preview is kept.
+- `painting.spec.ts`: two strokes without a preview, then one with it held down: the strokes before show as painted under it.
+
 ## 1.4.572 — Zoomed out, the painting shows all of itself again (2026-12-28)
 
 - **Fixed:** in the painting tool's view drawn by the processor, zoomed out below half size, each stroke showed only its own part of the picture: the paper and the strokes before it vanished round it, leaving squares and edges of an older picture. The view's smaller copies are now made again only inside the part that changed ([The Painting view](MANUAL.md#the-painting-view)).

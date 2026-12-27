@@ -280,7 +280,27 @@ test.describe("the Painting view", () => {
       const s = await p.evaluate(() => window.__canvastDebug.paintingStaleness());
       expect(s, `${what}: pixels left of an older picture`).toEqual({ pixels: 0, box: null });
     };
-    for (const y of [80, 220, 360, 500]) await sweep(y);
+    // (the first two without a preview, as strokes keeping up with the pen are; the next shown by it: the strokes before it show under
+    // its preview as they are, never the paper there: the preview's small copy lacked them)
+    await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = 1e9));
+    await sweep(80);
+    await sweep(220);
+    await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
+    const under = await p.evaluate(() => {
+      const d = window.__canvastDebug, dark: number[][] = [];
+      for (let y = 8; y < 600; y += 16) for (let x = 8; x < 800; x += 16) if (d.paintingPixel(x, y)![0]! < 128) dark.push([x, y]);
+      return dark;
+    });
+    const holes = (): Promise<string[]> => p.evaluate((pts) => pts.filter(([x, y]) => (window.__canvastDebug.paintingShownPixel(x!, y!)?.[0] ?? 0) > 200).map(([x, y]) => `${x},${y}`), under);
+    {
+      const a0 = await screenOf(p, 80, 360), a1 = await screenOf(p, 720, 60);
+      await p.mouse.move(a0.x, a0.y);
+      await p.mouse.down();
+      await p.mouse.move(a1.x, a1.y, { steps: 40 });
+      expect(await holes(), "strokes before shown as paper under a preview").toEqual([]);
+      await p.mouse.up();
+    }
+    await sweep(500);
     await stale("strokes");
     await p.keyboard.press("Control+z");
     await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas + 3);
