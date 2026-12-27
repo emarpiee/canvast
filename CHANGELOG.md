@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.529 — Undo and redo draw only what changed when masks are there (2026-12-27)
+
+- **Fixed:** in the painting tool, undo and redo in a painting with masks draw again only where the step changed; every mask was counted as changed, so each undo drew the whole painting again with all its filters (about 30 s on a big file), and kept the masks' squares once more each time ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `restore`: the squares before the step are taken from every layer and mask (`walk`), not `all()` (layers only): each mask's squares were diffed against nothing and held again without being let go. The merge-down test checks an undo finds only the layer painted changed (`painting().under.drawn`).
+
 ## 1.4.528 — No quick preview copy for very big files (2026-12-27)
 
 - **Fixed:** in the painting tool, a very big file (its layers holding more than about 256 MB of pixels) has no quick preview for big brushes: making its small copy drew every layer at once and stopped the stroke for many seconds, longer than the preview saves; its strokes catch up with the pen as a small brush's do ([The Painting view](MANUAL.md#the-painting-view)).

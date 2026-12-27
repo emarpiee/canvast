@@ -1148,7 +1148,9 @@ export class Painting {
   private restore(s: Snapshot): void {
     const looked = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     let box: Box | null = null;
-    const was = new Map(this.all().filter((n) => n.tiles).map((n) => [n.id, n.tiles!]));
+    // (masks too: left out, each mask's squares counted as new at every undo, the whole painting drawn again under its filters, and
+    // their squares held once more each time)
+    const was = new Map([...walk(this.nodes)].filter((n) => n.tiles).map((n) => [n.id, n.tiles!]));
     for (const t of was.values()) this.bank.releaseAll(t);
     this.nodes = s.nodes.map(cloneMeta);
     for (const n of walk(this.nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
