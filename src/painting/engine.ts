@@ -1686,6 +1686,8 @@ export class Painting {
 
   /** Draw the layers into `comp` (all of it, or the box). */
   recompose(box: Box | null, looks = !box, from?: string | readonly string[]): void {
+    // (a painting closed has given its pictures back: nothing to draw, as when the vector editor still on it is closed after it)
+    if (this.disposed) return;
     if (looks) this.epoch++; // (the layers' look changed: what is kept under the painted layer is made again)
     // (a change shows as far round it as the effects carry it: those that see it, when the layer it is on is known)
     const readers = box && from !== undefined ? this.readersOf(from) : null;

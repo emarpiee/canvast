@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.553 — A saved gamut mask loads as itself (2026-12-28)
+
+- **Fixed before release:** **Save** in the gamut mask editor picks and shows the new mask (the one before stayed in use); closing a painting with a vector layer picked no longer fails ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.recompose` does nothing once the painting is disposed: closing the vector editor after its painting threw, which cut `docClose` and what followed it short.
+
 ## 1.4.552 — New Document's fields as printed (2026-12-28)
 
 - **Fixed before release:** in **New Document** the width and height fields show a size as its card does (A6 105 × 148 mm, not 104.99).
