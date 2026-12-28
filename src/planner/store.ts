@@ -454,6 +454,7 @@ export class PlannerStore {
     await this.removing;
     const from = redo ? this.redos : this.undos;
     const last = from.at(-1);
+    console.info("diag undo", redo, from.length, JSON.stringify(last ?? null));
     if (!last) return { ok: false, why: redo ? "Nothing to redo." : "Nothing to undo." };
     // (one action's changes together: a card moved to another kanban is two files, a few tasks changed at once their notes)
     const steps: typeof from = [];
@@ -477,7 +478,9 @@ export class PlannerStore {
       if (step.before === null || step.after === null) await this.saving.get(this.nameNow(step.name).toLowerCase());
       const row = this.named(step.name);
       const [now, then] = redo ? [step.before, step.after] : [step.after, step.before];
+      console.info("diag current", step.name, row?.hash, JSON.stringify(row ? await this.readText(row.hash) : null), this.pending.has(step.name.toLowerCase()));
       const r = await this.undoStep(step, row, now, then);
+      console.info("diag result", JSON.stringify(r));
       if (!r?.ok) {
         // (what could not be taken back stays where it was; what was, is kept to be made again)
         const left = steps.slice(steps.indexOf(step));

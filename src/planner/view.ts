@@ -927,6 +927,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const k = e.key.toLowerCase();
     if (k !== "z" && k !== "y") return;
     const t = e.target as HTMLElement;
+    console.info("diag key", k, t.tagName, t.className, typingIn(t));
     // (a ticked checkbox keeps the focus: Undo still takes the tick back; a field, a note's editor keep their own)
     if (typingIn(t) || t.closest?.(".cm-editor")) return;
     e.preventDefault();

@@ -445,7 +445,9 @@ export class NoteTabs {
       if (!tabEl || !e.dataTransfer) return;
       e.dataTransfer.setData(TAB_TYPE, tabEl.dataset["noteTab"]!);
       e.dataTransfer.effectAllowed = "move";
+      console.info("diag dragstart", tabEl.dataset["noteTab"]);
     });
+    el.addEventListener("dragend", (e) => console.info("diag dragend", e.dataTransfer?.dropEffect));
     const zoneOf = (e: DragEvent): { g: Group; gel: HTMLElement; zone: "tabs" | "left" | "right" | "top" | "bottom" | "center" } | null => {
       const gel = (e.target as HTMLElement).closest?.<HTMLElement>("[data-group]");
       const g = this.groupOf(gel ?? null);
@@ -470,6 +472,7 @@ export class NoteTabs {
       e.preventDefault();
       e.dataTransfer!.dropEffect = e.dataTransfer!.types.includes(TAB_TYPE) ? "move" : "copy";
       z.gel.dataset["drop"] = z.zone;
+      console.info("diag dragover", z.zone, z.g.id, Math.round(z.gel.getBoundingClientRect().width), Math.round(e.clientX), Math.round(e.clientY));
     });
     // view-state: (the drag left)
     el.addEventListener("dragleave", (e) => {
@@ -480,6 +483,7 @@ export class NoteTabs {
       unmark();
       if (!takes(e)) return;
       const z = zoneOf(e);
+      console.info("diag drop", z?.zone, e.dataTransfer!.getData(TAB_TYPE));
       if (!z) return;
       e.preventDefault();
       const id = Number(e.dataTransfer!.getData(TAB_TYPE));
