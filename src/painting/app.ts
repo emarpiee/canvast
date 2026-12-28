@@ -4697,7 +4697,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const idle = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     // (and the stroke's two sheets kept while the pen is over the painting: let go after a rest and made again as the pen went down, every
     // stroke after a rest began late)
-    const run = (): void => void ((copySoon = 0), copyBefore(), !live && !turns.length && painting?.keepSheets());
+    const run = (): void => void ((copySoon = 0), copyBefore(), !live && !turns.length && painting?.scratch());
     copySoon = idle ? idle(run, { timeout: 500 }) : (setTimeout(run, 50) as unknown as number);
   }
   /** Points painted on the preview, shown at the next frame. */
