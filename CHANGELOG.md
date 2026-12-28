@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.581 — Open in painting from more places (2026-12-28)
+
+- **Added:** **Open in painting** is in the Library's details, a selected picture's Actions bar and right-click menu on a canvas, and on a picture in a note, besides the Library card's menu ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- One rule for which files open in the painting tool (shared by every place); `context-menu.ts` `commandItems` takes `item.paint`. painting.spec.ts and notes.spec.ts extended.
+
 ## 1.4.580 — Typing in panels (2026-12-28)
 
 - **Fixed:** a field typed in is never made again under the keys, in every painting panel and window, the Styles panel's search and the brush pie's search: the cursor stays where it is, and the rows follow once the value is settled ([The Painting view](MANUAL.md#the-painting-view)).
