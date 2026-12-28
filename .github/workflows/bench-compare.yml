@@ -50,10 +50,18 @@ jobs:
           ORDERS: "1"
           ONE_PART: "1"
         run: |
-          for b in head base; do
+          for b in head; do
             echo "=== $b"
             if [ "$(cat .github/bench-app 2>/dev/null)" = desktop ]; then run="xvfb-run -a node ../scripts/bench-kra/run.mjs ../big-test.kra desktop"; else run="node ../scripts/bench-kra/run.mjs ../big-test.kra"; fi
             mkdir -p prof-$b && (cd prof-$b && CANVAST_BUILD_DIR=/tmp/$b CANVAST_DESKTOP_DIR=/tmp/$b-desktop ELECTRON_DISABLE_SANDBOX=1 PROF=1 timeout 2400 $run) || echo "=== $b ended: $?"
+          done
+      - name: What the slow steps spent their time on
+        if: always()
+        run: |
+          for f in prof-head/*.cpuprofile; do
+            case "$f" in *clear*|*across-1*|*after-rest*|*undo-2-of-4*|*undo-x5*) ;; *) continue;; esac
+            echo "=== PROFILE $f"
+            CANVAST_BUILD_DIR=/tmp/head node scripts/bench-profile.mjs "$f" 30 || true
           done
       - if: always()
         uses: actions/upload-artifact@v4
