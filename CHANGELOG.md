@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.585 — Keys after the start page (2026-12-28)
+
+- **Fixed:** in the painting tool, a painting opened from the start page could leave the keys on the **Paint** tab, so the painting's keys did nothing until the painting was clicked ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting/app.ts `drawHome`: leaving the start page focuses the painting's surface (not out of a dialog or a field). painting.spec.ts's pin key step covers it.
+
 ## 1.4.584 — Gamut mask editing and the eyedropper (2026-12-28)
 
 - **Fixed:** in the painting tool, editing a gamut mask closed an empty painting that was open: after **Save** or **Cancel** nothing was left open. The painting now stays ([The Painting view](MANUAL.md#the-painting-view)).
