@@ -1494,6 +1494,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     await command(p, "painting.layerPick", { layer: tm });
     await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
+    await p.evaluate(() => navigator.clipboard.writeText(""));
     await command(p, "painting.editCut");
     expect((await state(p)).undo).toBe("Cut");
     expect((await pixel(p, 75, 75, tm))?.[3]).toBe(0);
