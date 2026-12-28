@@ -53,7 +53,7 @@ const results = [];
 const say = (r) => { results.push(r); console.log(JSON.stringify(r)); };
 
 /** The path dragged with the mouse over `box` (the painting fitted in it), a move every 8 ms: the frames while it is painted. */
-async function drag(box, after) {
+async function drag(box, after, tag = "") {
   const k = Math.min(box.width / W, box.height / H), ox = box.x + (box.width - W * k) / 2, oy = box.y + (box.height - H * k) / 2;
   const at = ([x, y]) => [ox + x * k, oy + y * k];
   await page.evaluate(() => {
@@ -67,7 +67,11 @@ async function drag(box, after) {
   });
   const every = Number(process.env.STEP ?? 5), pause = Number(process.env.WAIT ?? 8);
   const pts = PATH.filter((_, i) => i % every === 0);
+  // (PROF_DRAG=1: the page's profile while the pen moves, and another of the 15 s after it is let go)
+  const profile = async () => { if (!process.env.PROF_DRAG) return null; const c = await page.context().newCDPSession(page); await c.send("Profiler.enable"); await c.send("Profiler.start"); return c; };
+  const keep = async (c, part) => { if (c) writeFileSync(`drag-${part}-${tag.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await c.send("Profiler.stop")).profile)); };
   await page.mouse.move(...at(pts[0]));
+  const pm = await profile(), tDown = Date.now();
   await page.mouse.down();
   for (const p of pts.slice(1)) {
     await page.mouse.move(...at(p));
@@ -75,16 +79,21 @@ async function drag(box, after) {
   }
   const t0 = Date.now();
   await page.mouse.up();
+  const dragMs = t0 - tDown;
+  await keep(pm, "move");
+  const pu = await profile();
+  const upKept = pu ? wait(15000).then(() => keep(pu, "up")) : null;
   await after();
   const penUpMs = Date.now() - t0;
   const { f, l: lt } = await page.evaluate(() => { const w = window, r = { f: w.__f, l: w.__l }; w.__f = null; return r; });
+  await upKept;
   const l = lt.map((e) => e[1]);
   // (the long tasks in each quarter of the stroke's time: a stroke that falls further behind as it goes has more at the end)
   const ta = f[0] ?? 0, tb = f.at(-1) ?? 1, quarters = [0, 0, 0, 0];
   for (const [t, d] of lt) quarters[Math.min(3, Math.max(0, Math.floor(((t - ta) / Math.max(1, tb - ta)) * 4)))] += Math.round(d);
   const gaps = f.slice(1).map((t, i) => t - f[i]).sort((a, b) => a - b);
   const q = (p) => (gaps.length ? +gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))].toFixed(1) : NaN);
-  return { frames: gaps.length, median: q(0.5), p95: q(0.95), worst: +(gaps.at(-1) ?? NaN).toFixed(1), dropped: gaps.filter((g) => g > 33).length, longMs: Math.round(l.reduce((a, b) => a + b, 0)), quarters, penUpMs };
+  return { frames: gaps.length, median: q(0.5), p95: q(0.95), worst: +(gaps.at(-1) ?? NaN).toFixed(1), dropped: gaps.filter((g) => g > 33).length, longMs: Math.round(l.reduce((a, b) => a + b, 0)), quarters, dragMs, penUpMs };
 }
 
 try {
@@ -206,7 +215,7 @@ try {
         await wait(500);
         // (the same path with the mouse at hand speed: how it feels)
         const n1 = (await state()).strokes;
-        const live = await drag(box, () => page.waitForFunction((n) => window.__canvastDebug.painting().strokes > n, n1, { timeout: 600000 }).then(drawn));
+        const live = await drag(box, () => page.waitForFunction((n) => window.__canvastDebug.painting().strokes > n, n1, { timeout: 600000 }).then(drawn), `${name}-${size}`);
         say({ app: "canvast", preset: name, size, ms, ...live });
         await run("painting.undo").catch(() => {});
         await wait(500);
