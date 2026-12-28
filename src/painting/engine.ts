@@ -2072,6 +2072,27 @@ export class Painting {
     return box;
   }
   private drawComp(box: Box | null, readers: ReadonlySet<LayerMeta> | null = null): void {
+    this.drawing = readers;
+    try {
+      this.drawCompIn(box, readers);
+    } finally {
+      this.drawing = null;
+    }
+  }
+  /** The layers that see the change being drawn now (null: not known, or no change is being drawn). */
+  private drawing: ReadonlySet<LayerMeta> | null = null;
+  /**
+   * Whether what is kept under a layer (`lv`, of `list`) can stand for the layers under it over all of `b` in the change being drawn:
+   * all of `b` made, and none of those layers sees the change. Then the drawing starts from it, as a stroke's step does: the same pixels,
+   * without the layers under (a Clear on a big painting, its undo and an undo after it drew every masked layer again).
+   */
+  private keptOver(lv: NonNullable<Painting["under"]>, list: readonly LayerMeta[], b: Box): boolean {
+    const r = this.drawing;
+    if (!r) return false;
+    for (const n of walk(list.slice(0, lv.i))) if (r.has(n)) return false;
+    return this.blocksIn(b).every((q) => lv.done.has(`${q.x0},${q.y0}`));
+  }
+  private drawCompIn(box: Box | null, readers: ReadonlySet<LayerMeta> | null): void {
     const wide = this.wide(readers);
     const b = box && !wide ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
     const r = this.rough;
@@ -2105,7 +2126,8 @@ export class Painting {
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     x.clip();
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    const kept = keep && this.keepId ? this.underFor(this.keepId, true) : null;
+    const at = this.keepId ?? this.held?.top ?? this.active, u = at ? this.underFor(at, true) : null;
+    const kept = keep && this.keepId ? u : keep && u && this.keptOver(u, this.nodes, b) ? u : null;
     if (kept) {
       this.underIn(kept, b);
       // (a stroke's step: what is under its layer, drawn once, then only its layer and those over it: the same pixels, a few layers)
@@ -2116,7 +2138,6 @@ export class Painting {
       this.fillBackground(x, b);
       // (the painting drawn: what is under the painted layer kept on the way where this drawing gets it right, so it is not drawn a second
       // time while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
-      const at = this.keepId ?? this.held?.top ?? this.active, u = at ? this.underFor(at, true) : null;
       if (u && this.seedUnder(x, u, b, this.nodes)) this.drawStack(x, this.nodes.slice(u.i), b);
       else this.drawStack(x, this.nodes, b);
     }
@@ -2619,7 +2640,12 @@ export class Painting {
         // (a group drawn holding the layer painted: its layers under that one kept on the way, as `composeInto` keeps the painting's, so
         // they are not drawn a second time while the app rests)
         const at = this.held?.top ?? this.active, seed = at && n.id !== at ? this.innerFor(n, at, true) : null;
-        if (seed && this.seedUnder(cx, seed, b, kids)) this.drawStack(cx, kids.slice(seed.i), b);
+        if (seed && this.keptOver(seed, kids, b)) {
+          // (all of the box kept already and none of those layers changed, as on a Clear or an undo: drawn from it, then the others)
+          cx.drawImage(seed.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          this.innerUsed++;
+          this.drawStack(cx, kids.slice(seed.i), b);
+        } else if (seed && this.seedUnder(cx, seed, b, kids)) this.drawStack(cx, kids.slice(seed.i), b);
         else this.drawStack(cx, kids, b);
       }
       src = c;

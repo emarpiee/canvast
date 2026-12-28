@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.586 — Clear without a wait (2026-12-28)
+
+- **Fixed:** in the painting tool, on a big painting with many masked layers, **Clear**, its undo and redo, and an undo after it held the app for 15 to 30 s: they drew every masked layer again. They now draw only the layers the change reaches, the same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting/engine.ts `keptOver`: a change that is no stroke (Clear, fill, undo, redo) starts from what is kept under the active layer, and inside a group from what is kept under it there, when all of the box is made and none of the layers under sees the change (`drawing`: the change's readers, set by `drawComp`). painting.spec.ts's kept-picture step checks a Clear and its undo against the painting drawn again.
+
 ## 1.4.585 — Keys after the start page (2026-12-28)
 
 - **Fixed:** in the painting tool, a painting opened from the start page could leave the keys on the **Paint** tab, so the painting's keys did nothing until the painting was clicked ([The Painting view](MANUAL.md#the-painting-view)).

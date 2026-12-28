@@ -460,6 +460,17 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { visible: true });
     const after = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
     for (const [i, px] of after.entries()) for (const [c, v] of px!.entries()) expect(Math.abs(v - before[i]![c]!), `spot ${spots[i]}: ${px} after, ${before[i]} before`).toBeLessThanOrEqual(1);
+    // a change of all the layer that is no stroke (Clear) and its undo draw from the kept picture too: the same pixels as all drawn again
+    await expect.poll(async () => (await kept()).ready).toBe(true);
+    const usedClear = (await kept()).used;
+    await command(p, "painting.clear", { layer: over });
+    await expect.poll(async () => (await pixel(p, 400, 410, over))![3]).toBe(0);
+    expect((await kept()).used).toBeGreaterThan(usedClear);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await pixel(p, 400, 410, over))![3]).toBeGreaterThan(0);
+    expect((await kept()).used).toBeGreaterThan(usedClear + 1);
+    const back = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
+    for (const [i, px] of back.entries()) for (const [c, v] of px!.entries()) expect(Math.abs(v - after[i]![c]!), `spot ${spots[i]}: ${px} after undo, ${after[i]} drawn again`).toBeLessThanOrEqual(1);
     // a stroke on a layer with a style (shadow, outline, glow) draws only round the stroke, as far as the effects reach: the same pixels
     // as the whole painting drawn again
     await command(p, "painting.layerPick", { layer: s0.active });
