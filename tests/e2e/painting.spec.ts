@@ -468,19 +468,13 @@ test.describe("the Painting view", () => {
     // not drawn again (a wet or smear stroke on a big file stopped the app for seconds as it ended), the same pixels as all drawn again
     type Counts = { under: { keptAsShown: number; smallMade: number } };
     const counts = async (): Promise<Counts["under"]> => ((await state(p)) as unknown as Counts).under;
-    const brushWas = (await state(p)).brush, keptWas = (await counts()).keptAsShown;
-    await command(p, "painting.brush", { id: "smear" });
-    const sm0 = await screenOf(p, 150, 548), sm1 = await screenOf(p, 650, 566);
-    await p.mouse.move(sm0.x, sm0.y);
-    await p.mouse.down();
-    await p.mouse.move(sm1.x, sm1.y, { steps: 8 });
-    await p.mouse.up();
-    await expect.poll(async () => (await counts()).keptAsShown).toBeGreaterThan(keptWas);
+    const keptWas = (await counts()).keptAsShown;
+    await stroke(p, [[150, 548, 1], [400, 557, 1], [650, 566, 1]], { brush: "smear", size: 30 });
+    expect((await counts()).keptAsShown).toBeGreaterThan(keptWas);
     const smeared = await Promise.all(near.map(([x, y]) => pixel(p, x, y)));
     await command(p, "painting.layerSet", { layer: styled, visible: true });
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     expect(await Promise.all(near.map(([x, y]) => pixel(p, x, y))), `${near.map(String).join(" | ")}`).toEqual(smeared);
-    await command(p, "painting.brush", { id: brushWas });
     // inside a group, as the original keeps a group's own picture: its layers under the painted one drawn once, then each step only the
     // painted one: the same pixels as the whole painting drawn again
     await command(p, "painting.layerPick", { layer: over });
