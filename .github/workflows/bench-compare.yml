@@ -47,6 +47,8 @@ jobs:
           PARTS: ${{ vars.BENCH_PARTS || 'groups,passthrough' }}
           STROKES: "12"
           LAYER: top
+          EXTRA: "1"
+          ONE_PART: "1"
         run: |
           for b in head base; do
             echo "=== $b"

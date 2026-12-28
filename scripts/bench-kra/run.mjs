@@ -151,4 +151,20 @@ for (const part of process.env.ONE_PART ? [] : layers.filter((l) => l.name.start
   await run("painting.layerSet", { layer: part.id, visible: true });
   await drawn();
 }
+// (EXTRA: what a person does next: Clear the layer and undo it, undo past the newest stroke, then the first strokes on another layer)
+if (process.env.EXTRA) {
+  await step("clear", () => run("painting.clear", { layer: pick?.id ?? layers[0].id }));
+  await step("undo clear", () => run("painting.undo"));
+  await step("redo clear", () => run("painting.redo"));
+  await step("undo clear again", () => run("painting.undo"));
+  await step("undo newest", () => run("painting.undo"));
+  await step("undo older", () => run("painting.undo"));
+  await step("redo older", () => run("painting.redo"));
+  await step("redo newest", () => run("painting.redo"));
+  const other = layers.find((l) => l.kind === "paint" && l.name === "Layer 3" && l.id !== pick?.id) ?? layers.find((l) => l.kind === "paint" && l.id !== pick?.id && !l.name.startsWith("Part: "));
+  await run("painting.layerPick", { layer: other.id });
+  await step("first stroke other layer", stroke);
+  await step("second stroke other layer", stroke);
+  await step("undo other layer", () => run("painting.undo"));
+}
 await close();
