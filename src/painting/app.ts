@@ -1238,7 +1238,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  outline's colour, so each pixel of the line is the colour times the inverse of the painting there (magenta: black on white, magenta
    *  on black), as the original draws it. */
   const outA = document.createElement("canvas"), outB = document.createElement("canvas");
-  outA.className = "pt-outline is-inverse";
+  outA.className = "pt-outline is-edge";
   outB.className = "pt-outline is-tint";
   // (as big as the outline and moved with it, hidden when there is none: as big as the view, every move of the pointer blended the whole
   // view again with them, the processor kept busy by a still brush hovering)
@@ -4445,9 +4445,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
       c.style.transform = `translate(${x0 / dpr}px, ${y0 / dpr}px)`;
       c.hidden = false;
     }
-    for (const [x, colour] of [[oa, "#ffffff"], [ob, set.colour]] as const) {
+    // (a plain outline: the line in its colour over a wider edge in the colour that stands out from it (dark or light), so it shows on
+    // any painting. No blending with the painting under it: blended, every move of the pointer made the view composite again, about a
+    // quarter of a core while hovering)
+    const hex = /^#[0-9a-f]{6}$/i.test(set.colour) ? set.colour : "#000000";
+    const light = 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16) > 140;
+    for (const [x, colour, width] of [[oa, light ? "rgba(0,0,0,0.75)" : "rgba(255,255,255,0.85)", 3], [ob, set.colour, 1]] as const) {
       x.setTransform(dpr, 0, 0, dpr, -x0, -y0);
-      x.lineWidth = 1;
+      x.lineWidth = width;
+      x.lineJoin = "round";
       x.strokeStyle = colour;
       x.stroke(shown);
     }
