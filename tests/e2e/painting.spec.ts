@@ -3708,13 +3708,34 @@ test.describe("the Painting view", () => {
     await command(p, "painting.colour", { hex: "#ff0000" });
     await p.mouse.move(on.x, on.y);
     const brushCursor = await cursorNow();
+    // (the brush's outline: painted pixels on its canvases; held for a quick pick, the pipette alone)
+    const outlined = (): Promise<number> => p.locator(".pt-outline").evaluateAll((cs) => (cs as HTMLCanvasElement[]).reduce((n, c) => {
+      const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+      return n;
+    }, 0));
+    await p.mouse.move(on.x + 1, on.y);
+    await expect.poll(outlined).toBeGreaterThan(0);
     await p.keyboard.down("Control");
     await expect.poll(cursorNow).not.toBe(brushCursor);
+    await expect.poll(outlined).toBe(0);
     await p.mouse.down();
     await p.mouse.up();
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
+    // dragged with a low Blend, as the original's: each sample blends into the colour the ones before made, so it ends nearer the colour
+    // passed over than one sample would take it
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await command(p, "painting.samplerOptions", { blend: 20 });
+    await p.mouse.down();
+    for (let i = 1; i <= 6; i++) await p.mouse.move(on.x + i, on.y);
+    expect((await state(p)).colour).toBe("#ff0000"); // (taken when let go)
+    await p.mouse.up();
+    const blue = async (): Promise<number> => parseInt((await state(p)).colour.slice(5, 7), 16);
+    await expect.poll(blue).toBeGreaterThan(Math.round(255 * 0.2) + 20);
+    await command(p, "painting.samplerOptions", { blend: 100 });
     await p.keyboard.up("Control");
     await expect.poll(cursorNow).toBe(brushCursor);
+    await expect.poll(outlined).toBeGreaterThan(0);
     expect((await state(p)).tool).toBe("brush");
     await command(p, "painting.colour", { hex: "#ff0000" });
     // (the command's hint says the keys as set)

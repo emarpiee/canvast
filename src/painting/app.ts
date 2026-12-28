@@ -4376,7 +4376,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       x.clearRect(0, 0, outA.width, outA.height);
     }
     placeCursor();
-    if (!cursor || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
+    // (a quick pick held or the keys for it down: the pipette alone, never the brush's outline)
+    if (!cursor || pickHeld || sampling || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
     const set = cursorSet(), painting_ = !!live, patch = tool === "smartPatch";
     // (Smart patch always shows its circle, the brush's size across, as the original's)
     if (!patch && !sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
@@ -6041,14 +6042,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The colour sampler held down: where (the stage's px, and the painting's), the colour there and the one before (shown side by side). */
   /** A held quick pick: where, the colour under it and the one before; `from` and `second` only for the Ctrl keys (else the Color
    *  Sampler's own options, into the foreground). */
-  let sampling: { x: number; y: number; px: number; py: number; cur: string; base: string; from?: "merged" | "layer"; second?: boolean } | null = null;
+  let sampling: { x: number; y: number; px: number; py: number; cur: string; base: string; /** The colour the last sample was blended into: the drag's samples before it. */ mix: string; from?: "merged" | "layer"; second?: boolean } | null = null;
   const sampleAt = (e: PointerEvent, how?: { from: "merged" | "layer"; second: boolean }): void => {
     const r = stage.getBoundingClientRect(), [px, py] = toPainting(e.clientX, e.clientY);
     const so = prefs.sampler, from = how?.from ?? sampling?.from ?? so.from, second = how?.second ?? sampling?.second ?? false;
     const got = painting?.sampleAt(px, py, so.radius, from === "layer" ? painting.active ?? undefined : undefined);
-    const base = sampling?.base ?? (second ? prefs.second : prefs.colour);
-    const cur = got && got[3] ? sampledHex(got, so.blend) : sampling?.cur ?? base;
-    sampling = { x: e.clientX - r.left, y: e.clientY - r.top, px, py, cur, base, ...(how ? { from: how.from, second: how.second } : sampling?.from ? { from: sampling.from, second: !!sampling.second } : {}) };
+    // (dragged, each sample blends into the colour the ones before it made, as the original's: a low Blend gathers the colours passed over)
+    // (where nothing is painted the drag's colour stays, and the point taken at the end is still the last one with a colour)
+    const base = sampling?.base ?? (second ? prefs.second : prefs.colour), mix = sampling?.cur ?? base, hit = !!(got && got[3]) || !sampling;
+    const cur = got && got[3] ? host.blendSample(mix, got, so.blend) : mix;
+    sampling = { x: e.clientX - r.left, y: e.clientY - r.top, px: hit ? px : sampling!.px, py: hit ? py : sampling!.py, cur, base, mix: hit ? mix : sampling!.mix, ...(how ? { from: how.from, second: how.second } : sampling?.from ? { from: sampling.from, second: !!sampling.second } : {}) };
     redrawOver();
   };
   /** The tools a quick pick works on, as the original's paint tools: the brushes, the shapes, Fill and Gradient. */
@@ -6065,7 +6068,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const now = !space && !figure && pickFor(e) !== null;
     if (now === pickHeld) return;
     pickHeld = now;
-    placeCursor();
+    drawOutline(); // (the outline hidden while they are held, back when let go; it places the cursor)
   };
   let space = false;
   const touches = new Map<number, { x: number; y: number }>();
@@ -6621,10 +6624,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   /** A held quick pick let go: its colour taken (into the second colour with the right button). */
   const takeSample = (): void => {
-    const { px, py, from, second } = sampling!;
+    const { px, py, from, second, mix } = sampling!;
     sampling = null;
     redrawOver();
-    host.runCommand("pickColour", { x: px, y: py, ...(from ? { from, update: true } : {}), ...(second ? { into: "background" } : {}) });
+    host.runCommand("pickColour", { x: px, y: py, mix, ...(from ? { from, update: true } : {}), ...(second ? { into: "background" } : {}) });
   };
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
@@ -7855,7 +7858,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const so = prefs.sampler, radius = num(o["radius"]) ?? so.radius, blend = num(o["blend"]) ?? so.blend, fromLayer = (str(o["from"]) ?? so.from) === "layer";
         const got = p!.sampleAt(x, y, radius, fromLayer ? p!.active ?? undefined : undefined);
         if (!got || got[3] === 0) return fail("There is no colour there.");
-        const hex = sampledHex(got, blend);
+        // (a drag's samples, as the original's: each blended into the colour the ones before made)
+        const mix = str(o["mix"]), hex = mix && /^#[0-9a-f]{6}$/i.test(mix) ? host.blendSample(mix, got, blend) : sampledHex(got, blend);
         if (str(o["into"]) === "background") {
           prefs.second = hex;
           keep();
