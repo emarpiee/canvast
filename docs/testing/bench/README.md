@@ -7,7 +7,8 @@ Before timing a version, look here: a version already timed by the same benchmar
 | --- | --- | --- | --- |
 | [ab](#ab) | 9 | 2026-12-26 | 2026-12-26 |
 | [brushes](#brushes) | 15 | 2026-12-25 | 2026-12-26 |
-| [brushes-compare](#brushes-compare) | 5 | 2026-12-26 | 2026-12-28 |
+| [brushes-bisect](#brushes-bisect) | 1 | 2026-12-28 | 2026-12-28 |
+| [brushes-compare](#brushes-compare) | 6 | 2026-12-26 | 2026-12-28 |
 | [brushes-start](#brushes-start) | 4 | 2026-12-27 | 2026-12-27 |
 | [compare](#compare) | 29 | 2026-12-26 | 2026-12-28 |
 | [kra](#kra) | 31 | 2026-12-25 | 2026-12-28 |
@@ -50,6 +51,12 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-26 19:43 | 1.4.508 |  | bench/brushes-508 | [51998974082](https://github.com/emarpiee/canvast/actions/runs/51998974082) | ❌ | 27 |
 | 2026-12-26 20:24 | 1.4.509 |  | bench/brushes-509 | [52003807406](https://github.com/emarpiee/canvast/actions/runs/52003807406) | ❌ | 27 |
 
+## brushes-bisect
+
+| Date | Version | Versions timed | Branch | Run | Result | Rows |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-28 04:58 | 1.4.586 | 1.4.574 1.4.561 1.4.513 1.4.532 1.4.575 1.4.576 1.4.573 1.4.525 1.4.526 1.4.531 1.4.572 1.4.585 | bench/bisect-smear | [52227984561](https://github.com/emarpiee/canvast/actions/runs/52227984561) | ✅ | 36 |
+
 ## brushes-compare
 
 | Date | Version | Versions timed | Branch | Run | Result | Rows |
@@ -59,6 +66,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-27 01:03 | 1.4.513 |  | bench/bcmp-wasm | [52035456647](https://github.com/emarpiee/canvast/actions/runs/52035456647) | ✅ | 25 |
 | 2026-12-28 03:27 | 1.4.583 |  | bench/bcmp-psn583 | [52217047161](https://github.com/emarpiee/canvast/actions/runs/52217047161) | ✅ | 13 |
 | 2026-12-28 04:02 | 1.4.585 |  | bench/bcmp-psn585 | [52221204270](https://github.com/emarpiee/canvast/actions/runs/52221204270) | ✅ | 25 |
+| 2026-12-28 05:30 | 1.4.587 |  | bench/bcmp-slow587 | [52232080598](https://github.com/emarpiee/canvast/actions/runs/52232080598) | ✅ | 25 |
 
 ## brushes-start
 

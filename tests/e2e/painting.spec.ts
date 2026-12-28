@@ -236,12 +236,12 @@ test.describe("the Painting view", () => {
     // the graphics card's view, zoomed out)
     await command(p, "painting.brush", { id: "airbrush" });
     await command(p, "painting.size", { px: 600 });
-    const sweep = async (y: number): Promise<void> => {
+    const sweep = async (y: number, steps = 40): Promise<void> => {
       // (it ends inside the painting, so inside the window: Firefox's driven mouse is let go nowhere outside it, so the stroke never ended)
       const a0 = await screenOf(p, 80, y), a1 = await screenOf(p, 720, Math.min(y + 150, 590));
       await p.mouse.move(a0.x, a0.y);
       await p.mouse.down();
-      await p.mouse.move(a1.x, a1.y, { steps: 40 });
+      await p.mouse.move(a1.x, a1.y, { steps });
       await p.mouse.up();
     };
     const offShown = (layer: string): Promise<string[]> => p.evaluate((layer) => {
@@ -341,19 +341,28 @@ test.describe("the Painting view", () => {
       // (a brush whose own copy is a quarter of the painting's size, in a view finer than that: the copy made twice as fine, as sharp as
       // the view, so its strokes are previewed from their first point too)
       // (its previews never too slow there, whatever the machine; then always: the next copy at the brush's own scale)
+      // (the first stroke at the brush's own scale: a copy made finer only once its previews were seen cheap enough for it)
       const share = (v?: number): Promise<void> => p.evaluate((v) => void (v === undefined ? delete (globalThis as { __paintingPreviewShare?: number }).__paintingPreviewShare : ((globalThis as { __paintingPreviewShare?: number }).__paintingPreviewShare = v)), v);
-      await share(1);
+      const copyAt = async (k: number, message: string): Promise<void> => {
+        for (const x of [300, 320, 340]) await p.mouse.move((await screenOf(p, x, 300)).x, (await screenOf(p, x, 300)).y);
+        await expect.poll(() => p.evaluate(() => { const d = window.__canvastDebug.painting() as unknown as { previewScale: number; previewReady: boolean }; return d.previewReady ? d.previewScale : 0; }), { message }).toBe(k);
+      };
+      await share(100);
       await command(p, "painting.size", { px: 400 });
+      await copyAt(0.25, "a brush's first copy at its own scale");
+      // (the first stroke previewed from its first point, and long enough for its preview's cost to be judged: under 100 ms it is not)
+      await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = 0));
       for (const [i, y] of [100, 250, 400, 550].entries()) {
         if (i === 2) await share(0);
         const before = await read();
-        await sweep(y);
+        await sweep(y, i === 0 ? 160 : 40);
         await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + i + 1);
+        if (i === 0) await p.evaluate(() => void delete (globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs);
+        if (i === 0) await copyAt(0.5, "its previews seen cheap: the next copy twice as fine");
         if (i === 1) expect(await read(), "a 400 px stroke previewed from its first point").toMatchObject({ previews: before.previews + 1, previewLate: 0 });
       }
       // (made again as the pen is over the painting, the app free)
-      for (const x of [300, 320, 340]) await p.mouse.move((await screenOf(p, x, 300)).x, (await screenOf(p, x, 300)).y);
-      await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previewScale: number }).previewScale), { message: "a copy made finer too slow: the next at the brush's own scale" }).toBe(0.25);
+      await copyAt(0.25, "a copy made finer too slow: the next at the brush's own scale");
       await share();
       for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
