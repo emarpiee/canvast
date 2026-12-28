@@ -5024,6 +5024,30 @@ test.describe("the Painting view", () => {
     expect(await shown(520, 50)).toBeLessThan(100);
     await command(p, "painting.undo");
     await expect.poll(() => shown(420, 50)).toBe(255);
+    // a layer's pixels moved or transformed off the painting are kept, as the original's: moved back, they show again; undo and redo
+    // take them along; a bigger canvas shows them
+    await command(p, "painting.layerNew", {});
+    const off = (await state(p)).active as string;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 20, y: 200, w: 40, h: 40 } });
+    await command(p, "painting.fill", {});
+    await command(p, "painting.selectNone", {});
+    const at = async (x: number, y: number): Promise<number> => ((await pixel(p, x, y, off)) ?? [0, 0, 0, 0])[3]!;
+    await command(p, "painting.layerShift", { layer: off, dx: -50, dy: 0 });
+    expect(await at(5, 220)).toBe(255);
+    expect(await at(40, 220)).toBe(0);
+    await command(p, "painting.layerShift", { layer: off, dx: 50, dy: 0 });
+    expect(await at(40, 220)).toBe(255);
+    expect(await at(25, 220)).toBe(255);
+    await command(p, "painting.undo");
+    expect(await at(40, 220)).toBe(0);
+    await command(p, "painting.redo");
+    expect(await at(40, 220)).toBe(255);
+    await command(p, "painting.transform", { layer: off, matrix: [1, 0, 0, 1, -100, 0] });
+    expect(await at(20, 220)).toBe(0);
+    await command(p, "painting.transform", { layer: off, matrix: [1, 0, 0, 1, 100, 0] });
+    expect(await at(30, 220)).toBe(255);
+    await command(p, "painting.layerShift", { layer: off, dx: -60, dy: 0 });
+    expect(await at(30, 220)).toBe(0);
   });
 
   test("panels under the pointer: a panel's key floats it at the pointer and puts it back; a long press puts it back on letting go; pinned with Ctrl+`, its key moves it between the pointer and its pinned place; the three settings", async ({ app }) => {

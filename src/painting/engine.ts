@@ -169,6 +169,12 @@ export interface LayerMeta {
   blend: LayerBlend;
   /** A paint layer's squares (their versions). */
   tiles?: TileMap;
+  /**
+   * A paint layer's pixels outside the painting, as the original keeps a layer's pixels wherever they are: squares of `TILE` px at their
+   * place (any side of the painting, the column or row it ends in too), holding only what is outside. A move, a transform or a bigger
+   * canvas brings them back; a crop lets them go, as the original's.
+   */
+  beyond?: TileMap;
   /** A group's layers, the lowest first. */
   children?: LayerMeta[];
 }
@@ -340,6 +346,7 @@ const isEmpty = (d: ImageData): boolean => {
 const cloneMeta = (n: LayerMeta): LayerMeta => ({
   ...n,
   ...(n.tiles ? { tiles: new Map(n.tiles) } : {}),
+  ...(n.beyond ? { beyond: new Map(n.beyond) } : {}),
   ...(n.children ? { children: n.children.map(cloneMeta) } : {}),
   ...(n.masks ? { masks: n.masks.map(cloneMeta) } : {}),
   ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}),
@@ -349,10 +356,12 @@ const cloneMeta = (n: LayerMeta): LayerMeta => ({
 });
 /** Whether two layers are the same: their settings, and every pixel layer in them holding the same squares. */
 function sameNode(a: LayerMeta, b: LayerMeta): boolean {
-  const plain = (n: LayerMeta): string => JSON.stringify(n, (k, v) => (k === "tiles" || k === "children" || k === "masks" ? undefined : v));
+  const plain = (n: LayerMeta): string => JSON.stringify(n, (k, v) => (k === "tiles" || k === "beyond" || k === "children" || k === "masks" ? undefined : v));
   if (plain(a) !== plain(b)) return false;
   const ta = a.tiles, tb = b.tiles;
   if (!!ta !== !!tb || (ta && tb && (ta.size !== tb.size || [...ta].some(([k, v]) => tb.get(k) !== v)))) return false;
+  const ba = a.beyond ?? new Map(), bb = b.beyond ?? new Map();
+  if (ba.size !== bb.size || [...ba].some(([k, v]) => bb.get(k) !== v)) return false;
   const kids = (x?: LayerMeta[], y?: LayerMeta[]): boolean => (x?.length ?? 0) === (y?.length ?? 0) && (x ?? []).every((n, i) => sameNode(n, y![i]!));
   return kids(a.children, b.children) && kids(a.masks, b.masks);
 }
@@ -961,13 +970,13 @@ export class Painting {
 
   private snapshot(): Snapshot {
     const nodes = this.nodes.map(cloneMeta);
-    for (const n of walk(nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
+    for (const n of walk(nodes)) this.holdOf(n);
     this.selBank.hold(this.selVersion ?? undefined);
     return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), guides: { h: [...this.guides.h], v: [...this.guides.v] }, background: [...this.background], refs: 1 };
   }
   private drop(s: Snapshot): void {
     if (--s.refs > 0) return;
-    for (const n of walk(s.nodes)) if (n.tiles) this.bank.releaseAll(n.tiles);
+    for (const n of walk(s.nodes)) this.letGoOf(n);
     this.selBank.release(s.selection ?? undefined);
   }
 
@@ -1255,8 +1264,9 @@ export class Painting {
     // their squares held once more each time)
     const was = new Map([...walk(this.nodes)].filter((n) => n.tiles).map((n) => [n.id, n.tiles!]));
     for (const t of was.values()) this.bank.releaseAll(t);
+    for (const n of walk(this.nodes)) if (n.beyond) this.bank.releaseAll(n.beyond);
     this.nodes = s.nodes.map(cloneMeta);
-    for (const n of walk(this.nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
+    for (const n of walk(this.nodes)) this.holdOf(n);
     const live = new Set<string>(), painted: string[] = [];
     for (const n of walk(this.nodes)) {
       if (!n.tiles) continue;
@@ -1327,12 +1337,135 @@ export class Painting {
     return diff;
   }
   /** A layer's or mask's squares as read from a file (while the painting is made): kept as they are, its whole picture made when asked. */
+  /** A layer's kept versions held once more (its squares and those outside the painting). */
+  private holdOf(n: LayerMeta): void {
+    if (n.tiles) this.bank.holdAll(n.tiles);
+    if (n.beyond) this.bank.holdAll(n.beyond);
+  }
+  /** A layer's kept versions let go of once. */
+  private letGoOf(n: LayerMeta): void {
+    if (n.tiles) this.bank.releaseAll(n.tiles);
+    if (n.beyond) this.bank.releaseAll(n.beyond);
+  }
+  /** A paint layer's pixels kept outside the painting (read from a file) taken as they are: squares of `TILE` px by their place. */
+  adoptBeyond(id: string, squares: ReadonlyMap<string, ImageData>): void {
+    const n = this.find(id)?.node;
+    if (!n || n.kind !== "paint" || !squares.size) return;
+    if (n.beyond) this.bank.releaseAll(n.beyond);
+    n.beyond = new Map([...squares].map(([k, t]) => [k, this.bank.add(t)]));
+  }
+  /** Where a layer's pixels outside the painting reach, in the painting's px (null: it has none). */
+  beyondBox(id: string): Box | null {
+    const b = this.find(id)?.node.beyond;
+    if (!b?.size) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const k of b.keys()) {
+      const [tx, ty] = tileOf(k);
+      x0 = Math.min(x0, tx * TILE);
+      y0 = Math.min(y0, ty * TILE);
+      x1 = Math.max(x1, (tx + 1) * TILE);
+      y1 = Math.max(y1, (ty + 1) * TILE);
+    }
+    return { x0, y0, x1, y1 };
+  }
+  /**
+   * A paint layer's whole picture, its pixels outside the painting with it: the picture, and where its corner is in the painting's px.
+   * Null when it keeps none outside (its picture is then all of it).
+   */
+  whole(id: string): { pic: Canvas; x0: number; y0: number } | null {
+    const n = this.find(id)?.node, out = this.beyondBox(id), c = this.canvases.get(id);
+    if (!n?.beyond || !out || !c) return null;
+    const x0 = Math.min(0, out.x0), y0 = Math.min(0, out.y0), x1 = Math.max(this.width, out.x1), y1 = Math.max(this.height, out.y1);
+    const pic = makeCanvas(x1 - x0, y1 - y0), x = ctxOf(pic);
+    for (const [k, v] of n.beyond) {
+      const t = this.bank.get(v), [tx, ty] = tileOf(k);
+      if (t) x.putImageData(t, tx * TILE - x0, ty * TILE - y0);
+    }
+    // (the painting's own pixels over it: the squares outside hold nothing inside it)
+    x.clearRect(-x0, -y0, this.width, this.height);
+    x.drawImage(c, -x0, -y0);
+    return { pic, x0, y0 };
+  }
+  /**
+   * A paint layer's pixels made `pic`, its corner at (`x0`, `y0`) in the painting's px (inside a change): what is inside the painting
+   * drawn on its picture, the rest kept outside it, as the original keeps a layer's pixels beyond the canvas.
+   */
+  placeWhole(id: string, pic: Canvas, x0: number, y0: number): void {
+    const n = this.find(id)?.node, c = this.canvases.get(id);
+    if (!n || n.kind !== "paint" || !c) return;
+    const x = ctxOf(c);
+    x.clearRect(0, 0, this.width, this.height);
+    x.drawImage(pic, x0, y0);
+    this.touched(id, { x0: 0, y0: 0, x1: this.width, y1: this.height });
+    if (n.beyond) this.bank.releaseAll(n.beyond);
+    delete n.beyond;
+    const W = this.width, H = this.height, x1 = x0 + pic.width, y1 = y0 + pic.height;
+    if (x0 >= 0 && y0 >= 0 && x1 <= W && y1 <= H) return;
+    const beyond: TileMap = new Map(), px = ctxOf(pic);
+    // (a row of squares at a time, read in one go where it is outside, only its ends where the row is inside the painting: a read of a
+    // canvas costs far more than copying its rows, and the picture inside is not read again)
+    const keep = (tx: number, ty: number, row: ImageData, rx0: number, ry0: number): void => {
+      const sx = tx * TILE, sy = ty * TILE, t = new ImageData(TILE, TILE), d = t.data, rd = row.data;
+      let any = false;
+      for (let y = Math.max(ry0, sy); y < Math.min(ry0 + row.height, sy + TILE); y++)
+        for (let xx = Math.max(rx0, sx); xx < Math.min(rx0 + row.width, sx + TILE); xx++) {
+          if (xx >= 0 && xx < W && y >= 0 && y < H) continue;
+          const i = ((y - ry0) * row.width + (xx - rx0)) * 4, o = ((y - sy) * TILE + (xx - sx)) * 4;
+          if (!rd[i + 3]) continue;
+          d[o] = rd[i]!;
+          d[o + 1] = rd[i + 1]!;
+          d[o + 2] = rd[i + 2]!;
+          d[o + 3] = rd[i + 3]!;
+          any = true;
+        }
+      if (any) beyond.set(tileKey(tx, ty), this.bank.add(t));
+    };
+    const read = (ax: number, bx: number, ay: number, by: number): ImageData | null => (bx > ax && by > ay ? px.getImageData(ax - x0, ay - y0, bx - ax, by - ay) : null);
+    for (let ty = Math.floor(y0 / TILE); ty * TILE < y1; ty++) {
+      const ry0 = Math.max(y0, ty * TILE), ry1 = Math.min(y1, (ty + 1) * TILE), tx0 = Math.floor(x0 / TILE), tx1 = Math.ceil(x1 / TILE);
+      if (ty * TILE >= 0 && (ty + 1) * TILE <= H) {
+        // (inside the painting from top to bottom: the squares of its two ends only)
+        const lx = Math.min(x1, 0), left = read(x0, lx, ry0, ry1);
+        if (left) for (let tx = tx0; tx * TILE < lx; tx++) keep(tx, ty, left, x0, ry0);
+        const rx = Math.max(x0, Math.floor(W / TILE) * TILE), right = read(rx, x1, ry0, ry1);
+        if (right) for (let tx = Math.floor(rx / TILE); tx < tx1; tx++) if ((tx + 1) * TILE > W) keep(tx, ty, right, rx, ry0);
+        continue;
+      }
+      const row = read(x0, x1, ry0, ry1);
+      if (row) for (let tx = tx0; tx < tx1; tx++) keep(tx, ty, row, x0, ry0);
+    }
+    if (beyond.size) n.beyond = beyond;
+  }
   adoptSquares(id: string, squares: ReadonlyMap<string, ImageData>): void {
     const n = this.find(id)?.node;
     if (!n) return;
     n.tiles = new Map([...squares].map(([k, t]) => [k, this.bank.add(t)]));
     this.canvases.coldSet(id);
     this.bump(id);
+  }
+  /**
+   * A paint layer's kept squares with its pixels outside the painting (each square once: one the painting's edge cuts holds both parts, at
+   * `TILE` px), to write it as the original keeps it; null as `squares`.
+   */
+  squaresAndBeyond(id: string): Array<[string, ImageData]> | null {
+    const inside = this.squares(id), b = this.find(id)?.node.beyond;
+    if (!inside || !b?.size) return inside;
+    const out = new Map(inside);
+    for (const [k, v] of b) {
+      const t = this.bank.get(v);
+      if (!t) continue;
+      const had = out.get(k);
+      if (!had) {
+        out.set(k, t);
+        continue;
+      }
+      // (the edge's square: what is inside from the painting's, the rest from what is kept outside)
+      const both = new ImageData(TILE, TILE);
+      both.data.set(t.data);
+      for (let y = 0; y < had.height; y++) both.data.set(had.data.subarray(y * had.width * 4, (y + 1) * had.width * 4), y * TILE * 4);
+      out.set(k, both);
+    }
+    return [...out];
   }
   /** A pixel layer's kept squares as they are now (its key "x,y" in squares of `TILE`, and its pixels), to write it without its whole
    *  picture; null when it has none kept, or a change on it is not kept yet. */
@@ -1533,7 +1666,7 @@ export class Painting {
     if (!f) return null;
     f.list.splice(f.index, 1);
     for (const n of walk([f.node])) {
-      if (n.tiles) this.bank.releaseAll(n.tiles);
+      this.letGoOf(n);
       this.canvases.delete(n.id);
       this.dirty.delete(n.id);
     }
@@ -1801,6 +1934,7 @@ export class Painting {
     for (const m of walk([out])) {
       const old = m.id;
       m.id = newId(m.kind === "group" ? "g" : "l");
+      if (m.beyond) this.bank.holdAll(m.beyond);
       if (m.tiles) {
         this.bank.holdAll(m.tiles);
         const c = makeCanvas(this.width, this.height), from = this.canvases.get(old);
@@ -1821,14 +1955,15 @@ export class Painting {
     const b = grow ? (r.x1 > r.x0 && r.y1 > r.y0 && r.x1 - r.x0 <= MAX_SIDE && r.y1 - r.y0 <= MAX_SIDE ? r : null) : clampBox(r, this.width, this.height);
     if (!b) return null;
     // (the guides and the grid's offset go with the pixels, as the original's image-wide moves take them)
-    return this.remade(b.x1 - b.x0, b.y1 - b.y0, (from, to) => ctxOf(to).drawImage(from, -b.x0, -b.y0), undefined, [-b.x0, -b.y0]);
+    // (a new canvas size keeps every layer's pixels, those outside it too, as the original's; a crop lets those outside it go)
+    return this.remade(b.x1 - b.x0, b.y1 - b.y0, (from, to) => ctxOf(to).drawImage(from, -b.x0, -b.y0), undefined, [-b.x0, -b.y0], undefined, undefined, false, grow ? [-b.x0, -b.y0] : null);
   }
 
   /**
    * The painting at a new size, each of its pixel canvases (layers, masks and the selection) drawn into a clear one by `draw`, and a
    * transform mask's move changed by `retransform` when given. History starts again (the app keeps this one to go back to).
    */
-  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }, /** A pixel layer drawn into its new canvas some other way than from its picture by `draw` (false: left clear). */ own?: (id: string, to: Canvas) => boolean, /** Its picture drawn by `ready`, not at once. */ later = false): Painting {
+  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }, /** A pixel layer drawn into its new canvas some other way than from its picture by `draw` (false: left clear). */ own?: (id: string, to: Canvas) => boolean, /** Its picture drawn by `ready`, not at once. */ later = false, /** A move only (a new canvas size): each paint layer's pixels outside the painting kept, moved by it, those that come inside shown. */ keepOut: readonly [number, number] | null = null): Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
@@ -1841,6 +1976,8 @@ export class Painting {
         const out = { ...cloneMeta(n) };
         for (const m of walk([out])) {
           if (m.transform) m.transform = retransform ? retransform({ ...m.transform }) : { ...m.transform };
+          // (versions of this painting's: the new one keeps its own, made below when the change only moves them)
+          delete m.beyond;
           if (!m.tiles) continue;
           m.tiles = new Map();
           const c = makeCanvas(p.width, p.height), from = own ? null : this.canvases.get(m.id);
@@ -1849,6 +1986,11 @@ export class Painting {
         }
         return out;
       });
+      if (keepOut)
+        for (const m of walk(p.nodes)) {
+          const w = m.kind === "paint" ? this.whole(m.id) : null;
+          if (w) p.placeWhole(m.id, w.pic, w.x0 + keepOut[0], w.y0 + keepOut[1]);
+        }
       p.active = this.active;
       if (sel) {
         const c = makeCanvas(p.width, p.height);
@@ -1870,7 +2012,7 @@ export class Painting {
     const last = this.checkpoints.get(id)?.at(-1);
     if (last && sameNode(last.node, f.node)) return last;
     const node = cloneMeta(f.node);
-    for (const n of walk([node])) if (n.tiles) this.bank.holdAll(n.tiles);
+    for (const n of walk([node])) this.holdOf(n);
     const pic = this.layerPictureSmall(id, Math.min(1, 160 / Math.max(this.width, this.height)));
     const cp: Checkpoint = { id: newId("c"), name, at: Date.now(), node, pic: readAll(pic) };
     const list = this.checkpoints.get(id) ?? [];
@@ -1885,8 +2027,11 @@ export class Painting {
     this.change(`Back to “${c.name}”`, () => {
       const old = f.list[f.index]!, fresh = cloneMeta(c.node);
       const was = new Map<string, TileMap>();
-      for (const n of walk([old])) if (n.tiles) (was.set(n.id, n.tiles), this.bank.releaseAll(n.tiles));
-      for (const n of walk([fresh])) if (n.tiles) this.bank.holdAll(n.tiles);
+      for (const n of walk([old])) {
+        if (n.tiles) was.set(n.id, n.tiles);
+        this.letGoOf(n);
+      }
+      for (const n of walk([fresh])) this.holdOf(n);
       f.list[f.index] = fresh;
       // (each of its pixel layers drawn again where its squares differ; those it did not have then go)
       const live = new Set<string>();
@@ -1904,7 +2049,7 @@ export class Painting {
   dropCheckpoint(layer: string, cp: string): boolean {
     const list = this.checkpoints.get(layer), i = list?.findIndex((x) => x.id === cp) ?? -1;
     if (!list || i < 0) return false;
-    for (const n of walk([list[i]!.node])) if (n.tiles) this.bank.releaseAll(n.tiles);
+    for (const n of walk([list[i]!.node])) this.letGoOf(n);
     list.splice(i, 1);
     return true;
   }
@@ -3067,10 +3212,10 @@ export class Painting {
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
     this.undoSteps.length = 0;
     this.redoSteps.length = 0;
-    for (const list of this.checkpoints.values()) for (const c of list) for (const n of walk([c.node])) if (n.tiles) this.bank.releaseAll(n.tiles);
+    for (const list of this.checkpoints.values()) for (const c of list) for (const n of walk([c.node])) this.letGoOf(n);
     this.checkpoints.clear();
     this.drop(this.head);
-    for (const n of walk(this.nodes)) if (n.tiles) this.bank.releaseAll(n.tiles);
+    for (const n of walk(this.nodes)) this.letGoOf(n);
     this.selBank.release(this.selVersion ?? undefined);
     this.canvases.clear();
     this.groupPool = [];
