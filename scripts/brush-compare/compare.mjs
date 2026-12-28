@@ -30,6 +30,9 @@ for (let x = 40; x <= 960; x += 2) points.push([x, 150, 0.1 + (0.9 * (x - 40)) /
 const report = [];
 try {
   await run("go.painting");
+  // (a build that opens on the start page, no painting open: a small one made, as the brushes are read once one is)
+  await wait(2000);
+  if (!(await page.evaluate(() => window.__canvastDebug.painting()?.open))) await run("painting.new", { width: 64, height: 64 });
   await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
   await page.waitForFunction(() => (window.__canvastDebug.painting()?.brushes ?? []).some((b) => b.id.startsWith("file:b)_")), null, { timeout: 60000 });
   // (the original's other bundles, kept by run-krita.sh: brought in as a person does, by the Brushes panel's Import)
