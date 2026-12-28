@@ -1,8 +1,18 @@
 # Changelog
 
+## 1.4.589 — Undo without the wait, pixels kept past the edge (2026-12-29)
+
+- **Fixed:** in the painting tool, on a painting with many masked layers, filter masks and groups, undo, redo and **Clear** on a lower layer held the app for many seconds: each step drew every masked layer again, because what was kept of them was told by which copy of a layer it was, and undo always brings back a new copy. What is kept is now told by what the layer's squares hold, the same pixels. On a 3508 × 2480 painting with masks, filter masks, adjustments and groups: Clear on a lower layer 12 to 17 s → 2.4 to 3.7 s, its undo 4 to 17 s → 1.8 to 2.2 s, an undo from layer to layer 8.5 → about 2 s (its longest wait 7 s → 0.1 to 0.8 s), eight undos in a row 57 → 5.3 s, an undo after a rest 10.9 → 4.6 s ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, pixels of a paint layer moved, transformed or pasted past the painting's edge were lost: moving the layer back brought back nothing. A paint layer now keeps them, as the original's: the Move tool, the Transform tool, a paste at an offset and a bigger canvas (**Resize Canvas**) keep them, undo and redo with them, and a `.kra` file saves and opens them. A crop still cuts them ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting/engine.ts `tilesSig` (a TileMap's size and two hashes of its keys and versions, kept in a WeakMap until `commitTiles`): `maskedKey`/`groupKey` use it in place of the map's identity, so `restore()`'s new maps find what was kept. Bench compare 52368471280 (bench/cmp-orders-sig, head against 3fb64cb, the medium file with masks, filter masks, adjustments and groups).
+- painting/engine.ts `LayerMeta.beyond` (whole 64 px squares at absolute keys, only pixels outside the painting), held and let go with the node in snapshots, checkpoints, copies and removal; `whole(id)` (the layer as one picture with its offset), `placeWhole(id, pic, x0, y0)` (the inside drawn, the outside kept in `beyond`), `squaresAndBeyond(id)` and `adoptBeyond` for .kra. ops.ts `shiftLayer`, `transformLayer` (`wholeThrough`, affine and projective), `pasteLayers`; edit-ops.ts `pastePicture`; app.ts's move and transform previews draw the whole picture. `remade(…, keepOut)` keeps them only for Resize Canvas. painting.spec.ts's move-tool test moves and transforms a layer off the painting and back. Tests 52371174363 (firefox) and 52372321261 (chromium), CI 52371177841; Tests 52368494831 and 52372764045 for the undo change.
+
 ## 1.4.588 — Brushes paint by their own mode (2026-12-29)
 
-- **Fixed:** in the painting tool, the **Adjust** presets painted plain colour over the picture: **Adjust Colour Dodge** (and every preset whose blending mode the bar's list has not, such as Linear Burn) was read as Normal. A preset now paints by its own mode, any of a layer's, as the original's: on the brush comparison with the original, Adjust Colour, Overlay/Burn, Lighten and Dodge now change the picture as the original's do ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, the **Adjust** presets painted plain colour over the picture: **Adjust Colour Dodge** (and every preset whose blending mode the bar's list has not, such as Linear Burn) was read as Normal. A preset now paints by its own mode, any of a layer's, as the original's: on the brush comparison with the original, Adjust Colour and Overlay/Burn now change the picture as the original's do (Lighten and Dodge were checked only over white, which both leave as it is, as the original's) ([The Painting view](MANUAL.md#the-painting-view)).
 
 ### For developers
 
