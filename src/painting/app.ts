@@ -4894,7 +4894,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const g = gradientNow();
     return g ? gradientBaked(g) : null;
   };
-  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, second: prefs.second, pattern: prefs.pattern, gradient: brushGradient(brush()), erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()), zoom: pose.zoom, view: pose.angle });
+  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, second: prefs.second, pattern: prefs.pattern, gradient: brushGradient(brush()), erase: eraser, curve: curveNow(), blend: strokeBlendOf(brush()), angle: angleOf(brush()), zoom: pose.zoom, view: pose.angle });
   /** What a pen says besides its place and pressure: ms since the stroke began, its tilt, twist and wheel (a mouse: the time alone). */
   let strokeT0 = 0;
   const penRest = (e: PointerEvent): number[] => {
@@ -6935,6 +6935,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- quick keys: the pies, cycling keys, trackers, held keys, the rotation dial and the panels under the pointer
   const blendOf = (b: Brush): BlendMode => prefs.blends[b.id] ?? ((BLEND_MODES as readonly string[]).includes(b.blend) && b.blend !== "erase" ? (b.blend as BlendMode) : "normal");
+  /** The mode a stroke of the brush paints by: the one picked for it, else its own, any of the original's (an Adjust preset's Colour Dodge
+   *  or Linear Burn too, which the brush bar's list has not), as the original paints a preset. */
+  const strokeBlendOf = (b: Brush): string => prefs.blends[b.id] ?? (b.blend !== "erase" && knownLayerBlend(b.blend) ? b.blend : "normal");
   const angleOf = (b: Brush): number => prefs.angles[b.id] ?? 0;
   const activeNode = (): LayerMeta | undefined => painting?.all().find((n) => n.id === painting?.active);
   const quick = createQuick({
@@ -7512,7 +7515,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
           const cloneFrom = pts.length ? cloneFor(b, pts[0]![0], pts[0]![1]) : undefined;
           if (typeof cloneFrom === "string") return fail(cloneFrom);
-          const s = p!.begin({ ...(cloneFrom ? { clone: cloneFrom } : {}), brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, maxSize()), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), ...(hands ? { hands } : {}) });
+          const s = p!.begin({ ...(cloneFrom ? { clone: cloneFrom } : {}), brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, maxSize()), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), blend: strokeBlendOf(b), ...(hands ? { hands } : {}) });
           if (typeof s === "string") return fail(s);
           p!.change(label, () => (s.add(pts), s.end(), keyed(colour ?? prefs.colour, o["erase"] === undefined ? eraser : o["erase"] === true)), 1);
         }

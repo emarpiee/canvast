@@ -702,6 +702,20 @@ export const LAYER_BLEND_GROUPS: readonly { name: string; ops: readonly { id: st
 })).filter((g) => g.ops.length);
 /** A mode id as a layer keeps it: the canvas's name where canvast has one (an id of the original's list, as another program writes it, read too). */
 export const layerBlendId = (id: string): string => NATIVE_IDS[id] ?? id;
+/**
+ * A brush's mode as a preset file writes it (the original's id: dodge, burn, linear_burn, …) as canvast keeps it: the canvas's name where
+ * it has the mode, else the original's id (painted pixel by pixel). Older canvast files wrote the canvas's names with an underscore.
+ */
+export const brushBlendId = (id: string): string => {
+  const t = id.trim();
+  if (t === "erase" || t === "normal" || t === "copy") return t;
+  // (canvas names as canvast keeps them, and as older canvast files wrote two of them, which the original has under other ids)
+  if (t.includes("-")) return t;
+  if (t === "color_dodge" || t === "color_burn") return t.replace("_", "-");
+  return NATIVE_IDS[t] ?? t;
+};
+/** A brush's kept mode as a preset file writes it: the original's id. */
+export const brushBlendFileId = (blend: string): string => OLD_IDS[blend] ?? blend;
 export const LAYER_BLEND_NAMES: ReadonlyMap<string, string> = new Map(LAYER_BLEND_GROUPS.flatMap((g) => g.ops.map((o) => [o.id, o.name] as const)));
 
 /** canvast's own older blend ids, as the overlay kept them, to the original's. */

@@ -40,6 +40,20 @@ describe("brush settings as brush files keep them", () => {
   });
 });
 
+describe("a brush's mode in brush files", () => {
+  it("reads the original's ids as canvast keeps them and writes them back as the original's (an Adjust preset's Colour Dodge too)", () => {
+    const base = presetOf(STARTER_BRUSHES[0]!).params;
+    const read = (op: string) => brushFromPreset({ name: "m", engine: "paintbrush", params: new Map([...base, ["CompositeOp", op]]) }, "m.kpp").brush!;
+    const cases: Array<[string, string]> = [["normal", "normal"], ["multiply", "multiply"], ["lighten", "lighten"], ["color", "color"], ["overlay", "overlay"], ["dodge", "color-dodge"], ["burn", "color-burn"], ["hard_light", "hard-light"], ["soft_light_svg", "soft-light"], ["diff", "difference"], ["luminize", "luminosity"], ["linear_burn", "linear_burn"], ["soft_light", "soft_light"], ["color_dodge", "color-dodge"], ["erase", "erase"]];
+    for (const [op, kept] of cases) {
+      const b = read(op);
+      expect.soft(b.blend, op).toBe(kept);
+      // (written out, the original's id; an older canvast file's color_dodge goes back as dodge)
+      expect.soft(presetOf(b).params.get("CompositeOp"), op).toBe(op === "color_dodge" ? "dodge" : op);
+    }
+  });
+});
+
 describe("a preset file", () => {
   it("keeps the settings in its picture, as the original's, and reads back", async () => {
     const { pngWithText, presetXml } = await import("../../src/painting/preset");

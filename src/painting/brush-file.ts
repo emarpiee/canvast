@@ -5,6 +5,7 @@
  */
 import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, COLOUR_SOURCES, FILTER_BRUSH_DEFAULTS, FILTER_BRUSH_IDS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { myPaintBase, myPaintMappings } from "./mypaint";
+import { brushBlendId } from "./composite-ops";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
@@ -301,7 +302,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     const src = p.get("ColorSource/Type") ?? "plain";
     if (src !== "plain" && (COLOUR_SOURCES as readonly string[]).includes(src)) colourSource = src as Brush["colourSource"];
   }
-  const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
+  const blend = brushBlendId(p.get("CompositeOp") ?? "normal");
   let kind: Brush["kind"] = "paint", filter: Brush["filter"], smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"], particle: Brush["particle"], hatching: Brush["hatching"], deform: Brush["deform"], shape: Brush["shape"], clone: Brush["clone"], tangent: Brush["tangent"], bristle: Brush["bristle"], mypaint: Brush["mypaint"];
   if (engine === "colorsmudge") {
     kind = "smudge";

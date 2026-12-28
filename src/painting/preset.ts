@@ -11,6 +11,7 @@
 import { type Curve, LINEAR } from "./curve";
 import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, FILTER_BRUSH_DEFAULTS, BRISTLE_DEFAULTS, CLONE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import { MYPAINT_DEFAULT_JSON, myPaintBase, myPaintSetBase } from "./mypaint";
+import { brushBlendFileId } from "./composite-ops";
 import { type AutoTip, type ImageTip, type TextTip, TIP_APPLICATIONS } from "./tip";
 
 export type Params = Map<string, string>;
@@ -291,7 +292,7 @@ export function presetOf(b: Brush): PresetSettings {
   p.set("VerticalMirrorEnabled", bool(b.mirror[1]));
   p.set("Sharpness/alignoutline", bool(b.sharpAlign));
   p.set("Sharpness/softness", String(Math.trunc(b.sharpSoftness)));
-  p.set("CompositeOp", b.blend === "erase" ? "erase" : b.blend.replace("-", "_"));
+  p.set("CompositeOp", b.blend === "erase" ? "erase" : brushBlendFileId(b.blend));
   p.set("EraserMode", "false");
   if (engine === "colorsmudge") {
     const m = b.smudge ?? SMUDGE_DEFAULTS;

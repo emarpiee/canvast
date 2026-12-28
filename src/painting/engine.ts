@@ -242,8 +242,8 @@ export interface StrokeStyle {
   colour: string;
   erase: boolean;
   curve: Curve;
-  /** How the stroke mixes with the layer (normal when left out). */
-  blend?: BlendMode;
+  /** How the stroke mixes with the layer (normal when left out): the canvas's own mode, or any other of the original's, by its id. */
+  blend?: LayerBlend;
   /** A turn of the tip in degrees, counter-clockwise, added to the stroke's own direction. */
   angle?: number;
   /** The view's zoom (for the pen's speed, measured on the screen) and turn in degrees (brushes keep their angle to the screen). */
@@ -4846,8 +4846,8 @@ export class StrokeSession {
         });
         src = t;
       }
-      x.globalCompositeOperation = gco(blend);
-      x.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+      // (as a layer of that mode: the canvas's own where it has it, else pixel by pixel, as the original composites the stroke)
+      drawBlended(x, src, blend, x.globalAlpha, b);
     } else {
       x.globalCompositeOperation = this.erase ? "destination-out" : this.layer.alphaLock ? "source-atop" : "source-over";
       x.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
