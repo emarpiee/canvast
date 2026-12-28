@@ -444,8 +444,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     ...(colourSource ? { colourSource } : {}),
     ...(airbrush ? { airbrush } : {}),
     ...(masking ? { masking } : {}),
-    // (a file from before the original had this setting pulls its dabs onto whole pixels, as it did then)
-    sharpAlign: p.has("Sharpness/alignoutline") ? yes(p.get("Sharpness/alignoutline")) : true,
+    sharpAlign: yes(p.get("Sharpness/alignoutline")),
     sharpSoftness: p.has("Sharpness/factor") && !p.has("SharpnessValue") ? Math.trunc(num(p.get("Sharpness/factor"), 0) * 100) : Math.trunc(num(p.get("Sharpness/softness"), 0)),
   });
   return { brush, notes, missing };

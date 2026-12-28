@@ -108,6 +108,9 @@ try {
         // (a few pixels along the line and beside it, both sides: what each paints there, to tell a mode from another)
         const dk = read(ki), dc = read(ci), at = (d, x, y) => { const o = (y * W + x) * 4; return `${d[o]},${d[o + 1]},${d[o + 2]}`; };
         const samples = [[150, 150], [300, 150], [450, 150], [300, 90], [550, 150], [650, 150], [750, 150], [850, 150], [950, 150], [750, 90]].map(([x, y]) => `${x},${y}: ${at(dk, x, y)} / ${at(dc, x, y)}`);
+        // (per measured column, the inked rows near the line, original / canvast: where a thin line lands and where it has gaps)
+        const rowsAt = (d, x) => { const o = []; for (let y = 140; y <= 160; y++) { const q = (y * W + x) * 4; if (255 - (d[q] + d[q + 1] + d[q + 2]) / 3 > 12) o.push(y); } return o.join("+") || "-"; };
+        for (let x = 40; x < 500; x += 20) samples.push(`col ${x}: ${rowsAt(dk, x)} / ${rowsAt(dc, x)}`);
         const r = { n: part[i].n, kw, cw, width, ink, km: mk.moved / 1000, cm: mc.moved / 1000, samples };
         results.push(r);
         const y = i * rowH;

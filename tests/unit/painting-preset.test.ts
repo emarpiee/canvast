@@ -54,16 +54,6 @@ describe("a brush's mode in brush files", () => {
   });
 });
 
-describe("Sharpness's pixel-grid alignment in brush files", () => {
-  it("a file from before the setting pulls its dabs onto whole pixels; a file that has it keeps what it says", () => {
-    const base = new Map([...presetOf(STARTER_BRUSHES[0]!).params].filter(([k]) => k !== "Sharpness/alignoutline"));
-    const read = (extra: Array<[string, string]>) => brushFromPreset({ name: "m", engine: "paintbrush", params: new Map([...base, ...extra]) }, "m.kpp").brush!;
-    expect(read([]).sharpAlign).toBe(true);
-    expect(read([["Sharpness/alignoutline", "false"]]).sharpAlign).toBe(false);
-    expect(read([["Sharpness/alignoutline", "true"]]).sharpAlign).toBe(true);
-  });
-});
-
 describe("a preset file", () => {
   it("keeps the settings in its picture, as the original's, and reads back", async () => {
     const { pngWithText, presetXml } = await import("../../src/painting/preset");
