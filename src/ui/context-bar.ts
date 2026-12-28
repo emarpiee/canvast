@@ -1,3 +1,4 @@
+import { packageOn } from "../app/packages";
 import { promptDialog } from "./confirm";
 import { MANY_SELECTED, calmly } from "./redraw";
 import type { EditorState } from "../app/editor-state";
@@ -113,6 +114,8 @@ export interface ContextActions {
   openFile(): void;
   hasLibraryItems(): boolean;
   showInLibrary(): void;
+  /** The one picture or painting selected that the painting view opens: its file. */
+  paintFile(): string | null;
   /** Open the Tags panel on the box for the selection. */
   tag(): void;
   group(): void;
@@ -222,6 +225,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
       btn("viewfile", ICONS.bookOpen, "Open it here (or double-click it)"),
       btn("makenote", ICONS.fileInput, "Make note files: the texts on a card become notes in the library, edited in the note panel"),
       btn("open", ICONS.externalLink, desktopBridge() ? "Open externally" : "Open in tab"),
+      btn("paint", ICONS.painting, "Open in painting"),
       btn("copypng", ICONS.clipboardPlain, "Copy the picture to the clipboard as it looks now (crop and adjustments included)"),
       btn("bake", ICONS.copyPlus, "Make a new picture of it as it looks now, beside it"),
       btn("vectorise", ICONS.vectorPolygon, "Turn the selected SVG pictures into editable vector shapes, each in its place (the files stay in the library)"),
@@ -253,7 +257,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
   // layer of their own in the wrapper, so neither the bar nor the options bar beside it changes size or moves (ADR 0197).
   const placeNames = hoverNames(bar, wrap).place;
   // Tools that are for some kinds of thing only (the others are for any): with a mixed pick, a chip at the start shows the tools of one kind (ADR 0152).
-  const FOR_KINDS: Record<string, string> = { library: "image", open: "image", adjust: "image,path,stroke,text", adjustreset: "image,path,stroke,text", copyadj: "image,path,stroke,text", pasteadj: "image,path,stroke,text", copypng: "image", bake: "image", vectorise: "image", tracemenu: "image", exportmenu: "image,path,stroke,text", pathmenu: "path,stroke,text,image", boolmenu: "path", statemenu: "path" };
+  const FOR_KINDS: Record<string, string> = { library: "image", open: "image", paint: "image", adjust: "image,path,stroke,text", adjustreset: "image,path,stroke,text", copyadj: "image,path,stroke,text", pasteadj: "image,path,stroke,text", copypng: "image", bake: "image", vectorise: "image", tracemenu: "image", exportmenu: "image,path,stroke,text", pathmenu: "path,stroke,text,image", boolmenu: "path", statemenu: "path" };
   for (const [act, kinds] of Object.entries(FOR_KINDS)) bar.querySelector<HTMLElement>(`[data-ctx="${act}"]`)?.setAttribute("data-for", kinds);
   // With a mixed pick the kind chosen in the Properties bar (`editor.subject`, its chips: All, Picture, Shape ...) also chooses which tools show here: one set of chips, not two.
   const BAR_KINDS: Record<string, readonly string[]> = { picture: ["image", "media"], shape: ["path"], stroke: ["stroke"], text: ["text"], sheet: [] };
@@ -347,6 +351,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("item.tag", "Tag", "Add tags to the selected", ICONS.tag, () => actions.tag()),
     cmd("item.showInLibrary", "View in library", "The selected pictures' files in the Library", ICONS.library, () => actions.showInLibrary(), can(() => actions.hasLibraryItems(), "Select a library file.")),
     cmd("item.open", "Open the file", "In the app that opens it on this computer", ICONS.externalLink, () => actions.openFile(), can(() => !!actions.fileSelection()?.open, "Select a library file.")),
+    ...(packageOn("painting") ? [cmd("item.paint", "Open in painting", "Edit it with layers and brushes", ICONS.painting, (_, ctx) => commands.execute("painting.open", { hash: actions.paintFile()!, show: true }, { caller: ctx.caller }), can(() => !!actions.paintFile(), "Select one picture."))] : []),
     cmd("item.editNote", "Open in view", "A note, a PDF or a 3D model in its own view", ICONS.filePenLine, () => actions.editNote(), can(() => { const f = actions.fileSelection(); return !!f && (f.note || f.view); }, "Select a note, a PDF or a model.")),
     cmd("item.makeNotes", "Make note file", "A note file for each selected note card", ICONS.fileInput, () => actions.makeNoteFiles(), can(() => actions.canMakeNoteFiles(), "Select note cards.")),
     cmd("item.attach", "Attach", "Make it follow another object", ICONS.link, () => actions.attach()),
@@ -366,7 +371,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
   commands.setProvider("actions", barCommands);
   /** The command each plain button of the bar runs (the menus' buttons open their menu; their rows are commands). */
   const CTX_COMMAND: Readonly<Record<string, string>> = {
-    sourceuse: "fill.useSelected", sourceapart: "fill.useShapes", sourcecancel: "fill.cancelChoosing", builderdone: "shape.builderDone", buildercancel: "shape.builderCancel", tag: "item.tag", library: "item.showInLibrary", open: "item.open", editnote: "item.editNote", viewfile: "item.editNote",
+    sourceuse: "fill.useSelected", sourceapart: "fill.useShapes", sourcecancel: "fill.cancelChoosing", builderdone: "shape.builderDone", buildercancel: "shape.builderCancel", tag: "item.tag", library: "item.showInLibrary", open: "item.open", paint: "item.paint", editnote: "item.editNote", viewfile: "item.editNote",
     makenote: "item.makeNotes", attach: "item.attach", detach: "edit.detach", vectorise: "picture.vectorise", adjust: "picture.adjust", adjustreset: "picture.resetAdjust", copyadj: "picture.copyAdjust",
     pasteadj: "picture.pasteAdjust", copypng: "picture.copyRendered", bake: "picture.bake", unrotate: "item.resetRotation", baserot: "item.applyRotation",
     unstretch: "item.resetProportions", duplicate: "edit.duplicate", group: "edit.group", ungroup: "edit.ungroup", front: "edit.front", back: "edit.back", lock: "item.lock", hide: "item.hide",
@@ -628,6 +633,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     q("library").hidden = !actions.hasLibraryItems();
     const file = actions.fileSelection();
     q("open").hidden = !file?.open;
+    q("paint").hidden = !actions.paintFile();
     q("editnote").hidden = !file?.note;
     q("viewfile").hidden = !file?.view || file.note;
     q("makenote").hidden = !actions.canMakeNoteFiles();

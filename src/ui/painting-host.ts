@@ -1,3 +1,4 @@
+import { OPENS_PICTURE, opensInPainting } from "../assets/painting-kinds";
 import { followChip, openChipPopover, syncChips } from "./value-chips";
 import { createBar, hoverNames } from "./bar";
 import { extractPalette } from "../assets/extract-palette";
@@ -140,7 +141,6 @@ const DEFAULT_LAYOUT: Layout = {
 };
 
 /** The pictures a painting opens from (what a browser reads), and the types it saves as. */
-const OPENS_PICTURE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
 const SAVES_AS = ["kra", "ora", "psd", "png", "jpg", "jpeg", "webp"];
 /** The picture type a file name is saved as, or null (a painting's file, or a picture no browser writes). */
 const pictureType = (name: string): "png" | "jpeg" | "webp" | null => {
@@ -1496,7 +1496,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!h) {
           if (ctx.caller === "agent") return { ok: false, error: '"hash" names the library item to open.' };
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
-          const items = list.filter((e) => e.present && !meta(e).hidden && (/\.(ora|kra|psd|psb|clip)$/i.test(e.name) || OPENS_PICTURE.test(e.name))).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          const items = list.filter((e) => e.present && !meta(e).hidden && opensInPainting(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
           h = await openLibraryPicker(null, items, { noun: ["painting", "paintings"] });
           if (!h) return { ok: true, unseen: true };
         }

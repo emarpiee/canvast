@@ -5,6 +5,7 @@ import { ICONS } from "./icons";
 
 /** What a right click on the canvas offers, by command title: on something picked, and on empty canvas. Each is a command of the registry, so it is the same action as everywhere else. */
 const ON_ITEMS: ReadonlyArray<readonly string[]> = [
+  ["Open in painting"],
   ["Copy", "Copy file", "Cut", "Paste", "Duplicate", "Linked copy", "Rename"],
   ["Group", "Ungroup", "Put the selection on a sheet", "Detach from what it follows"],
   ["Bring to front", "Send to back"],
@@ -14,6 +15,7 @@ const ON_ITEMS: ReadonlyArray<readonly string[]> = [
 const ON_EMPTY: ReadonlyArray<readonly string[]> = [["Paste", "Select everything", "Select hidden copies"], ["Show all hidden", "Unlock all"], ["Fit all", "Return to origin"]];
 /** The icon and the short line of each row: the same icon as the button that does the same thing elsewhere (one icon for one function). */
 export const ROWS: Readonly<Record<string, { icon: string; hint: string }>> = {
+  "Open in painting": { icon: ICONS.painting, hint: "Edit it with layers and brushes" },
   Copy: { icon: ICONS.clipboardCopy, hint: "To paste elsewhere" },
   "Copy file": { icon: ICONS.files, hint: "The real file, for a file manager" },
   Cut: { icon: ICONS.scissors, hint: "Copy, then remove" },
@@ -53,7 +55,7 @@ export function grouped(groups: ReadonlyArray<readonly MenuItem[]>): MenuItem[] 
 export function commandItems(registry: CommandRegistry, titles: readonly string[]): MenuItem[] {
   const all = registry.all();
   return titles.flatMap((title): MenuItem[] => {
-    const c = all.find((x) => x.title === title && x.group !== "Tool" && x.source === "app"); // (the canvas's own command: other parts may have one of the same name)
+    const c = all.find((x) => x.title === title && x.group !== "Tool" && (x.source === "app" || x.id === "item.paint")); // (the canvas's own command: other parts may have one of the same name; item.paint is the Actions bar's)
     const row = ROWS[title];
     if (!c || !row || registry.reasonOf(c) !== null) return [];
     return [{ label: title, ...row, danger: title.startsWith("Delete"), command: c.id, run: () => void registry.press(c.id) }];

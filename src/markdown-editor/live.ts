@@ -62,6 +62,8 @@ export interface LiveContext {
   replaceAt?: (view: EditorView, pos: number) => void;
   /** Show the item an embed or picture is (the library's file), from its tools. */
   openMedia?: (link: string, embed: boolean) => void;
+  /** The page's own button on a picture's tools (editor.ts `EditorHost.pictureAction`). */
+  pictureAction?: { title: string; icon: string; applies(link: string, embed: boolean): boolean; press(link: string, embed: boolean): void };
   /** What an embed that finds nothing says: "“{name}” could not be found." */
   missingLabel: string;
   /** A picture's buttons: full size, edit its Markdown; and the full-size view's close button. */
@@ -259,6 +261,8 @@ class MediaWidget extends WidgetType {
     // (what a picture can have done to it without its file changing: copied, taken out of the note)
     bar.append(
       ...(this.ctx.openMedia ? [button("me-media-open", this.ctx.pictureWords.open, ICON('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'), () => this.ctx.openMedia!(now().link, now().embed))] : []),
+      // commands: (the page's own button: its run presses the page's command)
+      ...(this.ctx.pictureAction?.applies(this.link, this.embed) ? [button("me-media-action", this.ctx.pictureAction.title, this.ctx.pictureAction.icon, () => this.ctx.pictureAction!.press(now().link, now().embed))] : []),
       button("me-media-copy", this.ctx.pictureWords.duplicate, ICON('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>'), () => void (this.ctx.runCommand && !this.ctx.inline ? this.ctx.runCommand("duplicatePicture", at()) : duplicatePicture(view, at()))),
       ...(this.ctx.replaceAt ? [button("me-media-replace", this.ctx.pictureWords.replace, ICON('<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'), () => this.ctx.replaceAt!(view, at().from))] : []),
       button("me-media-delete", this.ctx.pictureWords.remove, ICON('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'), () => void (this.ctx.runCommand && !this.ctx.inline ? this.ctx.runCommand("removePicture", at()) : deletePicture(view, at()))),
