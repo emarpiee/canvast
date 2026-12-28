@@ -2,7 +2,7 @@
 
 ## 1.4.586 — Clear without a wait (2026-12-28)
 
-- **Fixed:** in the painting tool, on a big painting with many masked layers, **Clear**, its undo and redo, and an undo after it held the app for 15 to 30 s: they drew every masked layer again. They now draw only the layers the change reaches, the same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, on a big painting with many masked layers, **Clear**, its undo and redo, and an undo after it held the app for 15 to 28 s: they drew every masked layer again. They now draw only the layers the change reaches, the same pixels: Clear 28 → 2.0 s, its undo 18.7 → 2.4 s, redo 17.4 → 1.0 s, an undo after it 15.0 → 1.3 s ([The Painting view](MANUAL.md#the-painting-view)).
 
 ### For developers
 
