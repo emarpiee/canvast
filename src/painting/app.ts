@@ -4382,25 +4382,49 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The brush outline at the pointer, as the original's: shown while the pen hovers, and while it paints if Show outline is on (always
    *  while Shift and a drag change the size); its tip's shape, a circle round it, or that circle with the pen's lean; at the size each
    *  dab paints while painting (Use effective outline size), else the brush's own. */
+  /** The outline as last drawn on its sheets: what it was drawn from (its look, the view and where in a device pixel the pointer was), and
+   *  where the sheets' corner and the pointer were, in device pixels. */
+  let outlineDrawn: { key: string; x0: number; y0: number; px: number; py: number } | null = null;
+  const hideOutline = (): void => {
+    outlineDrawn = null;
+    if (outA.hidden) return;
+    for (const x of [oa, ob]) {
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.clearRect(0, 0, outA.width, outA.height);
+    }
+    outA.hidden = outB.hidden = true;
+  };
   function drawOutline(): void {
     const dpr = window.devicePixelRatio || 1;
-    if (!outA.hidden) {
-      for (const x of [oa, ob]) {
-        x.setTransform(1, 0, 0, 1, 0, 0);
-        x.clearRect(0, 0, outA.width, outA.height);
-      }
-      outA.hidden = outB.hidden = true;
-    }
     placeCursor();
     // (a quick pick held or the keys for it down: the pipette alone, never the brush's outline)
-    if (!cursor || pickHeld || sampling || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
+    if (!cursor || pickHeld || sampling || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return hideOutline();
     const set = cursorSet(), painting_ = !!live, patch = tool === "smartPatch";
     // (Smart patch always shows its circle, the brush's size across, as the original's)
-    if (!patch && !sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
+    if (!patch && !sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return hideOutline();
     // (a stroke waiting its turn: its preview's dab)
     const ls = live?.s ?? live?.pre;
     const b = brush(), full = sizeOf(b), size = painting_ && set.effective && !sizing && ls ? full * ls.lastScale : full;
     const turn = painting_ && !sizing && ls ? ls.lastTurn : -(((b.tip.type === "auto" ? b.tip.angle : 0) + (angleOf(b) * Math.PI) / 180));
+    // (the same outline as last drawn, the pointer moved by whole device pixels and its sheets inside the view then and now: the sheets
+    // moved, nothing drawn again. Drawn again at every move, hidden and shown again, a still brush hovering kept the processor busy)
+    const r = stage.getBoundingClientRect(), px = cursor.x * dpr, py = cursor.y * dpr;
+    const key = JSON.stringify([b.id, b.tip, size, turn, patch, set.shape, set.colour, set.shape === "tilt" ? cursorTilt : 0, pose.zoom, pose.angle, pose.mirror, dpr, r.width, r.height, px % 1, py % 1]);
+    const was = outlineDrawn;
+    if (was && was.key === key && !outA.hidden) {
+      const x0 = was.x0 + Math.round(px - was.px), y0 = was.y0 + Math.round(py - was.py);
+      if (x0 >= 0 && y0 >= 0 && x0 + outA.width <= Math.round(r.width * dpr) && y0 + outA.height <= Math.round(r.height * dpr)) {
+        if (x0 !== was.x0 || y0 !== was.y0) for (const c of [outA, outB]) c.style.transform = `translate(${x0 / dpr}px, ${y0 / dpr}px)`;
+        outlineDrawn = { key, x0, y0, px, py };
+        return;
+      }
+    }
+    outlineDrawn = null;
+    if (!outA.hidden)
+      for (const x of [oa, ob]) {
+        x.setTransform(1, 0, 0, 1, 0, 0);
+        x.clearRect(0, 0, outA.width, outA.height);
+      }
     const edge = tipEdge(b.tip, size, pose.zoom >= 2);
     let path = edge.path;
     if (patch) {
@@ -4414,7 +4438,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const m = matrix(), at = m.inverse().transformPoint(new DOMPoint(cursor.x, cursor.y));
     const toView = new DOMMatrix().multiply(m).translate(at.x, at.y).rotate((turn * 180) / Math.PI);
     const shown = new Path2D();
-    const across = (edge.w + edge.h) * pose.zoom, r = stage.getBoundingClientRect();
+    const across = (edge.w + edge.h) * pose.zoom;
     if (across < 1) shown.ellipse(cursor.x, cursor.y, 0.5, 0.5, 0, 0, Math.PI * 2); // (smaller than a screen pixel: a dot of one)
     else shown.addPath(path, toView);
     if (set.shape === "tilt" && !patch) shown.addPath(tiltMark(cursorTilt[0], cursorTilt[1], edge.w), new DOMMatrix().multiply(m).translate(at.x, at.y));
@@ -4431,7 +4455,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const reach = (Math.max(Math.hypot(edge.w, edge.h) / 2, set.shape === "tilt" && !patch ? Math.max(edge.w * 0.5, 50) : 0, full / 2) * pose.zoom + 9) * dpr;
     const x0 = clamp(Math.floor(cursor.x * dpr - reach), 0, W), y0 = clamp(Math.floor(cursor.y * dpr - reach), 0, H);
     const x1 = clamp(Math.ceil(cursor.x * dpr + reach), 0, W), y1 = clamp(Math.ceil(cursor.y * dpr + reach), 0, H);
-    if (x1 <= x0 || y1 <= y0) return;
+    if (x1 <= x0 || y1 <= y0) return hideOutline();
     // (made bigger only, in steps, or smaller once far too big: never made again at every move)
     const grow = (have: number, need: number): number => (have < need || have > 4 * need + 256 ? Math.ceil(need / 64) * 64 : have);
     const cw = grow(outA.width, x1 - x0), ch = grow(outA.height, y1 - y0);
@@ -4451,6 +4475,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       x.strokeStyle = colour;
       x.stroke(shown);
     }
+    // (kept to be moved only when its sheets lie wholly inside the view, as big as drawn: cut by an edge, it is drawn again)
+    const inside = Math.floor(cursor.x * dpr - reach) >= 0 && Math.floor(cursor.y * dpr - reach) >= 0 && Math.ceil(cursor.x * dpr + reach) <= W && Math.ceil(cursor.y * dpr + reach) <= H;
+    if (inside && x0 + cw <= W && y0 + ch <= H) outlineDrawn = { key, x0, y0, px, py };
   }
   // ---- the checkerboard under see-through paint and the colour around the painting, as Settings › Painting › Display sets them (the
   // original's); one look for both views (checkLook, src/painting/gl-view.ts)
