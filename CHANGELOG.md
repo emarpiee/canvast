@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.579 — Numbers typed in painting dialogs (2026-12-28)
+
+- **Fixed:** in the painting tool's dialogs (New Document, Canvas Size, Scale and the others), a number typed a key at a time came out wrong (1234 read 4321): the rows were made again under each key and the cursor went back to the start. The field now keeps what is typed, and the other values follow when it is left or Enter is pressed ([The Painting view](MANUAL.md#the-painting-view)).
+- **Added:** New Document's width and height can be linked, to keep their ratio ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- image-windows.ts `openForm`: while a field is typed in, `sync()` in place of `build()`; built again on its `change`. New Document: `data-n-link` (`linkBtn`), `st.keep` and `st.aspect`. painting.spec.ts's New Document steps type a key at a time and link the sides.
+
 ## 1.4.578 — Painting and hovering use less of the processor (2026-12-28)
 
 - **Fixed:** in the painting tool, the computer worked hard while the brush only hovered: every move of the pointer drew the sheet over the painting and the brush outline's two sheets again, each as big as the view, and blended the whole view with them. The outline's sheets are now only as big as the outline, and a move draws only them ([The Painting view](MANUAL.md#the-painting-view)).
