@@ -1,0 +1,50 @@
+# Big wet brushes timed on many builds at once (scripts/bench-brushes.mjs), one runner per build: to find the change that made a
+# brush slower. The builds are the commits in the matrix below; each result is labelled with its version (`v`). Run by pushing a
+# branch named bench/bisect….
+name: Bench brushes bisect
+
+on:
+  push:
+    branches: ["bench/bisect*"]
+
+permissions:
+  contents: read
+
+env:
+  PRESETS: "i)_Wet_Bristles.kpp,i)_Wet_Smear.kpp"
+  SIZES: "1000"
+
+jobs:
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: [f7c00536, 6341f7e3^, 6341f7e3, 56e3ce1b^, 56e3ce1b, 5cd6dd05^, 4bbb299e^, 4bbb299e, 5d7abc68, 53a9f7f0, c33b4093, afcf7834]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build the commit
+        run: |
+          git worktree add /tmp/src "${{ matrix.commit }}"
+          cd /tmp/src && npm ci && npm run build && cp -r dist /tmp/build
+          echo "V=$(node -p "require('/tmp/src/package.json').version")" >> "$GITHUB_ENV"
+      - name: Time it
+        env:
+          PROF_DRAG: "1"
+        run: |
+          CANVAST_BUILD_DIR=/tmp/build timeout 3600 node scripts/bench-brushes.mjs | sed -u "s/^{/{\"v\":\"$V\",\"commit\":\"${{ matrix.commit }}\",/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: profiles-${{ strategy.job-index }}
+          path: "*.cpuprofile"
+          if-no-files-found: ignore
