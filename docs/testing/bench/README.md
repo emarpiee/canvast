@@ -10,10 +10,10 @@ Before timing a version, look here: a version already timed by the same benchmar
 | [brushes-bisect](#brushes-bisect) | 1 | 2026-12-28 | 2026-12-28 |
 | [brushes-compare](#brushes-compare) | 6 | 2026-12-26 | 2026-12-28 |
 | [brushes-start](#brushes-start) | 4 | 2026-12-27 | 2026-12-27 |
-| [compare](#compare) | 29 | 2026-12-26 | 2026-12-28 |
+| [compare](#compare) | 33 | 2026-12-26 | 2026-12-28 |
 | [kra](#kra) | 31 | 2026-12-25 | 2026-12-28 |
 | [library](#library) | 73 | 2026-10-29 | 2026-12-24 |
-| [paint](#paint) | 63 | 2026-12-24 | 2026-12-28 |
+| [paint](#paint) | 67 | 2026-12-24 | 2026-12-28 |
 | [sqlite](#sqlite) | 1 | 2026-10-29 | 2026-10-29 |
 | [start](#start) | 10 | 2026-12-27 | 2026-12-28 |
 
@@ -110,6 +110,10 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-27 17:46 | 1.4.559 |  | bench/cmp-undopic2 | [52147311744](https://github.com/emarpiee/canvast/actions/runs/52147311744) | ✅ | 99 |
 | 2026-12-28 03:27 | 1.4.583 |  | bench/cmp-psn583 | [52217047287](https://github.com/emarpiee/canvast/actions/runs/52217047287) | ✅ | 159 |
 | 2026-12-28 04:11 | 1.4.586 |  | bench/cmp-clear | [52222232170](https://github.com/emarpiee/canvast/actions/runs/52222232170) | ✅ | 125 |
+| 2026-12-28 07:29 | 1.4.587 |  | bench/cmp-orders-big | [52248189834](https://github.com/emarpiee/canvast/actions/runs/52248189834) | ✅ | 432 |
+| 2026-12-28 07:29 | 1.4.587 |  | bench/cmp-orders-med | [52248189818](https://github.com/emarpiee/canvast/actions/runs/52248189818) | ✅ | 347 |
+| 2026-12-28 19:17 | 1.4.587 |  | bench/cmp-orders-prof | [52366904433](https://github.com/emarpiee/canvast/actions/runs/52366904433) | ✅ | 187 |
+| 2026-12-28 19:26 | 1.4.587 |  | bench/cmp-orders-sig | [52368471280](https://github.com/emarpiee/canvast/actions/runs/52368471280) | ✅ | 324 |
 
 ## kra
 
@@ -292,6 +296,10 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-27 18:52 | 1.4.569 | 356 400 470 500 545 561 569 | bench/paint-lag1 | [52155430503](https://github.com/emarpiee/canvast/actions/runs/52155430503) | ✅ | 56 |
 | 2026-12-27 19:34 | 1.4.569 | 500 509 518 527 536 545 | bench/paint-lag2 | [52160506469](https://github.com/emarpiee/canvast/actions/runs/52160506469) | ✅ | 48 |
 | 2026-12-28 01:26 | 1.4.577 | 576 577 | bench/paint-cpu1 | [52202279872](https://github.com/emarpiee/canvast/actions/runs/52202279872) | ✅ | 28 |
+| 2026-12-28 07:30 | 1.4.577 | 577 | bench/paint-cpu2 | [52248419263](https://github.com/emarpiee/canvast/actions/runs/52248419263) | ✅ | 18 |
+| 2026-12-28 19:18 | 1.4.577 | 587 | bench/paint-cpu3 | [52366981409](https://github.com/emarpiee/canvast/actions/runs/52366981409) | ✅ | 9 |
+| 2026-12-28 19:33 | 1.4.587 | 587 588 | bench/paint-cpu4 | [52369565661](https://github.com/emarpiee/canvast/actions/runs/52369565661) | ✅ | 36 |
+| 2026-12-28 20:05 | 1.4.587 | 588 nb nw | bench/paint-cpu5 | [52375251612](https://github.com/emarpiee/canvast/actions/runs/52375251612) | ✅ | 54 |
 
 ## sqlite
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.590 — Pixel Art brushes as the original's (2026-12-29)
+
+- **Fixed:** in the painting tool, the **Pixel Art** preset painted nothing: its 1 px dab was put between four pixels, and a light stroke's dab faded away at its edge. Sharpness now pulls every dab onto whole pixels whenever it is on, as the original's (the **Align the brush preview outline to the pixel grid** switch only lines up the outline), with the dab's picture an even number of pixels across round its middle, and a small soft tip keeps its hard edge. On the brush comparison with the original, Pixel Art now paints the same 1 px line along the whole stroke, and Pixel Art Fill and Pixel Art Dithering still match it ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting/engine.ts: the Sharpness alignment no longer needs `sharpAlign`; the corner rounded is the middle less half of the dab's picture (`2·⌈w/2⌉`, 1 px for a dab of 1 px or less). painting/tip.ts: the gauss circle's table is `max(8, ⌈256/hw⌉)` steps a pixel (at most 512; the native loop reads the steps from its parameters), so a 1 px tip with full fade is full to its edge. Found with the brush comparison on compare/adjust4 (variants in scripts/brush-compare/variants.json: alignment off and on, Sharpness off and flat, Pixel Art Fill at fixed sizes 2.5 to 18 px); last run 52377277438: Pixel Art width off 0.0, Fill 0.1, Dithering 0.1. Unit test in painting.test.ts; Tests 52377770955 (painting.spec, chromium). painting.spec.ts's Edit-menu test empties the clipboard before the cut and waits for the cut's own copy, so it cannot land over the other program's picture on a slow machine (red on chromium-cpu in Tests 52373704598; green in 52379278542). The benchmark record (docs/testing/bench) now holds the undo and Clear timings of 1.4.589 (52368471280) and the processor runs (52369565661, 52375251612).
+
 ## 1.4.589 — Undo without the wait, pixels kept past the edge (2026-12-29)
 
 - **Fixed:** in the painting tool, on a painting with many masked layers, filter masks and groups, undo, redo and **Clear** on a lower layer held the app for many seconds: each step drew every masked layer again, because what was kept of them was told by which copy of a layer it was, and undo always brings back a new copy. What is kept is now told by what the layer's squares hold, the same pixels. On a 3508 × 2480 painting with masks, filter masks, adjustments and groups: Clear on a lower layer 12 to 17 s → 2.4 to 3.7 s, its undo 4 to 17 s → 1.8 to 2.2 s, an undo from layer to layer 8.5 → about 2 s (its longest wait 7 s → 0.1 to 0.8 s), eight undos in a row 57 → 5.3 s, an undo after a rest 10.9 → 4.6 s ([The Painting view](MANUAL.md#the-painting-view)).
