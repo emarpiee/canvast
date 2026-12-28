@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      VERSIONS: "587:3fb64cb5 588:3f3d8783"
+      VERSIONS: "588:3f3d8783 nb:4a57fe80 nw:7f96e271"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
@@ -43,16 +43,12 @@ jobs:
               LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs | tee -a results.txt || echo "=== $v ended: $?"
             done
           done
-          v=${VERSIONS##* }; v=${v%:*}
-          echo "=== profiles of $v"
-          PROF=1 LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
       - if: always()
         run: grep -E "^(RESULT|FAILED)" results.txt
       - name: What each case spent its time on
         if: always()
         run: |
-          for f in *.cpuprofile; do echo "=== PROFILE $f"; CANVAST_BUILD_DIR=/tmp/src-588/dist node scripts/bench-profile.mjs "$f" 30 || true; done
-          for f in *paint-soft-13*.cpuprofile; do echo "=== SAVE $f"; CANVAST_BUILD_DIR=/tmp/src-588/dist node scripts/bench-profile.mjs "$f" --fn save || true; done
+          true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
