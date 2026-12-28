@@ -4544,6 +4544,30 @@ test.describe("the Painting view", () => {
     await expect(nw).toContainText("1240 × 1748 px");
     await nw.getByRole("button", { name: "Landscape" }).click();
     await expect(nw).toContainText("1748 × 1240 px");
+    // typed a key at a time, a number reads as typed (the rows were made again under each key: 1234 read 4321), settled on Tab
+    const res = nw.getByRole("spinbutton", { name: "Resolution value" }), wide = nw.getByRole("spinbutton", { name: "Width value" });
+    await res.selectText();
+    await res.pressSequentially("1234");
+    await expect(res).toHaveValue("1234");
+    await res.press("Tab");
+    await expect(res).toHaveValue("1234");
+    await res.selectText();
+    await res.pressSequentially("300");
+    await res.press("Tab");
+    await expect(nw).toContainText("1748 × 1240 px");
+    // the width and height linked, as the original's: the other side keeps the ratio
+    await nw.locator("[data-n-link]").click();
+    await expect(nw.locator("[data-n-link]")).toHaveAttribute("aria-pressed", "true");
+    await wide.selectText();
+    await wide.pressSequentially("296");
+    await wide.press("Tab");
+    await expect(nw).toContainText("3496 × 2480 px");
+    await wide.selectText();
+    await wide.pressSequentially("148");
+    await wide.press("Tab");
+    await expect(nw).toContainText("1748 × 1240 px");
+    await nw.locator("[data-n-link]").click();
+    await expect(nw.locator("[data-n-link]")).toHaveAttribute("aria-pressed", "false");
     await nw.getByRole("combobox", { name: "Background Contents" }).selectOption("transparent");
     await nw.getByRole("button", { name: "Advanced Options" }).click();
     await nw.getByRole("button", { name: "As canvas colour" }).click();

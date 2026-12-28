@@ -131,15 +131,19 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
   // (the fold's name is its heading)
   const moreRows = f.more ? ctx.rows(dlg.querySelector<HTMLElement>("[data-i-more-rows]")!, { ...rowsOf(f.more.sections), noHeads: true }) : null;
   let shownOnce = false;
-  // (built again after a change that moves other values, the focus kept on the field being typed in)
+  // (built again after a change that moves other values; while a field is typed in, only the values put in the rows there, so the
+  // field keeps its words and its cursor: built again under it, every key typed went in at its start, 1234 read 4321)
   const redraw = (): void => {
-    const id = (document.activeElement as HTMLElement | null)?.id;
-    headRows?.build();
-    rows.build();
-    moreRows?.build();
-    if (id) document.getElementById(id)?.focus();
+    const at = document.activeElement as HTMLElement | null, typing = !!at && dlg.contains(at) && at.matches("input[type=number], input[type=text]");
+    for (const r of [headRows, rows, moreRows]) if (r) (typing ? r.sync() : r.build());
+    if (!typing && at?.id) document.getElementById(at.id)?.focus();
     if (shownOnce) f.shown?.(dlg, v, redraw);
   };
+  // (a value typed is settled when its field is left or Enter pressed: the rows built again then, with what it changed, its limits too)
+  // view-state: (the dialog's own rows: what they give goes to the command its OK runs)
+  dlg.addEventListener("change", (e) => {
+    if ((e.target as HTMLElement).matches("input[type=number], input[type=text]")) queueMicrotask(redraw);
+  });
   headRows?.build();
   rows.build();
   moreRows?.build();
@@ -1069,7 +1073,7 @@ function pageSvg(w: number, h: number): string {
 export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
   let saved = [...kept.saved];
   const second = kept.second ?? "#ffffff";
-  const st = { w: kept.w, h: kept.h, tab: "recent", card: "", naming: false };
+  const st = { w: kept.w, h: kept.h, tab: "recent", card: "", naming: false, keep: false, aspect: kept.w / Math.max(1, kept.h) };
   const v: Values = {
     name: "", unit: SIZE_UNITS.some(([u]) => u === kept.unit) ? kept.unit : "px", resUnit: kept.resUnit === "cm" ? "cm" : "in", res: 0, contents: kept.contents, colour: kept.colour,
     layers: kept.layers, place: kept.place, description: "", presetName: "",
@@ -1164,10 +1168,12 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
     },
     set: (k, x, vv) => {
       const u = String(vv["unit"]);
-      if (k === "w") st.w = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(x), u, facts()))));
-      else if (k === "h") st.h = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(x), u, facts(), true))));
+      // (with the link held down, as the original's: the other side follows, the ratio it had when linked)
+      const side = (n: number): number => Math.max(16, Math.min(MOST_PX, Math.round(n)));
+      if (k === "w") (st.w = side(fromUnit(Number(x), u, facts()))), st.keep && (st.h = side(st.w / st.aspect));
+      else if (k === "h") (st.h = side(fromUnit(Number(x), u, facts(), true))), st.keep && (st.w = side(st.h * st.aspect));
       else if (k === "res") ppi = Math.max(1, Math.min(10000, vv["resUnit"] === "cm" ? Number(x) * CM_PER_IN : Number(x)));
-      else if (k === "orient" && (x === "landscape") !== st.w > st.h) [st.w, st.h] = [st.h, st.w];
+      else if (k === "orient" && (x === "landscape") !== st.w > st.h) ([st.w, st.h] = [st.h, st.w]), (st.aspect = st.w / st.h);
       else if (k === "shownColour") (vv["colour"] = x), (vv["contents"] = "custom");
       if (k === "w" || k === "h" || k === "res" || k === "orient") st.card = "";
       shown();
@@ -1185,7 +1191,13 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
       ok.disabled = !st.naming && empty;
       ok.title = ok.disabled ? "No saved presets yet" : "";
     },
+    extra: (s) => (s.k === "w" ? linkBtn(ctx, "data-n-link", st.keep) : ""),
     clicked: (el, vv) => {
+      if (el.closest("[data-n-link]")) {
+        st.keep = !st.keep;
+        st.aspect = st.w / st.h;
+        return true;
+      }
       const tab = el.closest<HTMLElement>("[data-n-tab]"), card = el.closest<HTMLElement>("[data-n-card]");
       if (tab) {
         st.tab = tab.dataset["nTab"]!;
