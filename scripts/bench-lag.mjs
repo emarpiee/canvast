@@ -50,6 +50,9 @@ for (const c of CASES) {
     };
     const state = () => page.evaluate(() => window.__canvastDebug.painting());
     await run("go.painting");
+    // (a build that opens on the start page, no painting open: one made, as a person does)
+    await wait(2000);
+    if (!(await page.evaluate(() => window.__canvastDebug.painting()?.open))) await run("painting.new", { width: 64, height: 64 });
     await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
     await run("painting.new", { width: W, height: H });
     await run("painting.smoothing", { type: "none" }).catch(() => {});
