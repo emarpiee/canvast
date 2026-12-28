@@ -112,5 +112,19 @@
       "PressureRotation": "false",
       "MaskingBrush/MasterSizeCoeff": "1"
     }
+  },
+  {
+    "from": "u)_Pixel_Art.kpp",
+    "name": "v_Pixel_Art_align-off.kpp",
+    "set": {
+      "Sharpness/alignoutline": "false"
+    }
+  },
+  {
+    "from": "u)_Pixel_Art.kpp",
+    "name": "v_Pixel_Art_align-on.kpp",
+    "set": {
+      "Sharpness/alignoutline": "true"
+    }
   }
 ]

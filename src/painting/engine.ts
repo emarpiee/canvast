@@ -3691,9 +3691,12 @@ export class StrokeSession {
       }
     }
     if (look.sharpness !== null && b.sharpAlign && (b.options.sharpness?.value ?? 0) > 0) {
-      // (sharpness with its outline aligned to the pixel grid: the dab pulled onto whole pixels, as the original's)
-      x = look.sharpness * Math.round(x) + (1 - look.sharpness) * x;
-      y = look.sharpness * Math.round(y) + (1 - look.sharpness) * y;
+      // (sharpness with its outline aligned to the pixel grid: the dab pulled onto whole pixels, as the original's: its corner, not its
+      // middle, so that a dab an odd number of pixels across sits on whole pixels (a 1 px one on one pixel, not between four))
+      const c = Math.abs(Math.cos(ds.angle)), s = Math.abs(Math.sin(ds.angle));
+      const hx = Math.ceil(ds.w * c + ds.h * s - 1e-9) / 2, hy = Math.ceil(ds.w * s + ds.h * c - 1e-9) / 2;
+      x = look.sharpness * (Math.round(x - hx) + hx) + (1 - look.sharpness) * x;
+      y = look.sharpness * (Math.round(y - hy) + hy) + (1 - look.sharpness) * y;
     }
     if (ds.w <= 0.01 || ds.h <= 0.01) return;
     const reach = (ds.shape.round ? ds.shape.hw : Math.hypot(ds.shape.hw, ds.shape.hh)) + 1;
