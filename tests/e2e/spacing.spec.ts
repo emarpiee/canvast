@@ -56,6 +56,7 @@ async function surfaces(app: App, density: string): Promise<string[]> {
   for (const [id, what] of [["library.rename", "Rename"], ["library.renameAll", "Rename them"], ["library.organize", "Organize"]] as const) await dialogOf(id, what);
   // the painting view: every panel, each in front in its place (Tool Options with the stabilizer's rows too)
   await command(p, "go.painting");
+  await command(p, "painting.new", { width: 800, height: 600 }); // (it starts on the start page)
   await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as { open?: boolean } | null)?.open === true)).toBe(true);
   await command(p, "painting.smoothing", { type: "stabilizer" });
   const panels = await p.evaluate(() => Object.keys((window.__canvastDebug.painting() as unknown as { panels: Record<string, boolean> }).panels));

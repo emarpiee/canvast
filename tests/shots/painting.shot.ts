@@ -53,6 +53,7 @@ async function study(s: Scene): Promise<{ base: string }> {
 async function open(p: Page): Promise<void> {
   await p.getByTestId("view-painting").click();
   await expect(p.getByTestId("painting-view")).toBeVisible();
+  await run(p, "new", { width: 800, height: 600 }); // (it starts on the start page)
   await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as { open?: boolean } | null)?.open)).toBe(true);
 }
 

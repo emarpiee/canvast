@@ -3,6 +3,7 @@
 ## 1.4.579 — Numbers typed in painting dialogs (2026-12-28)
 
 - **Fixed:** in the painting tool's dialogs (New Document, Canvas Size, Scale and the others), a number typed a key at a time came out wrong (1234 read 4321): the rows were made again under each key and the cursor went back to the start. The field now keeps what is typed, and the other values follow when it is left or Enter is pressed ([The Painting view](MANUAL.md#the-painting-view)).
+- **Changed:** the painting tool starts on its start page: **Reopen last painting** is off at first, and on, with no painting to open again, it shows the start page instead of making a blank painting ([Painting settings](MANUAL.md#painting-settings)).
 - **Added:** New Document's width and height can be linked, to keep their ratio ([The Painting view](MANUAL.md#the-painting-view)).
 
 ### For developers

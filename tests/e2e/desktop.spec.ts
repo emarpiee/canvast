@@ -208,6 +208,7 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     type P = { open: boolean; dabHelpers: number; brushes: Array<{ id: string }> };
     const painting = (): Promise<P> => page.evaluate(() => window.__canvastDebug.painting() as unknown as P);
     await command(page, "go.painting");
+    await command(page, "painting.new", { width: 800, height: 600 }); // (it starts on the start page)
     await expect.poll(async () => (await painting())?.open).toBe(true);
     // (the helpers start with the painting, before any dab: a file opened at once has its first drawing shared too)
     await expect.poll(async () => (await painting()).dabHelpers, { timeout: 15_000 }).toBeGreaterThan(0);

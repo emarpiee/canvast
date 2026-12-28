@@ -126,10 +126,12 @@ async function openPainting(app: App): Promise<void> {
   if (await p.getByTestId("view-painting").isVisible()) await p.getByTestId("view-painting").click();
   else await command(p, "go.painting");
   await expect(p.getByTestId("painting-view")).toBeVisible();
+  // (it starts on the start page, no painting open: Reopen last painting is off at first)
+  await expect(p.locator("[data-home]")).toBeVisible();
+  await command(p, "painting.new", { width: 800, height: 600 });
   await expect.poll(async () => (await state(p))?.open).toBe(true);
   // (the default brushes, the original's presets, are read from their bundle a moment after the view opens)
   await expect.poll(async () => (await state(p)).brushes.some((b: { id: string }) => b.id.startsWith("file:b)_")), { timeout: 15_000 }).toBe(true);
-  await command(p, "painting.new", { width: 800, height: 600 });
   await command(p, "painting.colour", { hex: "#ff0000" });
   await command(p, "painting.brush", { id: "round-hard" });
   await command(p, "painting.size", { px: 20 });
@@ -4316,6 +4318,11 @@ test.describe("the Painting view", () => {
     };
     const last = await p.evaluate(() => window.__canvastDebug.getSetting("painting.last"));
     expect(last).toBeTruthy();
+    expect(await p.evaluate(() => window.__canvastDebug.getSetting("painting.reopenLast"))).toBe(false); // (off at first)
+    await restart();
+    await expect(p.locator("[data-home]")).toBeVisible();
+    expect((await state(p)).open).toBe(false);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.reopenLast", true));
     await restart();
     await expect.poll(async () => (await state(p))?.hash).toBe(last);
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.reopenLast", false));

@@ -691,7 +691,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const last = settings.get("painting.last");
     const e = last ? await session.catalog?.entry(last).catch(() => undefined) : undefined;
     if (e && !e.deletedAt && !meta(e).hidden && (await load(a, last, true).catch(() => false))) return;
-    if (!opened) await blank(a);
+    // (nothing to open again: the start page, never a blank painting made by itself)
+    if (!opened) a.showHome();
   }
   /** A picture opened as a painting of one layer, or why it could not be. */
   async function pictureOf(blob: Blob): Promise<import("../painting").Painting | string> {
