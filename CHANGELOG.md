@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.588 — Brushes paint by their own mode (2026-12-29)
+
+- **Fixed:** in the painting tool, the **Adjust** presets painted plain colour over the picture: **Adjust Colour Dodge** (and every preset whose blending mode the bar's list has not, such as Linear Burn) was read as Normal. A preset now paints by its own mode, any of a layer's, as the original's: on the brush comparison with the original, Adjust Colour, Overlay/Burn, Lighten and Dodge now change the picture as the original's do ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting/composite-ops.ts `brushBlendId`/`brushBlendFileId`: a preset's `CompositeOp` (the original's id) to the id canvast keeps (the canvas's name where it has the mode, else the original's id) and back; brush-file.ts and preset.ts use them (was `replace("_", "-")`). `StrokeStyle.blend` is a `LayerBlend`; `putStroke` draws the stroke with `drawBlended` (the canvas's mode, else pixel by pixel). app.ts `strokeBlendOf` (any mode the brush has) for strokes; `painting.stroke` now strokes with the brush's mode, as a person's stroke. Unit test in painting-preset.test.ts. Brush compare 52369132811 (compare/adjust3). The bar's list still shows Normal for a mode it does not list.
+
 ## 1.4.587 — Big wet brushes keep up (2026-12-28)
 
 - **Fixed:** in the painting tool, a big slow brush (Wet Smear or Wet Bristles at 1000 px) stuttered at every pen move on its first stroke: its quick preview was painted on a copy twice as fine at once. A copy that fine is now used only once that brush's previews were seen to keep up there. At 1000 px, the stutter while drawing fell from about 49 s to under 1 s with Wet Smear and from about 19 s to under 0.5 s with Wet Bristles ([The Painting view](MANUAL.md#the-painting-view)).

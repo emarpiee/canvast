@@ -1058,7 +1058,7 @@ Paint a study with pixels, your references beside it in a Pins window.
 
 | | |
 | --- | --- |
-| The bar | New, Open, Save and Place on canvas; Undo and Redo; **Edit**, **Image**, **Select**, **Filter** and **View**; the gradient; the brush's blending mode and the eraser; opacity and size. The tools are in the Toolbox panel |
+| The bar | New, Open, Save and Place on canvas; Undo and Redo; **Edit**, **Image**, **Select**, **Filter** and **View**; the gradient; the brush's blending mode (a preset paints by its own mode, any of a layer's, as the Adjust presets' Colour Dodge) and the eraser; opacity and size. The tools are in the Toolbox panel |
 | Tabs | Each open painting has a tab under the bar (one alone too: its × closes it), with its own layers and undo; a * after its name says it has changes not saved, and closing it then asks first; undoing back to where it was saved or opened takes the * away again |
 | Start page | With no painting open: the start page alone (no tools, panels, options or status; New and Open on the bar), with **New painting**, **Open painting**, and the paintings opened lately, one press to open again. With **Reopen last painting** off ([Painting settings](#painting-settings)), the painting tool always starts here |
 | Opening a file | A notice at the bottom shows the file's name, the step (reading the file, each layer of a `.kra` or `.ora` as *layer 3 of 12*, drawing the picture) and how far it is, counted from the layers and the picture's bands; after 3 seconds it shows the time passed too. It closes by itself when the painting is ready. On a `.kra` or `.ora` its **Cancel** stops the opening between two layers: nothing is opened or changed |
