@@ -314,7 +314,7 @@ test.describe("the Painting view", () => {
     // own wait: each stroke after the first previewed from its first point (begun only once behind the pen, each began late)
     {
       const read = (): Promise<{ previews: number; previewCopies: number; previewLate: number }> => p.evaluate(() => window.__canvastDebug.painting() as unknown as { previews: number; previewCopies: number; previewLate: number });
-      const zoomWas = (await state(p)).pose.zoom;
+      const poseWas = (await state(p)).pose;
       // (the copy is half the painting's size: the view at most half a screen pixel a painting's pixel)
       while ((await state(p)).pose.zoom * (await p.evaluate(() => window.devicePixelRatio)) > 0.5) await command(p, "painting.zoomOut");
       await p.evaluate(() => void delete (globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs);
@@ -357,10 +357,12 @@ test.describe("the Painting view", () => {
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
       await command(p, "painting.size", { px: 270 });
       await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
-      // (the zoom it was, exactly: stepped back in, the view went past it and the later presses fell outside the stage, under the touch
-      // controls where they show)
-      await command(p, "painting.viewZoom", { percent: zoomWas * 100 });
-      expect((await state(p)).pose.zoom).toBeCloseTo(zoomWas, 9);
+      // (the view as it was, exactly, as the painting opened: stepped back in round the pointer, the view went past its zoom and away
+      // from its middle, and the later presses fell outside the stage, under the touch controls where they show)
+      await command(p, "painting.viewZoom", { fit: "page" });
+      await command(p, "painting.viewZoom", { percent: 100 });
+      const now = (await state(p)).pose;
+      for (const k of ["zoom", "cx", "cy"] as const) expect(now[k], k).toBeCloseTo(poseWas[k], 6);
     }
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
