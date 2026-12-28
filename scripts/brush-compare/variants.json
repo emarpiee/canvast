@@ -115,23 +115,42 @@
   },
   {
     "from": "u)_Pixel_Art_Fill.kpp",
-    "name": "v_Pixel_Art_Fill_thr0.kpp",
+    "name": "v_Pixel_Art_Fill_w17.kpp",
     "set": {
-      "Sharpness/threshold": "0"
+      "SizeUseCurve": "false",
+      "SizeValue": "0.53125"
     }
   },
   {
     "from": "u)_Pixel_Art_Fill.kpp",
-    "name": "v_Pixel_Art_Fill_soft40.kpp",
+    "name": "v_Pixel_Art_Fill_w17h.kpp",
     "set": {
-      "Sharpness/softness": "40"
+      "SizeUseCurve": "false",
+      "SizeValue": "0.546875"
     }
   },
   {
     "from": "u)_Pixel_Art_Fill.kpp",
-    "name": "v_Pixel_Art_Fill_soft0.kpp",
+    "name": "v_Pixel_Art_Fill_w18.kpp",
     "set": {
-      "Sharpness/softness": "0"
+      "SizeUseCurve": "false",
+      "SizeValue": "0.5625"
+    }
+  },
+  {
+    "from": "u)_Pixel_Art_Fill.kpp",
+    "name": "v_Pixel_Art_Fill_w2h.kpp",
+    "set": {
+      "SizeUseCurve": "false",
+      "SizeValue": "0.078125"
+    }
+  },
+  {
+    "from": "u)_Pixel_Art_Fill.kpp",
+    "name": "v_Pixel_Art_Fill_w3.kpp",
+    "set": {
+      "SizeUseCurve": "false",
+      "SizeValue": "0.09375"
     }
   }
 ]
