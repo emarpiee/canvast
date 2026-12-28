@@ -55,7 +55,7 @@ export function grouped(groups: ReadonlyArray<readonly MenuItem[]>): MenuItem[] 
 export function commandItems(registry: CommandRegistry, titles: readonly string[]): MenuItem[] {
   const all = registry.all();
   return titles.flatMap((title): MenuItem[] => {
-    const c = all.find((x) => x.title === title && x.group !== "Tool" && x.source === "app"); // (the canvas's own command: other parts may have one of the same name)
+    const c = all.find((x) => x.title === title && x.group !== "Tool" && (x.source === "app" || x.id === "item.paint")); // (the canvas's own command: other parts may have one of the same name; item.paint is the Actions bar's)
     const row = ROWS[title];
     if (!c || !row || registry.reasonOf(c) !== null) return [];
     return [{ label: title, ...row, danger: title.startsWith("Delete"), command: c.id, run: () => void registry.press(c.id) }];
