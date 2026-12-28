@@ -7,9 +7,9 @@ Before timing a version, look here: a version already timed by the same benchmar
 | --- | --- | --- | --- |
 | [ab](#ab) | 9 | 2026-12-26 | 2026-12-26 |
 | [brushes](#brushes) | 15 | 2026-12-25 | 2026-12-26 |
-| [brushes-compare](#brushes-compare) | 3 | 2026-12-26 | 2026-12-27 |
+| [brushes-compare](#brushes-compare) | 5 | 2026-12-26 | 2026-12-28 |
 | [brushes-start](#brushes-start) | 4 | 2026-12-27 | 2026-12-27 |
-| [compare](#compare) | 27 | 2026-12-26 | 2026-12-27 |
+| [compare](#compare) | 29 | 2026-12-26 | 2026-12-28 |
 | [kra](#kra) | 31 | 2026-12-25 | 2026-12-28 |
 | [library](#library) | 73 | 2026-10-29 | 2026-12-24 |
 | [paint](#paint) | 63 | 2026-12-24 | 2026-12-28 |
@@ -57,6 +57,8 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-26 21:41 | 1.4.511 |  | bench/bcmp-wasm | [52012780221](https://github.com/emarpiee/canvast/actions/runs/52012780221) | ✅ | 25 |
 | 2026-12-26 22:45 | 1.4.511 |  | bench/bcmp-wasm | [52020135532](https://github.com/emarpiee/canvast/actions/runs/52020135532) | ✅ | 25 |
 | 2026-12-27 01:03 | 1.4.513 |  | bench/bcmp-wasm | [52035456647](https://github.com/emarpiee/canvast/actions/runs/52035456647) | ✅ | 25 |
+| 2026-12-28 03:27 | 1.4.583 |  | bench/bcmp-psn583 | [52217047161](https://github.com/emarpiee/canvast/actions/runs/52217047161) | ✅ | 13 |
+| 2026-12-28 04:02 | 1.4.585 |  | bench/bcmp-psn585 | [52221204270](https://github.com/emarpiee/canvast/actions/runs/52221204270) | ✅ | 25 |
 
 ## brushes-start
 
@@ -98,6 +100,8 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-27 12:41 | 1.4.545 |  | bench/cmp-m8192 | [52110142215](https://github.com/emarpiee/canvast/actions/runs/52110142215) | ✅ | 95 |
 | 2026-12-27 16:52 | 1.4.549 |  | bench/cmp-undopic | [52140681107](https://github.com/emarpiee/canvast/actions/runs/52140681107) | ✅ | 83 |
 | 2026-12-27 17:46 | 1.4.559 |  | bench/cmp-undopic2 | [52147311744](https://github.com/emarpiee/canvast/actions/runs/52147311744) | ✅ | 99 |
+| 2026-12-28 03:27 | 1.4.583 |  | bench/cmp-psn583 | [52217047287](https://github.com/emarpiee/canvast/actions/runs/52217047287) | ✅ | 159 |
+| 2026-12-28 04:11 | 1.4.586 |  | bench/cmp-clear | [52222232170](https://github.com/emarpiee/canvast/actions/runs/52222232170) | ✅ | 125 |
 
 ## kra
 

@@ -150,6 +150,9 @@ try {
     }
   } else {
     await run("go.painting");
+    // (a build that opens on the start page, no painting open: a small one made, as the brushes are read once one is)
+    await wait(2000);
+    if (!(await page.evaluate(() => window.__canvastDebug.painting()?.open))) await run("painting.new", { width: 64, height: 64 });
     await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
     await page.waitForFunction(() => (window.__canvastDebug.painting()?.brushes ?? []).some((b) => b.id.startsWith("file:b)_")), null, { timeout: 60000 });
     // (the original's other bundles, kept by run-krita.sh (the RGBA brushes): brought in as a person does)
