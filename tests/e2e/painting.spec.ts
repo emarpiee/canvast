@@ -357,7 +357,10 @@ test.describe("the Painting view", () => {
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
       await command(p, "painting.size", { px: 270 });
       await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
-      while ((await state(p)).pose.zoom < zoomWas) await command(p, "painting.zoomIn");
+      // (the zoom it was, exactly: stepped back in, the view went past it and the later presses fell outside the stage, under the touch
+      // controls where they show)
+      await command(p, "painting.viewZoom", { percent: zoomWas * 100 });
+      expect((await state(p)).pose.zoom).toBeCloseTo(zoomWas, 9);
     }
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
