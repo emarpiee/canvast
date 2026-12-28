@@ -7330,6 +7330,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function drawHome(): void {
     const home = root.querySelector<HTMLElement>("[data-home]")!;
     home.hidden = docs.length > 0;
+    // (the start page alone, as the original's welcome page: no tools, dockers, options or status for a painting that is not there)
+    root.classList.toggle("is-home", !home.hidden);
     if (home.hidden) return void home.replaceChildren();
     const button = (a: PaintingAction, words: string): string => `<button type="button" class="pt-home-btn" data-act="${a}" title="${esc(PAINTING_ACTIONS[a].title)}">${I(PAINTING_ACTIONS[a].icon)}<span>${esc(words)}</span></button>`;
     home.innerHTML = `<div class="pt-home-card"><h2>No painting open</h2><div class="pt-home-acts">${button("new", "New painting")}${button("open", "Open painting")}</div><div data-home-recent></div></div>`;

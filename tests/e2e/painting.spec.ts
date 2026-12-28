@@ -4508,6 +4508,9 @@ test.describe("the Painting view", () => {
     const home = p.locator("[data-home]");
     await expect(home).toBeVisible();
     await expect(p.locator(".pt-docs")).toBeHidden();
+    // (the start page alone: no tools, dockers, options or status, only New and Open on the bar)
+    for (const part of [".pt-toolbox", ".pt-area", ".pt-optbar", ".pt-status", '.pt-bar [data-tb="brush"]']) await expect(p.locator(`.pt-view ${part}`).first()).toBeHidden();
+    await expect(p.locator('.pt-bar [data-act="open"]')).toBeVisible();
     await home.getByRole("button", { name: "New painting" }).click();
     // (as the original's File › New: the New Document window first; a Print card, turned, its content, kept as a preset, then Create)
     const nw = p.getByTestId("painting-new-image");
