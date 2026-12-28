@@ -4221,6 +4221,21 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerKind", { kind: "clone", source: inkId });
     await command(p, "painting.layerStyle", { layer: inkId, style: { colorOverlay: { on: true } } });
     await command(p, "painting.assistantsLoad", { xml: '<?xml version="1.0"?><paintingassistant><handles><handle id="0" x="100" y="100"/><handle id="1" x="300" y="120"/><handle id="2" x="200" y="200"/></handles><assistants><assistant type="ruler" useCustomColor="0" customColor="176,176,176,255"><handles><handle ref="0"/><handle ref="1"/></handles></assistant><assistant type="vanishing point" useCustomColor="0" customColor="176,176,176,255"><handles><handle ref="2"/></handles></assistant></assistants></paintingassistant>' });
+    // (a transparency mask on Ink, from a selection: written from its kept squares, a few at a time, as the original's selection, and
+    // read back the same)
+    await command(p, "painting.layerPick", { layer: inkId });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 380, y: 280, w: 60, h: 50 } });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    await command(p, "painting.selectNone");
+    const shades = async (): Promise<number[]> => {
+      const mask = (await state(p)).layers.find((l) => l.name === "Ink")!.masks![0]!.id;
+      return Promise.all([[400, 300], [430, 320], [370, 300], [200, 100]].map(async ([x, y]) => {
+        const [r, g, b, a] = (await pixel(p, x!, y!, mask))!;
+        return Math.round((r! * 0.299 + g! * 0.587 + b! * 0.114) * (a! / 255));
+      }));
+    };
+    const masked = await shades();
+    expect(new Set(masked).size).toBeGreaterThan(1);
     await command(p, "painting.saveAs", { name: "Night inks.kra" });
     await expect.poll(names).toContain("Night inks.kra");
     const kra = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Night inks.kra")!;
@@ -4262,6 +4277,7 @@ test.describe("the Painting view", () => {
     expect(k.layers.slice(3).map((l) => l.kind)).toEqual(["fill", "filter", "clone"]);
     expect(((k as unknown as { assistants: { list: Array<{ kind: string }> } }).assistants.list).map((a) => a.kind)).toEqual(["ruler", "vanishingPoint"]);
     expect((await pixel(p, 400, 300, k.layers[2]!.id))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    expect(await shades()).toEqual(masked);
     // Sessions, as the original's Session Manager: the open paintings kept under a name; Switch To closes the paintings and opens the
     // session's; New, Rename and Delete in its window
     await command(p, "painting.sessionSave", { name: "Night work" });

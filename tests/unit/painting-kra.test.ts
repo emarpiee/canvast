@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lzfCompress, lzfDecompress, pixelReader, readTiles, writeTiles, TILE } from "../../src/painting/kra-tiles";
+import { lzfCompress, lzfDecompress, pixelReader, readTiles, writeTiles, writeTilesSoon, TILE } from "../../src/painting/kra-tiles";
 
 describe("the original's own file: tiles", () => {
   it("LZF packs and unpacks to the same bytes: runs, noise and long repeats", () => {
@@ -24,6 +24,11 @@ describe("the original's own file: tiles", () => {
     expect(back.tiles.map((t) => [t.x, t.y])).toEqual([[0, 0], [64, -64]]);
     expect([...back.tiles[0]!.data]).toEqual([...flat]);
     expect([...back.tiles[1]!.data]).toEqual([...noisy]);
+  });
+  it("written a few tiles at a time (the app given a moment between them), the same bytes as at once", async () => {
+    const tiles = Array.from({ length: 40 }, (_, k) => ({ x: (k % 8) * TILE, y: Math.floor(k / 8) * TILE, data: new Uint8Array(TILE * TILE * 4).map((_, i) => (k % 3 ? (i * (k + 7) * 2654435761) >>> 24 : k * 5)) }));
+    expect([...(await writeTilesSoon(4, tiles))]).toEqual([...writeTiles(4, tiles)]);
+    expect([...(await writeTilesSoon(1, []))]).toEqual([...writeTiles(1, [])]);
   });
   it("its 8-bit RGB is blue first; grey and float spaces read; XYZ is not read", () => {
     const out = new Uint8ClampedArray(4);

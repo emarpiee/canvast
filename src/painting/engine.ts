@@ -1344,6 +1344,10 @@ export class Painting {
     }
     return out;
   }
+  /** Whether a layer or mask has a whole picture to read (`pictureOf`), without making it. */
+  hasPicture(id: string): boolean {
+    return !!this.canvases.peek(id) || (this.canvases.isCold(id) && !!this.find(id)?.node.tiles);
+  }
   /** A layer's or mask's whole picture to read (saving it): the one there, or one made from its squares for the moment, not kept. */
   pictureOf(id: string): Canvas | undefined {
     return this.canvases.peek(id) ?? (this.canvases.isCold(id) ? this.buildPic(id) : undefined);

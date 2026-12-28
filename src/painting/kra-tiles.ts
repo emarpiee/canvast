@@ -128,21 +128,46 @@ export function readTiles(bytes: Uint8Array): { pixelSize: number; tiles: Tile[]
 
 /** A paint device's file written from its tiles, as the original writes it (a tile packed when that makes it smaller). */
 export function writeTiles(pixelSize: number, tiles: readonly Tile[]): Uint8Array {
-  const chunks: Uint8Array[] = [enc.encode(`VERSION 2\nTILEWIDTH ${TILE}\nTILEHEIGHT ${TILE}\nPIXELSIZE ${pixelSize}\nDATA ${tiles.length}\n`)];
-  const stride = TILE * TILE, size = stride * pixelSize;
+  const chunks: Uint8Array[] = [];
+  for (const t of tiles) chunks.push(...tileChunk(pixelSize, t));
+  return deviceFile(pixelSize, tiles.length, chunks);
+}
+/**
+ * The same file written a few tiles at a time, the app given a moment every few milliseconds: the same bytes. A big painting's layers
+ * and masks, each written at once, stopped the app for seconds at every autosave while painting.
+ */
+export async function writeTilesSoon(pixelSize: number, tiles: Iterable<Tile>): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let n = 0, t0 = performance.now();
   for (const t of tiles) {
-    const planar = new Uint8Array(size);
-    for (let c = 0; c < pixelSize; c++) for (let i = 0; i < stride; i++) planar[c * stride + i] = t.data[i * pixelSize + c]!;
-    const packed = lzfCompress(planar);
-    const body = packed.length < size ? new Uint8Array(packed.length + 1) : new Uint8Array(size + 1);
-    if (packed.length < size) {
-      body[0] = 1;
-      body.set(packed, 1);
-    } else body.set(t.data, 1);
-    chunks.push(enc.encode(`${t.x},${t.y},LZF,${body.length}\n`), body);
+    chunks.push(...tileChunk(pixelSize, t));
+    n++;
+    if (performance.now() - t0 > 8) {
+      await new Promise((r) => setTimeout(r, 0));
+      t0 = performance.now();
+    }
   }
-  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
-  let o = 0;
+  return deviceFile(pixelSize, n, chunks);
+}
+/** One tile's place line and its bytes, planar, packed with LZF when that makes them smaller. */
+function tileChunk(pixelSize: number, t: Tile): [Uint8Array, Uint8Array] {
+  const stride = TILE * TILE, size = stride * pixelSize;
+  const planar = new Uint8Array(size);
+  for (let c = 0; c < pixelSize; c++) for (let i = 0; i < stride; i++) planar[c * stride + i] = t.data[i * pixelSize + c]!;
+  const packed = lzfCompress(planar);
+  const body = packed.length < size ? new Uint8Array(packed.length + 1) : new Uint8Array(size + 1);
+  if (packed.length < size) {
+    body[0] = 1;
+    body.set(packed, 1);
+  } else body.set(t.data, 1);
+  return [enc.encode(`${t.x},${t.y},LZF,${body.length}\n`), body];
+}
+/** A paint device's file: its header for `n` tiles, then their chunks. */
+function deviceFile(pixelSize: number, n: number, chunks: readonly Uint8Array[]): Uint8Array {
+  const head = enc.encode(`VERSION 2\nTILEWIDTH ${TILE}\nTILEHEIGHT ${TILE}\nPIXELSIZE ${pixelSize}\nDATA ${n}\n`);
+  const out = new Uint8Array(chunks.reduce((k, c) => k + c.length, head.length));
+  out.set(head, 0);
+  let o = head.length;
   for (const c of chunks) (out.set(c, o), (o += c.length));
   return out;
 }
