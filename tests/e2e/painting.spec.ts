@@ -466,7 +466,7 @@ test.describe("the Painting view", () => {
     expect(whole, `${near.map(String).join(" | ")}`).toEqual(stroked);
     // the same with a brush that paints on the layer itself (smear moves the paint there): kept as its last step showed it, the picture
     // not drawn again (a wet or smear stroke on a big file stopped the app for seconds as it ended), the same pixels as all drawn again
-    type Counts = { under: { keptAsShown: number; smallMade: number } };
+    type Counts = { under: { keptAsShown: number } };
     const counts = async (): Promise<Counts["under"]> => ((await state(p)) as unknown as Counts).under;
     const keptWas = (await counts()).keptAsShown;
     await stroke(p, [[150, 548, 1], [400, 557, 1], [650, 566, 1]], { brush: "smear", size: 30 });
@@ -493,30 +493,6 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: styled, visible: true });
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     expect(await Promise.all(grouped.map(([x, y]) => pixel(p, x, y))), `${grouped.map(String).join(" | ")}`).toEqual(inGroup);
-    // the group's small picture in the Layers panel follows a stroke inside it from the small copy it was drawn from, only the layer
-    // painted drawn small again there (the whole copy made again at every stroke stopped a big file's app as each stroke ended): no new
-    // copy, and the same pixels as a copy made again
-    const thumbOf = (id: string): Promise<string | null> => p.evaluate((id) => {
-      const c = document.querySelector<HTMLCanvasElement>(`[data-thumb="${id}"] canvas`);
-      return c ? Array.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data).join() : null;
-    }, id);
-    const inside = (await state(p)).active, grp = (await state(p)).layers.find((l) => l.id === inside)!.parent!;
-    // (a first stroke and its picture: the copy may be made again for the layers' look changed above)
-    await expect.poll(() => thumbOf(grp)).not.toBeNull();
-    const t0 = await thumbOf(grp);
-    await stroke(p, [[260, 300, 1], [540, 330, 1]]);
-    await expect.poll(() => thumbOf(grp)).not.toBe(t0);
-    const t1 = await thumbOf(grp), made = (await counts()).smallMade;
-    await stroke(p, [[260, 360, 1], [540, 340, 1]]);
-    await expect.poll(() => thumbOf(grp)).not.toBe(t1);
-    expect((await counts()).smallMade).toBe(made);
-    const followed = await thumbOf(grp);
-    // (the layer hidden and shown again: the copy made again, the group's picture drawn from it)
-    await command(p, "painting.layerSet", { layer: inside, visible: false });
-    await expect.poll(() => thumbOf(grp)).not.toBe(followed);
-    await command(p, "painting.layerSet", { layer: inside, visible: true });
-    await expect.poll(() => thumbOf(grp)).toBe(followed);
-    expect((await counts()).smallMade).toBeGreaterThan(made);
     // a transform mask (moved, turned, scaled) on the layer painted: each step draws where the stroke lands once moved, and each layer
     // from where its pixels come: the same pixels as the whole painting drawn again
     await command(p, "painting.layerPick", { layer: over });
@@ -6784,6 +6760,34 @@ test.describe("the Painting view", () => {
     await expect(ticks).toHaveCount(0);
     // kept with the workspace
     expect(JSON.parse((await p.evaluate(() => window.__canvastDebug.getSetting("painting.prefs"))) as string).layers).toMatchObject({ thumb: 60, indent: 100, info: "simple", checkboxes: false });
+    // a group's small picture follows a stroke inside it from the small copy it was drawn from, only the layer painted drawn small again
+    // there (the whole copy made again at every stroke stopped a big file's app as each stroke ended): no new copy, and the same pixels
+    // as a copy made again
+    const smallMade = async (): Promise<number> => ((await state(p)) as unknown as { under: { smallMade: number } }).under.smallMade;
+    const thumbOf = (id: string): Promise<string | null> => p.evaluate((id) => {
+      const c = document.querySelector<HTMLCanvasElement>(`[data-thumb="${id}"] canvas`);
+      return c ? Array.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data).join() : null;
+    }, id);
+    const inside = (await state(p)).active;
+    await command(p, "painting.layerGroup");
+    const grp = (await state(p)).layers.find((l) => l.id === inside)!.parent!;
+    await command(p, "painting.layerPick", { layer: inside });
+    // (a first stroke and its picture: the copy made for the group)
+    await expect.poll(() => thumbOf(grp)).not.toBeNull();
+    const t0 = await thumbOf(grp);
+    await stroke(p, [[260, 300, 1], [540, 330, 1]]);
+    await expect.poll(() => thumbOf(grp)).not.toBe(t0);
+    const t1 = await thumbOf(grp), made = await smallMade();
+    await stroke(p, [[260, 360, 1], [540, 340, 1]]);
+    await expect.poll(() => thumbOf(grp)).not.toBe(t1);
+    expect(await smallMade()).toBe(made);
+    const followed = await thumbOf(grp);
+    // (the layer hidden and shown again: the copy made again, the group's picture drawn from it)
+    await command(p, "painting.layerSet", { layer: inside, visible: false });
+    await expect.poll(() => thumbOf(grp)).not.toBe(followed);
+    await command(p, "painting.layerSet", { layer: inside, visible: true });
+    await expect.poll(() => thumbOf(grp)).toBe(followed);
+    expect(await smallMade()).toBeGreaterThan(made);
   });
 });
 
