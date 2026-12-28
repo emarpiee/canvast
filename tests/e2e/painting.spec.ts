@@ -435,11 +435,14 @@ test.describe("the Painting view", () => {
     const over = (await state(p)).active;
     const kept = async (): Promise<{ ready: boolean; used: number; inner: number }> => ((await state(p)) as unknown as { under: { ready: boolean; used: number; inner: number } }).under;
     await expect.poll(async () => (await kept()).ready).toBe(true);
-    const used = (await kept()).used, e = await screenOf(p, 200, 400), f = await screenOf(p, 600, 420);
+    const used = (await kept()).used, keptWas = (await state(p)).strokes, e = await screenOf(p, 200, 400), f = await screenOf(p, 600, 420);
     await p.mouse.move(e.x, e.y);
     await p.mouse.down();
     await p.mouse.move(f.x, f.y, { steps: 8 });
     await p.mouse.up();
+    // (kept once all painted: with a preview showing it, as at a finer view, the stroke in full is shown only then; the preview's place is
+    // made again from the kept picture too)
+    await expect.poll(async () => (await state(p)).strokes).toBe(keptWas + 1);
     expect((await kept()).used).toBeGreaterThan(used);
     const spots = [[300, 405], [400, 410], [500, 415], [400, 300], [400, 500]] as const;
     const before = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
@@ -6291,6 +6294,17 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await lines()).n).toBeGreaterThan(20);
     expect(await tint()).toBe("255,0,255");
     const round = (await lines()).n;
+    // the outline's sheets only as big as the outline, and a move of the pointer draws only them again, not the sheet over the painting
+    // (both as big as the view, redrawn at every move, a still brush hovering kept the processor busy)
+    const sheet = await p.locator(".pt-outline.is-tint").evaluate((c: HTMLCanvasElement) => [c.width, c.parentElement!.clientWidth * devicePixelRatio]);
+    expect(sheet[0]).toBeLessThan(sheet[1]! / 2);
+    const drawnNow = async (): Promise<{ overs: number; pointers: number }> => ((await state(p)) as unknown as { drawn: { overs: number; pointers: number } }).drawn;
+    const drawnWas = await drawnNow();
+    await p.mouse.move(at.x + 24, at.y + 6, { steps: 4 });
+    await p.mouse.move(at.x, at.y, { steps: 4 });
+    await expect.poll(async () => (await drawnNow()).pointers).toBeGreaterThan(drawnWas.pointers);
+    expect((await drawnNow()).overs).toBe(drawnWas.overs);
+    await expect.poll(async () => (await lines()).n).toBe(round);
     // the icons: an arrow, the tool's own icon, and the small ones drawn here
     await set("painting.cursorShape", "arrow");
     await expect.poll(cursor).toBe("default");

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.577 — Painting and hovering use less of the processor (2026-12-28)
+
+- **Fixed:** in the painting tool, the computer worked hard while the brush only hovered: every move of the pointer drew the sheet over the painting and the brush outline's two sheets again, each as big as the view, and blended the whole view with them. The outline's sheets are now only as big as the outline, and a move draws only them ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** after a big brush's stroke shown by its quick preview, the place of the preview was drawn again with every layer; it is now drawn from the picture kept under the painted layer, as the stroke's own steps are ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts: `redrawPointer` (outline tools with no assistant or transform: only `drawOutline` and the rulers, counted in `drawn.pointers`) at the end of the surface's pointermove in place of `redrawOver`; `.pt-outline` sheets sized to the outline's reach (grown in 64 px steps, moved by `transform`, `hidden` when none). keepStroke: the preview's box made again by `StrokeSession.showIn` while the stroke still stands in (kept under-picture), the plain `recompose` only when the command did not keep it. painting.spec.ts: the kept under-picture test waits for the stroke to be kept (1.4.576 chromium-dpr2 failure: the stroke in full shown only once all painted when previewed from its first point); the cursor test checks the outline sheet's size and that a hover draws no `over` frame.
+
 ## 1.4.576 — A big brush's stroke shows from its first point (2026-12-28)
 
 - **Fixed:** in the painting tool, a big brush's stroke began late behind the pen: its quick preview waited until the stroke was behind. It now begins at once when its small copy is as sharp as the view, and the copy is made finer where the view needs it (a brush too slow that fine goes back to its own). A soft 300 px brush starts twice as close to the pen ([The Painting view](MANUAL.md#the-painting-view)).
