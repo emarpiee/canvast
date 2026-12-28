@@ -40,13 +40,15 @@ jobs:
             (cd /tmp/basesrc && npm run build:desktop && cp -r dist-desktop /tmp/base-desktop)
           fi
       - name: Make the big test painting
-        run: node scripts/bench-kra/make.mjs big-test.kra 6000 4000 $(cat .github/bench-file 2>/dev/null)
+        run: node scripts/bench-kra/make.mjs big-test.kra $(cat .github/bench-size 2>/dev/null || echo 6000 4000) $(cat .github/bench-file 2>/dev/null)
       - name: Time both, this branch first, then the base
         env:
           OPEN_LIMIT: "600000"
           PARTS: ${{ vars.BENCH_PARTS || 'groups,passthrough' }}
           STROKES: "12"
           LAYER: top
+          ORDERS: "1"
+          ONE_PART: "1"
         run: |
           for b in head base; do
             echo "=== $b"

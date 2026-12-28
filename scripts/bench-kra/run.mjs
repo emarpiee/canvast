@@ -151,4 +151,36 @@ for (const part of process.env.ONE_PART ? [] : layers.filter((l) => l.name.start
   await run("painting.layerSet", { layer: part.id, visible: true });
   await drawn();
 }
+// (ORDERS: undo, redo and Clear in the orders a person meets them, each followed by 1.5 s at rest so a late stop counts: several undos in
+// a row, fast; undo past several strokes; Clear, its undo and redo; on layers inside groups, with masks and filters; across layers; after rest)
+if (process.env.ORDERS) {
+  const act = (name, fn) => step(name, async () => { const t = Date.now(); await fn(); await drawn(); say({ step: name, cmdMs: Date.now() - t, drawn: await within(page.evaluate(() => window.__canvastDebug.painting()?.under?.drawn ?? null), 10000, null) }); await wait(1500); });
+  const fast = (id, n) => async () => { for (let i = 0; i < n; i++) { await run(id); await wait(40); } };
+  const named = (n) => layers.find((l) => l.kind === "paint" && l.name === n);
+  const on = async (n) => { const l = named(n); if (!l) { say({ missing: n }); return false; } await run("painting.layerPick", { layer: l.id }); return true; };
+  await act("undo x5 fast", fast("painting.undo", 5));
+  await act("redo x5 fast", fast("painting.redo", 5));
+  for (let i = 1; i <= 4; i++) await act(`undo ${i} of 4`, () => run("painting.undo"));
+  for (let i = 1; i <= 4; i++) await act(`redo ${i} of 4`, () => run("painting.redo"));
+  await act("clear top", () => run("painting.clear", { layer: pick?.id ?? layers[0].id }));
+  await act("undo clear top", () => run("painting.undo"));
+  await act("redo clear top", () => run("painting.redo"));
+  await act("undo clear top again", () => run("painting.undo"));
+  for (const n of ["Masked 3", "Filter masked 5", "Deepest", "Layer 3"]) {
+    if (!(await on(n))) continue;
+    await act(`stroke on ${n}`, stroke);
+    await act(`stroke 2 on ${n}`, stroke);
+    await act(`undo on ${n}`, () => run("painting.undo"));
+    await act(`redo on ${n}`, () => run("painting.redo"));
+    await act(`clear ${n}`, () => run("painting.clear", { layer: named(n).id }));
+    await act(`undo clear ${n}`, () => run("painting.undo"));
+  }
+  // (back across the layers just painted: each undo on another layer than the one before)
+  for (let i = 1; i <= 8; i++) await act(`undo across ${i}`, () => run("painting.undo"));
+  await act("redo x8 fast", fast("painting.redo", 8));
+  await act("undo x8 fast", fast("painting.undo", 8));
+  say({ step: "idle 12 s", ...(await idle(12000)) });
+  await act("undo after rest", () => run("painting.undo"));
+  await act("redo after rest", () => run("painting.redo"));
+}
 await close();
