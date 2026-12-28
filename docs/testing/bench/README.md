@@ -10,7 +10,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | [brushes-compare](#brushes-compare) | 3 | 2026-12-26 | 2026-12-27 |
 | [brushes-start](#brushes-start) | 4 | 2026-12-27 | 2026-12-27 |
 | [compare](#compare) | 27 | 2026-12-26 | 2026-12-27 |
-| [kra](#kra) | 26 | 2026-12-25 | 2026-12-26 |
+| [kra](#kra) | 31 | 2026-12-25 | 2026-12-28 |
 | [library](#library) | 73 | 2026-10-29 | 2026-12-24 |
 | [paint](#paint) | 63 | 2026-12-24 | 2026-12-28 |
 | [sqlite](#sqlite) | 1 | 2026-10-29 | 2026-10-29 |
@@ -129,6 +129,11 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-26 20:24 | 1.4.509 |  | bench/kra-509 | [52003821650](https://github.com/emarpiee/canvast/actions/runs/52003821650) | ❌ | 292 |
 | 2026-12-26 20:26 | 1.4.509 |  | bench/kra-masked256 | [52004027341](https://github.com/emarpiee/canvast/actions/runs/52004027341) | ❌ | 250 |
 | 2026-12-26 21:07 | 1.4.511 |  | bench/kra-511 | [52008777659](https://github.com/emarpiee/canvast/actions/runs/52008777659) | ❌ | 254 |
+| 2026-12-28 01:17 | 1.4.576 |  | bench/kra-brushes1 | [52201149008](https://github.com/emarpiee/canvast/actions/runs/52201149008) | ✅ | 334 |
+| 2026-12-28 01:41 | 1.4.576 |  | bench/kra-brushes2 | [52204043232](https://github.com/emarpiee/canvast/actions/runs/52204043232) | ✅ | 359 |
+| 2026-12-28 02:06 | 1.4.576 |  | bench/kra-brushes3 | [52206938789](https://github.com/emarpiee/canvast/actions/runs/52206938789) | ✅ | 369 |
+| 2026-12-28 02:24 | 1.4.576 |  | bench/kra-brushes4 | [52209181717](https://github.com/emarpiee/canvast/actions/runs/52209181717) | ✅ | 343 |
+| 2026-12-28 02:44 | 1.4.576 |  | bench/kra-brushes5 | [52211651070](https://github.com/emarpiee/canvast/actions/runs/52211651070) | ✅ | 323 |
 
 ## library
 
