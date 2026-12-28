@@ -65,6 +65,12 @@ export function typingIn(host: Element): HTMLElement | null {
   return at instanceof HTMLElement && host.contains(at) && at.matches(TYPED) && !settled.has(at) ? at : null;
 }
 
+/** What `field` holds is about to be replaced (an undo in it): it is not waited for, the rows may be made again at once. */
+export function settle(field: Element): void {
+  listen();
+  settled.add(field);
+}
+
 /** `fn` now, or once the field typed in inside `host` is settled or left (once however often it is asked for). */
 export function afterTyping(host: Element, fn: () => void): void {
   const f = typingIn(host);

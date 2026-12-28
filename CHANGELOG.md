@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.583 — Undo in the pattern panel (2026-12-28)
+
+- **Fixed before release:** in the Pattern panel, Ctrl+Z or Ctrl+Y with the cursor in a number field left the old number in that field ([Pattern and guides](MANUAL.md#pattern-and-guides)).
+
+### For developers
+
+- `live.ts` `settle(field)`: a field whose value is about to be replaced is not waited for; the pattern panel calls it before its undo and redo, so the rows are made again.
+
 ## 1.4.582 — No more stops on big paintings (2026-12-28)
 
 - **Fixed:** painting on a big painting (many layers, masks, filter layers) stopped the app now and then: wet and smear brushes for up to 7.7 s at a stroke's end (now under 0.5 s), each stroke's end and undo for most of a second (now 0.2 and 0.4 s), and the autosave for up to 2 s (now saved a little at a time). The layer thumbnails, the colour wheel and the Layers panel no longer work again after every stroke ([The Painting view](MANUAL.md#the-painting-view)).

@@ -3,6 +3,7 @@ import { GENERATORS, cleanValues, defaultValues, generate, generatorById, makeRn
 import type { Generator, Setting, Values } from "../gen";
 import { thumbSvg } from "./pattern-thumb";
 import { mountSettings } from "./setting-rows";
+import { settle } from "./live";
 import { esc } from "./format";
 import { ICONS } from "./icons";
 import { liveNumber } from "./live";
@@ -307,6 +308,7 @@ export function mountPatternPanel(host: HTMLElement, editor: EditorState, action
     // (undo here is the pattern's, not the field's: a number field would keep it to itself)
     if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) {
       e.preventDefault();
+      settle(e.target as HTMLElement); // (the field takes the value brought back)
       pressCommand(e.key.toLowerCase() === "y" || e.shiftKey ? "pattern.redo" : "pattern.undo", {}, "key");
     }
   });
