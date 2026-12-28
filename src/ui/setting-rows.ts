@@ -1,4 +1,5 @@
 import { scrubNumbers } from "../colour-picker/scrub";
+import type { PickerSetting, PickerSettingGroup } from "../colour-picker";
 import type { Section, Setting } from "../gen/types";
 import { openColourPopover } from "./colour-popover";
 import { esc } from "./format";
@@ -248,4 +249,53 @@ export function mountSettings(host: HTMLElement, o: {
   });
   if (!host.closest("[data-scrub-root]")) scrubNumbers(host); // (drag a number to change it, as everywhere; rows made again later are marked on the first pointer over)
   return { build, sync, syncResets };
+}
+
+/** The colour picker's settings (its `settingsUi`) drawn with these rows, as every other panel's; one set of rows per box, its values followed. */
+const pickerRows = new WeakMap<HTMLElement, { groups: readonly PickerSettingGroup[]; values: Map<string, SettingValue>; rows: ReturnType<typeof mountSettings>; sig: string }>();
+export function pickerSettingsUi(box: HTMLElement, groups: readonly PickerSettingGroup[]): void {
+  const asSetting = (r: PickerSetting): Setting => {
+    const base = { k: r.key, label: r.name, ...(r.hint ? { tip: r.hint } : {}) };
+    if (r.type === "number") return { ...base, t: "range", min: r.min, max: r.max, step: r.step, def: r.def, usual: [r.min, r.max], ...(r.slider ? {} : { field: true as const }) };
+    if (r.type === "switch") return { ...base, t: "toggle", def: r.def };
+    return { ...base, t: "choice", opts: r.choices, def: r.def, dropdown: true };
+  };
+  const row = (k: string): PickerSetting | undefined => kept?.groups.flatMap((g) => g.rows).find((r) => r.key === k);
+  let kept = pickerRows.get(box);
+  const values = new Map<string, SettingValue>(groups.flatMap((g) => g.rows.map((r) => [r.key, r.value] as const)));
+  // (the rows made again only when which rows there are, or which do nothing now, changes)
+  const sig = groups.map((g) => `${g.title}:${g.rows.map((r) => `${r.key}${r.off ? "-" : ""}`).join(",")}`).join("|");
+  if (kept) {
+    kept.groups = groups;
+    kept.values = values;
+    if (kept.sig === sig) return kept.rows.sync();
+    kept.sig = sig;
+    return kept.rows.build();
+  }
+  box.classList.add("is-app-rows");
+  const rows = mountSettings(box, {
+    sections: () => (kept?.groups ?? groups).map((g) => ({ title: g.title, items: g.rows.map(asSetting) })),
+    get: (k) => kept!.values.get(k) ?? "",
+    set: (k, v) => {
+      kept!.values.set(k, v);
+      row(k)?.onChange(v);
+    },
+    reset: (keys) => {
+      for (const s of keys) {
+        const r = row(s.k);
+        if (r) (kept!.values.set(r.key, r.def), r.onChange(r.def));
+      }
+    },
+    // (a row that does nothing now: greyed out, its tip saying why)
+    bound: (el, s) => {
+      const off = row(s.k)?.off;
+      if (!off) return;
+      for (const c of el.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")) c.disabled = true;
+      el.title = off;
+    },
+    idPrefix: "cp-set-",
+  });
+  kept = { groups, values, rows, sig };
+  pickerRows.set(box, kept);
+  rows.build();
 }

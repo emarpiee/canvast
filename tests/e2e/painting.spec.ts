@@ -3736,7 +3736,17 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
     // its settings show the painting's own rows under the eyedropper's
     await p.getByTestId("painting-title-colour").locator("[data-settings-toggle]").click(); // (in the Colour panel's title bar)
-    await expect(p.locator(".pt-panel-colour .cp-settings .cp-set-name")).toHaveText(["Square kind", "Radius", "Blend", "Update colour", "Sample", "Add to palette"]);
+    // (drawn with the app's own settings rows, as every other panel's: group titles, a number, a slider, switches and lists)
+    const rows = p.locator(".pt-panel-colour .cp-settings");
+    await expect(rows.locator(".adj-group-head h4")).toHaveText(["Settings", "Eyedropper"]);
+    await expect(rows.locator(".adj-label, .pg-check span")).toHaveText(["Square kind", "Radius", "Blend", "Update colour", "Sample", "Add to palette"]);
+    await expect(rows.locator(".cp-set-name, .cp-opt-row")).toHaveCount(0);
+    await rows.screenshot({ path: test.info().outputPath("colour-settings.png") });
+    // a row set there runs its command; its group's Reset puts it back
+    await rows.locator('[data-k="host1"] input').check();
+    await expect(rows.locator('[data-group-reset="Eyedropper"]')).toBeEnabled();
+    await rows.locator('[data-group-reset="Eyedropper"]').click();
+    await expect(rows.locator('[data-k="host1"] input')).not.toBeChecked();
     await p.getByTestId("painting-title-colour").locator("[data-settings-toggle]").click(); // (in the Colour panel's title bar)
     // its options, as the original's: Blend 50 mixes the sample half into red; a wide radius takes in the white paper round the line
     // too (the picture's pixels averaged): a light blue

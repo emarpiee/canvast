@@ -112,7 +112,16 @@ export interface SamplerSettings {
 export const SAMPLER_DEFAULTS: SamplerSettings = { radius: 1, blend: 100, update: true };
 
 /** A row the host adds to the picker's settings: a switch, or a choice of several. */
-export type SettingRow = { name: string; hint?: string } & (
+/** One setting the picker hands to a host that draws its settings itself (`settingsUi`): its key, name, value and usual value; `off` says why it does nothing now. */
+export type PickerSetting = { key: string; name: string; hint?: string; off?: string; onChange: (v: number | string | boolean) => void } & (
+  | { type: "number"; value: number; def: number; min: number; max: number; step: number; /** A slider beside its number. */ slider: boolean }
+  | { type: "switch"; value: boolean; def: boolean }
+  | { type: "choice"; value: string; def: string; choices: ReadonlyArray<readonly [value: string, label: string]> }
+);
+/** A group of the picker's settings, under its title. */
+export interface PickerSettingGroup { title: string; rows: readonly PickerSetting[] }
+
+export type SettingRow = { name: string; hint?: string; /** Its usual value (a Reset puts it back); left out: none. */ def?: boolean | string } & (
   | { type: "switch"; value: boolean; onChange: (on: boolean) => void }
   | { type: "choice"; value: string; choices: ReadonlyArray<readonly [value: string, label: string]>; onChange: (value: string) => void }
 );
@@ -177,6 +186,9 @@ export interface PickerOptions {
   onSample?: (hex: string) => void;
   /** More rows of the settings, the host's own (under the eyedropper's). */
   settings?: readonly SettingRow[];
+  /** The host draws the settings with its own rows (as its other panels'): it fills the box with these groups, and calls each row's
+   *  onChange; called again whenever they change. Left out: the picker draws them itself. */
+  settingsUi?: (box: HTMLElement, groups: readonly PickerSettingGroup[]) => void;
   /** Show the WCAG contrast of the colour against this one ("#ffffff"). */
   contrast?: string;
   /** Show these colour harmonies of the current colour, as swatches that follow it. */
@@ -1134,7 +1146,46 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   // The settings: the eyedropper's (as the original's colour sampler), then the host's own rows.
   let sampler: SamplerSettings = { ...SAMPLER_DEFAULTS, ...options.sampler };
   const settingsEl = q<HTMLElement>("[data-settings]"), settingsBtn = q<HTMLButtonElement>("[data-settings-toggle]");
+  /** The settings as groups of rows, for a host that draws them (`settingsUi`). */
+  const settingGroups = (): PickerSettingGroup[] => {
+    const groups: PickerSettingGroup[] = [], first: PickerSetting[] = [], k = axisNow(), names = L.channels[model];
+    if (view === "circle" || view === "plane") {
+      const ks = view === "circle" ? [2, 1] : [0, 1, 2];
+      first.push({ key: "axis", name: L.axis, type: "choice", value: String(k), def: String(ks[0]), choices: ks.map((i) => [String(i), names[i]!] as const), onChange: (v) => setAxis(Number(v) as Axis, true) });
+    }
+    if (hueSquare()) {
+      const off = !(model === "okhsv" || model === "hsv");
+      first.push({ key: "square", name: L.square, ...(off ? { off: L.squareOff } : {}), type: "choice", value: square, def: "sv", choices: (["sv", "tints"] as const).map((q) => [q, L.squares[q]] as const), onChange: (v) => {
+        square = v === "tints" ? "tints" : "sv";
+        boxKey = "";
+        show();
+        options.onSquare?.(square);
+      } });
+    }
+    if (first.length) groups.push({ title: L.settings, rows: first });
+    const setSampler = (key: "radius" | "blend" | "update", v: number | string | boolean): void => {
+      sampler = { ...sampler, [key]: key === "update" ? v === true : clamp(Math.round(Number(v) || 0), key === "radius" ? 1 : 0, key === "radius" ? 900 : 100) };
+      options.onSampler?.(sampler);
+    };
+    const hostRows = (options.settings ?? []).map((r, i): PickerSetting => r.type === "switch"
+      ? { key: `host${i}`, name: r.name, ...(r.hint ? { hint: r.hint } : {}), type: "switch", value: r.value, def: typeof r.def === "boolean" ? r.def : r.value, onChange: (v) => r.onChange(v === true) }
+      : { key: `host${i}`, name: r.name, ...(r.hint ? { hint: r.hint } : {}), type: "choice", value: r.value, def: typeof r.def === "string" ? r.def : r.value, choices: r.choices, onChange: (v) => r.onChange(String(v)) });
+    if (eye) groups.push({ title: L.sampler, rows: [
+      { key: "radius", name: L.radius, type: "number", value: sampler.radius, def: SAMPLER_DEFAULTS.radius, min: 1, max: 900, step: 1, slider: false, onChange: (v) => setSampler("radius", v) },
+      { key: "blend", name: L.blend, type: "number", value: sampler.blend, def: SAMPLER_DEFAULTS.blend, min: 0, max: 100, step: 1, slider: true, onChange: (v) => setSampler("blend", v) },
+      { key: "update", name: L.update, type: "switch", value: sampler.update, def: SAMPLER_DEFAULTS.update, onChange: (v) => setSampler("update", v) },
+      ...hostRows,
+    ] });
+    else if (hostRows.length) groups.push({ title: L.settings, rows: hostRows });
+    return groups;
+  };
   const drawSettings = (): void => {
+    if (options.settingsUi) {
+      const groups = settingGroups();
+      options.settingsUi(settingsEl, groups);
+      settingsBtn.hidden = !groups.length;
+      return;
+    }
     const host = (options.settings ?? []).map((r, i) => {
       const name = `<span class="cp-set-name"${r.hint ? ` title="${esc(r.hint)}"` : ""}>${esc(r.name)}</span>`;
       return r.type === "switch"

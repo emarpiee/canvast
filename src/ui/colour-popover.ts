@@ -31,6 +31,7 @@ import type { LayoutTrack } from "../doc/model";
 import { swatchBackground } from "../render/ink";
 import type { SettingsStore } from "../settings/settings";
 import { clearRect, MENU_GAP, menuAvoid, placeMenu } from "./more-menu";
+import { pickerSettingsUi } from "./setting-rows";
 
 /**
  * The app's one colour picker (ADR 0098): the standalone picker in `src/colour-picker/`, in a popover under the button that opened it.
@@ -378,6 +379,7 @@ export function pickerPrefs(relayout: () => void, o: { recent?: boolean } = {}) 
     onSquare: (q: SquareKind) => void (store && setSetting("colour.square", q)),
     turn: { shape: store?.get("colour.turnShape") ?? 0, hue: store?.get("colour.turnHue") ?? 0 },
     format: store?.get("colour.format") ?? "hex",
+    settingsUi: pickerSettingsUi,
     groups: swatchGroups(o.recent),
     display: swatchBackground,
     sampler: { radius: store?.get("colour.sampleRadius") ?? 1, blend: store?.get("colour.sampleBlend") ?? 100, update: store?.get("colour.sampleUpdate") ?? true },

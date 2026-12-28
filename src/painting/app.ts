@@ -1672,8 +1672,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (prefs.sampler.palette && palDoc) host.runCommand("paletteAdd", { group: palDoc.groups[0]?.name ?? "", colour: hex });
     },
     rows: () => [
-      { name: "Sample", hint: "All visible layers, or only the current one", type: "choice", value: prefs.sampler.from, choices: [["merged", "All visible layers"], ["layer", "Current layer"]], onChange: (v) => host.runCommand("samplerOptions", { from: v }) },
-      { name: "Add to palette", hint: "Each sample to the Palette panel's palette", type: "switch", value: prefs.sampler.palette, onChange: (on) => host.runCommand("samplerOptions", { palette: on }) },
+      { name: "Sample", hint: "All visible layers, or only the current one", type: "choice", value: prefs.sampler.from, def: SAMPLER_DEFAULTS.from, choices: [["merged", "All visible layers"], ["layer", "Current layer"]], onChange: (v) => host.runCommand("samplerOptions", { from: v }) },
+      { name: "Add to palette", hint: "Each sample to the Palette panel's palette", type: "switch", value: prefs.sampler.palette, def: SAMPLER_DEFAULTS.palette, onChange: (on) => host.runCommand("samplerOptions", { palette: on }) },
     ],
   };
   for (const cells of panels.colour.querySelectorAll<HTMLElement>(".pt-strip-cells")) host.copySwatches(cells);
