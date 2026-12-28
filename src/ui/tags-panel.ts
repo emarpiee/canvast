@@ -5,6 +5,7 @@ import { MAX_TAG_TEXT } from "../assets/asset-catalog";
 import { esc } from "./format";
 import { ICONS } from "./icons";
 import { panelHtml } from "./panel";
+import { keepPlace } from "./redraw";
 import { moreButton, openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
 import type { Command, OptionSpec, Risk } from "../commands/types";
@@ -37,19 +38,14 @@ export function mountTagsPanel(host: HTMLElement, editor: EditorState, doc: Docu
   host.appendChild(panel);
   let scheduled = false;
   let filter = "";
-  /** The tag being renamed (lower-cased) and the text typed so far. */
-  /** The box that had the focus before a redraw, so typing carries on (a name or a tag being typed is never redrawn under the cursor). */
-  let refocus: string | null = null;
 
   const render = (): void => {
     scheduled = false;
     panel.hidden = !editor.tagsOpen;
     if (!editor.tagsOpen) return;
+    // (a tag being typed is not drawn again under the cursor; the filter is: its rows follow what is typed, its cursor kept)
     const active = document.activeElement as HTMLInputElement | null;
-    if (active && panel.contains(active) && active.matches("input")) {
-      if (active.value) return;
-      refocus = ["data-tag-add", "data-tag-filter"].find((a) => active.hasAttribute(a)) ?? null;
-    }
+    if (active && panel.contains(active) && active.matches("[data-tag-add]") && active.value) return;
     // Every tag of this canvas, as first spelled, with the items that carry it.
     const tags = new Map<string, { label: string; ids: string[] }>();
     for (const o of doc.ordered()) {
@@ -82,29 +78,26 @@ export function mountTagsPanel(host: HTMLElement, editor: EditorState, doc: Docu
         `<li class="tag-row"><button type="button" class="tag-row-main" data-select-tag="${esc(k)}" aria-label="Select the ${e.ids.length} object${e.ids.length === 1 ? "" : "s"} tagged ${esc(e.label)}" title="Select tagged objects (Shift: add them to the selection)"><span class="tag-row-name">#${esc(e.label)}</span><span class="tag-row-n">${e.ids.length}</span></button>${moreButton(`More actions for tag ${e.label}`, `data-tag-more="${esc(e.label)}"`)}</li>`,
       )
       .join("");
-    panel.innerHTML = panelHtml({
-      title: "Tags",
-      count: tags.size,
-      body: `<div class="tags-body">
-        <section class="layers-tags" data-testid="canvas-tags" aria-label="Tags of the selection">
-          <h3>${sel.length ? `On the selection <span class="tags-sub">${sel.length} object${sel.length === 1 ? "" : "s"}</span>` : "On the selection"}</h3>
-          ${sel.length ? "" : `<p class="tags-hint">Select objects on the canvas to tag them.</p>`}
-          <div class="tag-chips">${chips}<input class="tag-input" data-tag-add list="tags-suggest" placeholder="${sel.length ? "Add a tag" : "Select objects to tag"}" aria-label="Add a tag to the selection" maxlength="${MAX_TAG_TEXT}" ${sel.length ? "" : "disabled"}><datalist id="tags-suggest">${free.map(([, e]) => `<option value="${esc(e.label)}">`).join("")}</datalist></div>
-          ${suggest ? `<div class="tag-chips tags-suggest">${suggest}</div>` : ""}
-          <p class="tags-rules">Tags use letters, numbers, <code>_</code> <code>-</code> and <code>/</code> (<code>project/design</code> is nested). No spaces.</p>
-        </section>
-        <section class="tags-canvas" aria-label="Tags on this canvas">
-          <h3>On this canvas</h3>
-          ${tags.size > FILTER_FROM ? `<div class="layers-filter"><input data-tag-filter type="search" placeholder="Filter ${tags.size} tags" aria-label="Filter the tags of this canvas" autocomplete="off" value="${esc(filter)}"></div>` : ""}
-          <ul aria-label="Tags on this canvas">${rows || `<li class="layers-empty">${tags.size ? "No tag matches." : "No tags yet. Select objects and add one above."}</li>`}</ul>
-        </section>
-      </div>`,
+    keepPlace(panel, () => {
+      panel.innerHTML = panelHtml({
+        title: "Tags",
+        count: tags.size,
+        body: `<div class="tags-body">
+          <section class="layers-tags" data-testid="canvas-tags" aria-label="Tags of the selection">
+            <h3>${sel.length ? `On the selection <span class="tags-sub">${sel.length} object${sel.length === 1 ? "" : "s"}</span>` : "On the selection"}</h3>
+            ${sel.length ? "" : `<p class="tags-hint">Select objects on the canvas to tag them.</p>`}
+            <div class="tag-chips">${chips}<input class="tag-input" data-tag-add list="tags-suggest" placeholder="${sel.length ? "Add a tag" : "Select objects to tag"}" aria-label="Add a tag to the selection" maxlength="${MAX_TAG_TEXT}" ${sel.length ? "" : "disabled"}><datalist id="tags-suggest">${free.map(([, e]) => `<option value="${esc(e.label)}">`).join("")}</datalist></div>
+            ${suggest ? `<div class="tag-chips tags-suggest">${suggest}</div>` : ""}
+            <p class="tags-rules">Tags use letters, numbers, <code>_</code> <code>-</code> and <code>/</code> (<code>project/design</code> is nested). No spaces.</p>
+          </section>
+          <section class="tags-canvas" aria-label="Tags on this canvas">
+            <h3>On this canvas</h3>
+            ${tags.size > FILTER_FROM ? `<div class="layers-filter"><input data-tag-filter type="search" placeholder="Filter ${tags.size} tags" aria-label="Filter the tags of this canvas" autocomplete="off" value="${esc(filter)}"></div>` : ""}
+            <ul aria-label="Tags on this canvas">${rows || `<li class="layers-empty">${tags.size ? "No tag matches." : "No tags yet. Select objects and add one above."}</li>`}</ul>
+          </section>
+        </div>`,
+      });
     });
-    if (refocus) {
-      const el = panel.querySelector<HTMLInputElement>(`[${refocus}]`);
-      el?.focus();
-      refocus = null;
-    }
   };
   const schedule = (): void => {
     if (!scheduled) {
@@ -155,7 +148,6 @@ export function mountTagsPanel(host: HTMLElement, editor: EditorState, doc: Docu
     const t = e.target as HTMLInputElement;
     if (t.matches("[data-tag-filter]")) {
       filter = t.value;
-      refocus = "data-tag-filter";
       render();
     }
   });
@@ -168,7 +160,6 @@ export function mountTagsPanel(host: HTMLElement, editor: EditorState, doc: Docu
         e.preventDefault();
         const list = t.value.split(",");
         t.value = "";
-        refocus = "data-tag-add";
         const tags = list.map((t) => t.trim()).filter(Boolean);
         for (const tag of tags) pressCommand("tag.add", { tag });
         if (!tags.length) render();

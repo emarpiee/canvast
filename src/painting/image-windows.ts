@@ -131,19 +131,11 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
   // (the fold's name is its heading)
   const moreRows = f.more ? ctx.rows(dlg.querySelector<HTMLElement>("[data-i-more-rows]")!, { ...rowsOf(f.more.sections), noHeads: true }) : null;
   let shownOnce = false;
-  // (built again after a change that moves other values; while a field is typed in, only the values put in the rows there, so the
-  // field keeps its words and its cursor: built again under it, every key typed went in at its start, 1234 read 4321)
+  // (built again after a change that moves other values: the rows wait while a field in them is typed in, and are made again when it is settled)
   const redraw = (): void => {
-    const at = document.activeElement as HTMLElement | null, typing = !!at && dlg.contains(at) && at.matches("input[type=number], input[type=text]");
-    for (const r of [headRows, rows, moreRows]) if (r) (typing ? r.sync() : r.build());
-    if (!typing && at?.id) document.getElementById(at.id)?.focus();
+    for (const r of [headRows, rows, moreRows]) r?.build();
     if (shownOnce) f.shown?.(dlg, v, redraw);
   };
-  // (a value typed is settled when its field is left or Enter pressed: the rows built again then, with what it changed, its limits too)
-  // view-state: (the dialog's own rows: what they give goes to the command its OK runs)
-  dlg.addEventListener("change", (e) => {
-    if ((e.target as HTMLElement).matches("input[type=number], input[type=text]")) queueMicrotask(redraw);
-  });
   headRows?.build();
   rows.build();
   moreRows?.build();

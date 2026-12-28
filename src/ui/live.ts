@@ -23,3 +23,53 @@ export function liveNumber(input: HTMLInputElement, apply: (value: number, final
     else if (emptyMeansAuto && input.value.trim() === "") apply(NaN, true);
   });
 }
+
+/** The fields a person types in: a number or a line of words. */
+const TYPED = "input[type=number], input[type=text], input[type=search], input:not([type]), textarea";
+/** The fields whose words were settled (Enter, a step of the arrows let go) and not typed in since. */
+const settled = new WeakSet<Element>();
+/** What waits for a field to be settled or left, by field. */
+const owed = new Map<Element, Set<() => void>>();
+let listening = false;
+const listen = (): void => {
+  if (listening) return;
+  listening = true;
+  // view-state: (a key typed in a field: it is being typed in again)
+  document.addEventListener("input", (e) => void (e.target instanceof Element && settled.delete(e.target)), true);
+  const pay = (f: Element): void => {
+    const due = owed.get(f);
+    owed.delete(f);
+    for (const fn of due ?? []) fn();
+  };
+  // view-state: (a field's value settled, before its own handlers: what they draw again is drawn at once; what waited for it after them)
+  document.addEventListener("change", (e) => {
+    if (!(e.target instanceof Element) || !e.target.matches(TYPED)) return;
+    settled.add(e.target);
+    const f = e.target;
+    queueMicrotask(() => pay(f));
+  }, true);
+  // view-state: (a field left: what waited for it, once the focus is where it went)
+  document.addEventListener("focusout", (e) => {
+    const f = e.target;
+    if (f instanceof Element && owed.has(f)) setTimeout(() => pay(f));
+  }, true);
+};
+
+/**
+ * The field being typed in inside `host` (focused, its words not settled yet), or null. What is drawn again from markup waits while
+ * one is: made again under the keys, the field loses its cursor and every key goes in at its start (1234 read 4321).
+ */
+export function typingIn(host: Element): HTMLElement | null {
+  listen();
+  const at = document.activeElement;
+  return at instanceof HTMLElement && host.contains(at) && at.matches(TYPED) && !settled.has(at) ? at : null;
+}
+
+/** `fn` now, or once the field typed in inside `host` is settled or left (once however often it is asked for). */
+export function afterTyping(host: Element, fn: () => void): void {
+  const f = typingIn(host);
+  if (!f) return fn();
+  const due = owed.get(f) ?? new Set();
+  due.add(fn);
+  owed.set(f, due);
+}

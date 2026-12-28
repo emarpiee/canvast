@@ -27,6 +27,7 @@ import { saveFile } from "./file-actions";
 import { esc } from "./format";
 import { ICONS } from "./icons";
 import { panelHtml } from "./panel";
+import { keepPlace } from "./redraw";
 import { moreButton, openMoreMenu } from "./more-menu";
 import type { MenuItem } from "./more-menu";
 import { keepStage, partsInUse } from "../canvas/focus";
@@ -228,7 +229,6 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     }
     const active = document.activeElement as HTMLInputElement | null;
     if (active && panel.contains(active) && active.matches("[data-rename], [data-colour-name]")) return; // (a name being typed is not redrawn under the cursor)
-    const typing = !!active && panel.contains(active) && active.matches("[data-styles-filter]");
     const q = filter.trim().toLowerCase();
     const total = styles.items.filter((s) => kindsShown.some((k) => k.id === s.kind)).length;
     const k = kindsShown.find((x) => x.id === tab) ?? kindsShown[0]!;
@@ -261,27 +261,25 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
           ? `<div class="styles-empty" data-testid="palette-empty"><p>${esc(GUIDE["palette"]!)}</p><div class="styles-empty-actions"><button type="button" data-new-from="selection" title="Of the colours of the selected shapes">From selected shapes</button><button type="button" data-new-from="picture">From selected picture</button><button type="button" data-new-from="colour" title="Colours that go with one you choose">From one colour</button><button type="button" data-new-from="empty">Start empty</button><button type="button" data-import title=".gpl, .ase or .aco">Import palette file</button></div></div>`
           : `<p class="styles-guide">${esc(GUIDE[k.id] ?? k.empty)}</p>`
         : "";
-    panel.innerHTML = panelHtml({
-      title: "Styles",
-      count: total,
-      tools: `<button type="button" class="layer-btn" data-import aria-label="Import styles" title="Import .ggr .gpl .ase .aco">${ICONS.arrowDownToLine}</button>`,
-      sub: `<div class="styles-kinds">${kindButton}</div><div class="layers-filter"><input type="search" data-styles-filter placeholder="Search ${esc(k.plural.toLowerCase())}" aria-label="Search the ${esc(k.plural.toLowerCase())} by name" autocomplete="off" value="${esc(filter)}"></div>`,
-      body: `<div class="styles-body" role="tabpanel" aria-label="${esc(k.plural)}">
-        <div class="styles-tab-head"><h3>${esc(k.plural)}</h3>${k.id === "gradient" || k.id === "palette" ? moreButton(`More actions for ${k.plural}`, `data-kind-more="${k.id}"`) : ""}</div>
-        ${paints ? `<div class="styles-target"><span id="styles-target-l">Apply to</span><div class="seg" role="radiogroup" aria-labelledby="styles-target-l">${seg("fill", "Fill", "Colours go on the fill of the selected shapes")}${seg("stroke", "Outline", "Colours go on the outline of the selected shapes")}${seg("both", "Both", "Fill and outline")}</div></div>` : ""}
-        ${modal ? `<div class="styles-target"><label for="styles-mode">Values in</label><select id="styles-mode" data-styles-mode title="A mode, such as Night: a sheet can be shown in it"><option value="">No mode</option>${names.map((m) => `<option value="m:${esc(m)}"${m === modeNow ? " selected" : ""}>${esc(m)}</option>`).join("")}<option value="new">New mode…</option></select></div>` : ""}
-        ${!can ? `<p class="styles-hint">${ICONS.pointer}<span>${esc(k.howTo)}</span></p>` : ""}
-        ${actions ? `<div class="styles-actions">${actions}</div>` : ""}
-        ${empty}
-        ${all.length ? `${listed(items, can, k.plural)}` : ""}
-      </div>`,
+    // (the search typed in keeps its cursor where it was)
+    keepPlace(panel, () => {
+      panel.innerHTML = panelHtml({
+        title: "Styles",
+        count: total,
+        tools: `<button type="button" class="layer-btn" data-import aria-label="Import styles" title="Import .ggr .gpl .ase .aco">${ICONS.arrowDownToLine}</button>`,
+        sub: `<div class="styles-kinds">${kindButton}</div><div class="layers-filter"><input type="search" data-styles-filter placeholder="Search ${esc(k.plural.toLowerCase())}" aria-label="Search the ${esc(k.plural.toLowerCase())} by name" autocomplete="off" value="${esc(filter)}"></div>`,
+        body: `<div class="styles-body" role="tabpanel" aria-label="${esc(k.plural)}">
+          <div class="styles-tab-head"><h3>${esc(k.plural)}</h3>${k.id === "gradient" || k.id === "palette" ? moreButton(`More actions for ${k.plural}`, `data-kind-more="${k.id}"`) : ""}</div>
+          ${paints ? `<div class="styles-target"><span id="styles-target-l">Apply to</span><div class="seg" role="radiogroup" aria-labelledby="styles-target-l">${seg("fill", "Fill", "Colours go on the fill of the selected shapes")}${seg("stroke", "Outline", "Colours go on the outline of the selected shapes")}${seg("both", "Both", "Fill and outline")}</div></div>` : ""}
+          ${modal ? `<div class="styles-target"><label for="styles-mode">Values in</label><select id="styles-mode" data-styles-mode title="A mode, such as Night: a sheet can be shown in it"><option value="">No mode</option>${names.map((m) => `<option value="m:${esc(m)}"${m === modeNow ? " selected" : ""}>${esc(m)}</option>`).join("")}<option value="new">New mode…</option></select></div>` : ""}
+          ${!can ? `<p class="styles-hint">${ICONS.pointer}<span>${esc(k.howTo)}</span></p>` : ""}
+          ${actions ? `<div class="styles-actions">${actions}</div>` : ""}
+          ${empty}
+          ${all.length ? `${listed(items, can, k.plural)}` : ""}
+        </div>`,
+      });
+      panel.appendChild(fileInput);
     });
-    panel.appendChild(fileInput);
-    if (typing) {
-      const el = panel.querySelector<HTMLInputElement>("[data-styles-filter]");
-      el?.focus();
-      el?.setSelectionRange(filter.length, filter.length);
-    }
   };
   const schedule = (): void => {
     if (!scheduled) {

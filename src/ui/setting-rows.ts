@@ -4,7 +4,7 @@ import type { Section, Setting } from "../gen/types";
 import { openColourPopover } from "./colour-popover";
 import { esc } from "./format";
 import { ICONS } from "./icons";
-import { liveNumber } from "./live";
+import { afterTyping, liveNumber, typingIn } from "./live";
 import { commands, pressCommand } from "../commands/registry";
 
 /** The most choices a row shows as buttons. */
@@ -177,21 +177,26 @@ export function mountSettings(host: HTMLElement, o: {
       document.removeEventListener("pointerup", up, true);
       document.removeEventListener("pointercancel", up, true);
       held = false;
-      if (owed) {
-        owed = false;
-        if (host.isConnected) build();
-      }
+      owedBuild();
     };
     // view-state: (the press let go, wherever the pointer is)
     document.addEventListener("pointerup", up, true);
     // view-state: (the press taken away)
     document.addEventListener("pointercancel", up, true);
   }, true);
+  // (nor while a field in them is typed in: made again under the keys, it loses its cursor and each key goes in at its start, 1234 read
+  // 4321; the values are put in the other rows, and they are made again once its words are settled, Enter or leaving it)
+  const owedBuild = (): void => {
+    if (owed && host.isConnected) build();
+  };
   const build = (): void => {
-    if (held) {
+    if (held || typingIn(host)) {
+      if (!held) afterTyping(host, owedBuild);
       owed = true;
       return values();
     }
+    owed = false;
+    const was = document.activeElement instanceof HTMLElement && host.contains(document.activeElement) ? document.activeElement.id : "";
     host.innerHTML = o.sections().filter((sec) => items(sec).length).map((sec) => `<div class="adj-group${o.namesOver ? " is-names-over" : ""}${items(sec).some((s) => s.t === "range" && s.switch) ? " has-switches" : ""}">${o.noHeads ? "" : groupHeadHtml(sec.title, changed(sec))}${items(sec).map((s) => settingRowHtml(s, o.get(s.k), o.extra?.(s) ?? "", o.idPrefix)).join("")}</div>`).join("");
     const all = o.sections().flatMap((x) => x.items);
     for (const r of host.querySelectorAll<HTMLElement>("[data-k]")) {
@@ -207,6 +212,8 @@ export function mountSettings(host: HTMLElement, o: {
       });
       syncSwitch(r);
     }
+    // (a field settled with Enter keeps the focus in the rows made again)
+    if (was) document.getElementById(was)?.focus({ preventScroll: true });
   };
   /** A row's switch held down while its setting is on. */
   const syncSwitch = (r: HTMLElement): void => {

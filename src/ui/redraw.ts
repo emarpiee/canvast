@@ -16,13 +16,22 @@ function keyOf(el: Element): string | null {
 export function redraw(host: Element, html: string): void {
   if (last.get(host) === html && host.firstChild) return;
   last.set(host, html);
+  keepPlace(host, () => void (host.innerHTML = html));
+}
+
+/**
+ * `draw` (which makes `host`'s content again), with the scroll positions around it and the focused field kept: found again by its id or
+ * its data-* attributes, focused, its cursor and selection where they were. A panel made again while its search is typed in goes through
+ * this (or `redraw`), so a key typed in the middle of the words stays there.
+ */
+export function keepPlace(host: Element, draw: () => void): void {
   // (every scrolling element around it, the page's included)
   const scrolled: Array<[Element, number, number]> = [];
   for (let el: Element | null = host; el; el = el.parentElement) if (el.scrollTop || el.scrollLeft) scrolled.push([el, el.scrollTop, el.scrollLeft]);
   const focused = document.activeElement && host.contains(document.activeElement) ? document.activeElement : null;
   const key = focused ? keyOf(focused) : null;
   const sel: [number | null, number | null] | null = focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement ? [focused.selectionStart, focused.selectionEnd] : null;
-  host.innerHTML = html;
+  draw();
   for (const [el, top, left] of scrolled) {
     el.scrollTop = top;
     el.scrollLeft = left;
@@ -30,11 +39,11 @@ export function redraw(host: Element, html: string): void {
   if (key) {
     const again = host.querySelector<HTMLElement>(key);
     again?.focus({ preventScroll: true });
-    if (sel && (again instanceof HTMLInputElement || again instanceof HTMLTextAreaElement)) {
+    if (sel && sel[0] !== null && (again instanceof HTMLInputElement || again instanceof HTMLTextAreaElement)) {
       try {
-        again.setSelectionRange(sel[0] ?? 0, sel[1] ?? sel[0] ?? 0);
+        again.setSelectionRange(sel[0], sel[1] ?? sel[0]);
       } catch {
-        /* (a checkbox has no selection) */
+        /* (a field with no cursor of its own) */
       }
     }
   }

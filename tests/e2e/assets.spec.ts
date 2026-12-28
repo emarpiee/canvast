@@ -2087,6 +2087,16 @@ test("in-canvas tags: rename and delete a tag on every canvas, from the Tags pan
   await expect.poll(() => tagsOf(second)).toBeUndefined();
   await openCanvas(p, /Canvas 1/, "Board 1 › Canvas 1");
   await expect.poll(() => tagsOf(first)).toBeUndefined();
+  // More than eight tags: a filter, the list following each key typed, a key typed before the words going in there
+  await tagIt(first, "t1, t2, t3, t4, t5, t6, t7, t8, t9");
+  const filter = p.getByLabel("Filter the tags of this canvas"), rows = p.getByTestId("tags-panel").locator(".tag-row");
+  await expect(rows).toHaveCount(9);
+  await filter.pressSequentially("7");
+  await expect(rows).toHaveCount(1);
+  await filter.press("Home");
+  await filter.pressSequentially("t");
+  await expect(filter).toHaveValue("t7");
+  await expect(rows).toHaveCount(1);
   expect(app.consoleErrors).toEqual([]);
 });
 

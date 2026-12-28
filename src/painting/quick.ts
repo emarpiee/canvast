@@ -657,10 +657,12 @@ export function createQuick(h: QuickHost): Quick {
     const t = e.target as HTMLInputElement;
     if (t.matches("[data-pie-find]")) {
       find = t.value;
+      // (the list follows the words; the search made again keeps its cursor where it was, a key typed in the middle stays there)
+      const at = [t.selectionStart ?? find.length, t.selectionEnd ?? find.length] as const;
       drawSettings();
       const f = open.el.querySelector<HTMLInputElement>("[data-pie-find]");
       f?.focus();
-      f?.setSelectionRange(find.length, find.length);
+      f?.setSelectionRange(at[0], at[1]);
     } else if (t.matches("[data-pie-name]")) open.pie.name = t.value.slice(0, 60) || open.pie.name;
   });
   // view-state: (edit mode's choices and buttons)
