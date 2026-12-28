@@ -1,76 +1,53 @@
-# Painting with real input at hand speed (scripts/bench-paint.mjs): the frames while painting, dropped frames and the pen-up, for a few
-# brushes; beside it, another painting app timed the same way on the same kind of machine (no graphics card on either). Run by hand, or
-# by pushing a branch named bench/paint… (a workflow not yet on main cannot be run by hand), with the defaults.
+# (bench branch only) Painting lag across versions, one machine: scripts/bench-lag.mjs against the desktop build of each commit below,
+# two rounds. The table is at the end of the log; profiles of the first round in the artifact.
 name: Bench paint
 
 on:
   push:
     branches: ["bench/paint*"]
-  workflow_dispatch:
-    inputs:
-      size:
-        description: The painting's size, width x height
-        default: "3000x2000"
-      profile:
-        description: "1: also where the time went (CPU profiles in the run's artifact)"
-        default: "0"
-      other:
-        description: "Another painting app to time beside it: a public GitHub repository served as it is (empty: none)"
-        default: "seelnon/concept-brute"
 
 permissions:
   contents: read
 
 jobs:
-  canvast:
+  lag:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 180
+    env:
+      VERSIONS: "576:c33b4093 577:a0dd06a7"
+      ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      - name: Paint
-        env:
-          SIZE: ${{ inputs.size || '3000x2000' }}
-          PROF: ${{ (github.event_name == 'push' || inputs.profile == '1') && '1' || '' }}
-        run: W=${SIZE%x*} H=${SIZE#*x} timeout 1800 node scripts/bench-paint.mjs
-      - name: A large file of many layers
-        env:
-          PROF: "1"
-        run: ACTIONS=1 HEAP=1 W=4000 H=3000 timeout 1500 node scripts/bench-paint.mjs
-      - if: github.event_name == 'push' || inputs.profile == '1'
+      - run: sudo apt-get update && sudo apt-get install -y xvfb && npx playwright install-deps chromium
+      - name: Build each version
+        run: |
+          for x in $VERSIONS; do
+            v=${x%:*}
+            git worktree add /tmp/src-$v ${x#*:}
+            (cd /tmp/src-$v && npm ci && node scripts/build.mjs --readable && npm run build:desktop && cp -r dist-desktop /tmp/desk-$v) || echo "=== build $v failed"
+          done
+      - name: Paint each
+        run: |
+          for round in 1 2; do
+            for x in $VERSIONS; do
+              v=${x%:*}
+              [ -d /tmp/desk-$v ] || continue
+              echo "=== $v round $round"
+              LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs | tee -a results.txt || echo "=== $v ended: $?"
+            done
+          done
+      - if: always()
+        run: grep -E "^(RESULT|FAILED)" results.txt
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: paint-profiles
-          path: |
-            *.cpuprofile
-            layers-big.png
-            after-close.heapsnapshot
-            open.heapsnapshot
+          name: lag-profiles
+          path: "*.cpuprofile"
           if-no-files-found: ignore
-  other:
-    if: github.event_name == 'push' || inputs.other != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: Fetch it (only served, never built into canvast)
-        env:
-          REPO: ${{ inputs.other || 'seelnon/concept-brute' }}
-        run: git clone --depth 1 "https://github.com/$REPO" /tmp/other
-      - name: Paint
-        run: |
-          (cd /tmp/other && python3 -m http.server 8765 >/dev/null 2>&1 &)
-          sleep 2
-          URL=http://127.0.0.1:8765/index.html timeout 600 node scripts/bench-paint.mjs

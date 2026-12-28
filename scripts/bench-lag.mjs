@@ -1,0 +1,121 @@
+// Painting and hovering: CPU of the desktop build (CANVAST_DESKTOP_DIR), per kind of process (% of one core), and the frames.
+// Painting cases: a soft brush dragged at hand speed (a move every 8 ms of real time, a fixed 2 s path, five strokes): frame gaps,
+// pen-up, CPU while painting and at rest. Hover cases: the pointer moved without a button for 6 s over the painting or outside it
+// (the stage round the painting), with the brush's outline shown.
+import { readdirSync, readFileSync } from "node:fs";
+import { openApp } from "./lib/bench-app.mjs";
+
+const LABEL = process.env.LABEL ?? "";
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The app's processes: CPU seconds so far by kind (browser, renderer, gpu, utility), and memory. */
+const procs = () => {
+  const cpu = { all: 0 };
+  let kb = 0;
+  for (const p of readdirSync("/proc").filter((n) => /^\d+$/.test(n))) {
+    try {
+      const cmd = readFileSync(`/proc/${p}/cmdline`, "utf8");
+      if (!cmd.includes("electron/dist/electron")) continue;
+      const kind = /--type=([a-z-]+)/.exec(cmd)?.[1] ?? "browser";
+      const s = readFileSync(`/proc/${p}/stat`, "utf8"), f = s.slice(s.lastIndexOf(")") + 2).split(" ");
+      const c = (Number(f[11]) + Number(f[12])) / 100;
+      cpu.all += c;
+      cpu[kind] = (cpu[kind] ?? 0) + c;
+      kb += Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${p}/smaps_rollup`, "utf8"))?.[1] ?? 0);
+    } catch {}
+  }
+  return { cpu, mb: Math.round(kb / 1024) };
+};
+const pct = (a, b, secs) => Object.fromEntries(Object.keys(b.cpu).map((k) => [k, Math.round((((b.cpu[k] ?? 0) - (a.cpu[k] ?? 0)) / secs) * 100)]));
+
+const W = 2480, H = 3508;
+const CASES = [
+  { name: "paint soft 13 px", size: 13 },
+  { name: "paint soft 300 px", size: 300 },
+  { name: "paint soft 1000 px", size: 1000 },
+  { name: "hover over 1 px", size: 1, hover: "over" },
+  { name: "hover over 300 px", size: 300, hover: "over" },
+  { name: "hover over 1000 px", size: 1000, hover: "over" },
+  { name: "hover outside 300 px", size: 300, hover: "outside" },
+];
+
+for (const c of CASES) {
+  const { page, close } = await openApp("desktop");
+  try {
+    const run = async (id, options = {}) => {
+      const r = await page.evaluate(([i, o]) => window.__canvastDebug.runCommand(i, o, "test"), [id, options]);
+      if (!r?.ok) throw new Error(`the command ${id}: ${r?.error ?? ""}`);
+    };
+    const state = () => page.evaluate(() => window.__canvastDebug.painting());
+    await run("go.painting");
+    await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
+    await run("painting.new", { width: W, height: H });
+    await run("painting.smoothing", { type: "none" }).catch(() => {});
+    await run("painting.colour", { hex: "#3060c0" });
+    await run("painting.opacity", { value: 1 });
+    await run("painting.fit").catch(() => {});
+    await run("painting.brush", { id: "round-soft" });
+    await run("painting.size", { px: c.size });
+    await wait(5000);
+    const box = await page.locator(".pt-stage").boundingBox();
+    await page.evaluate(() => {
+      const w = window, f = [];
+      w.__f = f;
+      const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    let extra = {};
+    const a = procs(), t0 = Date.now();
+    if (c.hover) {
+      // (the painting fitted in the middle of the stage: over it, a circle round its middle; outside it, along the stage's left edge)
+      const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+      let moves = 0;
+      for (let ms = 0; ms < 6000; ms = Date.now() - t0) {
+        const t = (ms / 2000) * Math.PI * 2;
+        if (c.hover === "over") await page.mouse.move(cx + box.width * 0.1 * Math.cos(t), cy + box.height * 0.2 * Math.sin(t));
+        else await page.mouse.move(box.x + 12 + 6 * Math.cos(t), cy + box.height * 0.4 * Math.sin(t));
+        moves++;
+        await wait(8);
+      }
+      extra = { moves };
+    } else {
+      const before = (await state()).strokes;
+      let up = 0, moves = 0;
+      for (let s = 0; s < 5; s++) {
+        const cx = box.x + box.width / 2 + (s - 2) * 25, cy = box.y + box.height / 2 + (s - 2) * 15;
+        const rx = box.width * 0.12, ry = box.height * 0.3;
+        await page.mouse.move(cx + rx, cy);
+        await page.mouse.down();
+        const start = Date.now();
+        for (let ms = 0; ms < 2000; ms = Date.now() - start) {
+          const t = (ms / 2000) * Math.PI * 4;
+          await page.mouse.move(cx + rx * Math.cos(t) * (0.6 + 0.4 * Math.sin(t * 3)), cy + ry * Math.sin(t));
+          moves++;
+          await wait(8);
+        }
+        const u = Date.now();
+        await page.mouse.up();
+        await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, before + s + 1, { timeout: 120000 });
+        up = Math.max(up, Date.now() - u);
+        await wait(300);
+      }
+      extra = { moves, penUpMs: up };
+    }
+    const b = procs(), secs = (Date.now() - t0) / 1000;
+    const f = await page.evaluate(() => { const w = window, r = w.__f; w.__f = null; return r; });
+    const gaps = f.slice(1).map((t, i) => t - f[i]).sort((x, y) => x - y);
+    const q = (p) => +(gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))] ?? NaN).toFixed(1);
+    await page.mouse.move(box.x + box.width + 50, box.y + box.height + 50).catch(() => {});
+    await wait(3000);
+    const i0 = procs();
+    await wait(8000);
+    const i1 = procs();
+    console.log("RESULT " + JSON.stringify({
+      v: LABEL, case: c.name, view: (await state()).view, ...extra, median: q(0.5), p95: q(0.95), worst: q(1), over33: gaps.filter((g) => g > 33).length,
+      cpu: pct(a, b, secs).all, cpuBy: pct(a, b, secs), restCpu: pct(i0, i1, 8).all, mb: i1.mb,
+    }));
+  } catch (e) {
+    console.log("FAILED", LABEL, c.name, String(e).slice(0, 300));
+  } finally {
+    await close();
+  }
+}
