@@ -30,6 +30,9 @@ for (let x = 40; x <= 960; x += 2) points.push([x, 150, 0.1 + (0.9 * (x - 40)) /
 const report = [];
 try {
   await run("go.painting");
+  // (a build that opens on the start page, no painting open: a small one made, as the brushes are read once one is)
+  await wait(2000);
+  if (!(await page.evaluate(() => window.__canvastDebug.painting()?.open))) await run("painting.new", { width: 64, height: 64 });
   await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
   await page.waitForFunction(() => (window.__canvastDebug.painting()?.brushes ?? []).some((b) => b.id.startsWith("file:b)_")), null, { timeout: 60000 });
   // (the original's other bundles, kept by run-krita.sh: brought in as a person does, by the Brushes panel's Import)
@@ -102,7 +105,10 @@ try {
         const width = mk.cols.reduce((a, c, j) => a + Math.abs(c[0] - mc.cols[j][0]), 0) / mk.cols.length;
         const ink = mk.cols.reduce((a, c, j) => a + Math.abs(c[1] - mc.cols[j][1]), 0) / mk.cols.length;
         const kw = mk.cols.reduce((a, c) => a + c[0], 0) / mk.cols.length, cw = mc.cols.reduce((a, c) => a + c[0], 0) / mc.cols.length;
-        const r = { n: part[i].n, kw, cw, width, ink, km: mk.moved / 1000, cm: mc.moved / 1000 };
+        // (a few pixels along the line and beside it, both sides: what each paints there, to tell a mode from another)
+        const dk = read(ki), dc = read(ci), at = (d, x, y) => { const o = (y * W + x) * 4; return `${d[o]},${d[o + 1]},${d[o + 2]}`; };
+        const samples = [[150, 150], [300, 150], [450, 150], [300, 90], [550, 150], [650, 150], [750, 150], [850, 150], [950, 150], [750, 90]].map(([x, y]) => `${x},${y}: ${at(dk, x, y)} / ${at(dc, x, y)}`);
+        const r = { n: part[i].n, kw, cw, width, ink, km: mk.moved / 1000, cm: mc.moved / 1000, samples };
         results.push(r);
         const y = i * rowH;
         g.fillStyle = "#fff"; g.font = "12px sans-serif";
@@ -121,6 +127,7 @@ try {
 report.sort((a, b) => b.width + b.ink * 0.2 + Math.abs(b.km - b.cm) - (a.width + a.ink * 0.2 + Math.abs(a.km - a.cm)));
 const lines = ["| Preset | Sheet | Width: original / canvast (px) | Width off (px) | Ink off | Smear: original / canvast |", "| --- | --- | --- | --- | --- | --- |"];
 for (const r of report) lines.push(`| ${r.n.replace(".png", "")} | ${r.sheet} | ${r.kw.toFixed(1)} / ${r.cw.toFixed(1)} | ${r.width.toFixed(1)} | ${r.ink.toFixed(1)} | ${r.km.toFixed(1)} / ${r.cm.toFixed(1)} |`);
+if (process.env.COMPARE_SAMPLES) for (const r of report) lines.push("", `${r.n.replace(".png", "")} (x,y: original / canvast)`, ...r.samples.map((t) => `- ${t}`));
 const missing = names.filter((n) => !report.some((r) => r.n === n.replace(/\.kpp$/, ".png")));
 if (missing.length) lines.push("", `Not compared (a side is missing): ${missing.join(", ")}`);
 writeFileSync(join(out, "report.md"), lines.join("\n") + "\n");

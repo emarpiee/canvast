@@ -33,8 +33,11 @@ jobs:
       - run: npm run build
       - run: node scripts/brush-compare/compare.mjs
         env:
+          COMPARE_SAMPLES: ${{ startsWith(github.ref_name, 'compare/adjust') && '1' || '' }}
           # (a branch compare/rgba compares the RGBA brushes alone; any other compare/… every preset)
-          COMPARE_ONLY: ${{ github.ref_name == 'compare/rgba' && 'RGBA|^v_' || github.ref_name == 'compare/memileo' && 'memileo' || '' }}
+          COMPARE_ONLY: ${{ github.ref_name == 'compare/rgba' && 'RGBA|^v_' || github.ref_name == 'compare/memileo' && 'memileo' || startsWith(github.ref_name, 'compare/adjust') && 'adjust|pixel' || '' }}
+      - if: always()
+        run: cat compare-out/report.md 2>/dev/null; grep -iE "adjust|pixel" compare-out/tmp/list.txt 2>/dev/null; tail -40 compare-out/krita/log.txt 2>/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
         with:
