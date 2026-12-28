@@ -349,7 +349,8 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
     }
     // (another kind of layer, a file layer or a vector layer without its SVG, is written as its picture too, so the original shows it)
     // (a pixel layer from its squares; the app given a moment between layers, so writing a large file never stops it)
-    const sq = n.kind === "paint" ? p.squares(n.id) : null;
+    // (its pixels outside the painting with them, as the original keeps a layer's)
+    const sq = n.kind === "paint" ? p.squaresAndBeyond(n.id) : null;
     const c = sq ? null : n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
     device(file, await writeTilesSoon(4, sq ? squareTiles(sq, RGBA) : c ? rgbaTiles(c) : []), new Uint8Array(4));
     await new Promise((r) => setTimeout(r, 0));
@@ -515,6 +516,8 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
    * A paint layer's pixels straight into the painting's squares, each made when a tile of the file first reaches it (nothing of the
    * painting's size is made: a large layer of a big file costs its painted squares and no more); the ones left clear are dropped.
    */
+  /** A paint layer's pixels outside the painting, by its file (read with its squares), then by its layer. */
+  const outsideOf = new Map<string, Map<string, ImageData>>(), beyondOf = new Map<string, Map<string, ImageData>>();
   const deviceSquares = async (file: string, ox: number, oy: number): Promise<Map<string, ImageData> | null> => {
     const bytes = await bytesOf(await get(`${name}/layers/${file}`));
     const read = bytes ? readTiles(bytes) : null;
@@ -533,6 +536,24 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       if (!sq) out.set(k, (sq = new ImageData(Math.min(SQ, W - tx * SQ), Math.min(SQ, H - ty * SQ))));
       return sq;
     };
+    // (pixels outside the painting kept apart, in squares of their own at their place, as the original keeps them)
+    const beyond = new Map<string, ImageData>();
+    for (const t of read.tiles) {
+      const bx = t.x + ox, by = t.y + oy;
+      if (bx >= 0 && by >= 0 && bx + TILE <= W && by + TILE <= H) continue;
+      for (let y = 0; y < TILE; y++)
+        for (let x = 0; x < TILE; x++) {
+          const qx = bx + x, qy = by + y;
+          if (qx >= 0 && qx < W && qy >= 0 && qy < H) continue;
+          const k = tileKey(Math.floor(qx / SQ), Math.floor(qy / SQ));
+          let b = beyond.get(k);
+          if (!b) beyond.set(k, (b = new ImageData(SQ, SQ)));
+          const o = ((qy - Math.floor(qy / SQ) * SQ) * SQ + (qx - Math.floor(qx / SQ) * SQ)) * 4;
+          px.read(t.data, (y * TILE + x) * ps, b.data, o);
+        }
+    }
+    for (const [k, b] of beyond) if (!b.data.some((v, i) => i % 4 === 3 && v > 0)) beyond.delete(k);
+    if (beyond.size) outsideOf.set(file, beyond);
     for (const t of read.tiles) {
       for (let y = 0; y < TILE; y++) {
         const py = t.y + oy + y;
@@ -691,6 +712,8 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
       const sq = await deviceSquares(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)));
       if (sq) pixels.set(node.id, sq);
+      const out = outsideOf.get(a["filename"] ?? "");
+      if (out) beyondOf.set(node.id, out);
       // (a moment for the app between two layers: a big file opens without stopping it)
       await new Promise((r) => setTimeout(r, 0));
     } else return null;
@@ -773,7 +796,8 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     p.nodes = nodes;
     for (const n of all) {
       if (!n.tiles) continue;
-      const sq = pixels.get(n.id);
+      const sq = pixels.get(n.id), out = beyondOf.get(n.id);
+      if (out) p.adoptBeyond(n.id, out);
       if (sq) {
         p.adoptSquares(n.id, sq);
         continue;

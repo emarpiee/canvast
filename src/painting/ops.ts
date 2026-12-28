@@ -7,7 +7,7 @@ import { inpaint } from "./inpaint";
 import { colorRangeMask, type ColorRange } from "./color-range";
 import { colourName, splitColours } from "./split-layer";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, keyIndex, prefilter, watershedSteps, type ColorizeMeta } from "./colorize";
-import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, maskHasPixels, newId, SELECTION_NODE, type LayerBlend } from "./engine";
+import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, maskHasPixels, MAX_SIDE, newId, SELECTION_NODE, type LayerBlend } from "./engine";
 import * as tfm from "./transform";
 import { gridWarp, warpCells } from "./grid-warp";
 import type { StrokePoint } from "./stroke";
@@ -1112,6 +1112,7 @@ export function pasteLayers(p: Painting, clip: LayerClip, at: { dx: number; dy: 
     // (the selection goes when something is pasted, as the original's paste)
     if (deselect && p.selection) (p.selection = null), p.keepSelection();
     const { list, index } = slot(p);
+    const moved: Array<[string, Canvas]> = [];
     const make = (m: LayerMeta): LayerMeta => {
       const n = plainCopy(m);
       const old = m.id;
@@ -1120,6 +1121,7 @@ export function pasteLayers(p: Painting, clip: LayerClip, at: { dx: number; dy: 
       if (pic) {
         ctxOf(p.givePixels(n)).drawImage(pic, at.dx, at.dy);
         p.touched(n.id, FULL(p));
+        if (n.kind === "paint" && (at.dx || at.dy)) moved.push([n.id, pic]);
       }
       if (m.children) n.children = m.children.map(make);
       if (m.masks) n.masks = m.masks.map(make);
@@ -1127,6 +1129,8 @@ export function pasteLayers(p: Painting, clip: LayerClip, at: { dx: number; dy: 
     };
     const made = [...clip.nodes].reverse().map(make);
     list.splice(index, 0, ...made);
+    // (pasted somewhere else, a paint layer keeps what goes outside the painting, as the original's)
+    for (const [id, pic] of moved) p.placeWhole(id, pic, at.dx, at.dy);
     p.active = made.at(-1)!.id;
     return p.active;
   });
@@ -1292,7 +1296,15 @@ export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Don
   if (!ids.length && !placed.length) return no(whyNoPixels(f.node, "moved"));
   p.change("Move", () => {
     const sel = p.selection;
-    for (const i of ids) shiftPixels(p.canvases.get(i)!, sel, dx, dy, undefined, sel ? null : outsideOf(p, i));
+    for (const i of ids) {
+      // (a paint layer moved whole: what goes outside the painting is kept, what was kept there comes back, as the original's)
+      if (!sel && p.find(i)?.node.kind === "paint") {
+        const w = p.whole(i) ?? { pic: copyOf(p.canvases.get(i)!), x0: 0, y0: 0 };
+        p.placeWhole(i, w.pic, w.x0 + dx, w.y0 + dy);
+        continue;
+      }
+      shiftPixels(p.canvases.get(i)!, sel, dx, dy, undefined, sel ? null : outsideOf(p, i));
+    }
     for (const n of placed) n.cloneAt = { x: Math.round(n.cloneAt?.x ?? 0) + dx, y: Math.round(n.cloneAt?.y ?? 0) + dy };
     if (sel) {
       const moved = makeCanvas(p.width, p.height);
@@ -1325,7 +1337,12 @@ export function transformLayer(p: Painting, id: string, m: AnyMatrix): Done {
   if (!ids.length) return no(whyNoPixels(f.node, "transformed"));
   p.change("Transform", () => {
     const sel = p.selection;
-    for (const i of ids) transformPixels(p.canvases.get(i)!, sel, m, undefined, sel ? null : outsideOf(p, i));
+    for (const i of ids) {
+      // (a paint layer transformed whole: all its pixels, those outside the painting too, and what goes outside kept, as the original's)
+      const whole = !sel && p.find(i)?.node.kind === "paint" ? wholeThrough(p, i, m) : null;
+      if (whole) p.placeWhole(i, whole.pic, whole.x0, whole.y0);
+      else transformPixels(p.canvases.get(i)!, sel, m, undefined, sel ? null : outsideOf(p, i));
+    }
     if (sel) {
       p.selection = transformedCopy(sel, m);
       p.keepSelection();
@@ -1333,6 +1350,44 @@ export function transformLayer(p: Painting, id: string, m: AnyMatrix): Done {
     for (const i of ids) p.touched(i, { x0: 0, y0: 0, x1: p.width, y1: p.height });
   });
   return { ok: true };
+}
+
+/** A copy of a canvas. */
+function copyOf(c: Canvas): Canvas {
+  const out = makeCanvas(c.width, c.height);
+  ctxOf(out).drawImage(c, 0, 0);
+  return out;
+}
+/** How far outside the painting a layer's pixels are kept, a side (as far again as the largest painting). */
+const BEYOND_MOST = MAX_SIDE;
+/**
+ * A paint layer's whole picture (its pixels outside the painting too) drawn through a matrix: the picture and its corner in the painting's
+ * px, as big as where it lands (no further than `BEYOND_MOST` round the painting). Null for a bend, or a perspective that reaches the
+ * horizon: those are drawn on the painting's picture as before.
+ */
+function wholeThrough(p: Painting, id: string, m: AnyMatrix): { pic: Canvas; x0: number; y0: number } | null {
+  if (isBend(m)) return null;
+  const w = p.whole(id) ?? { pic: p.canvases.get(id)!, x0: 0, y0: 0 };
+  const h: tfm.Projective = m.length === 9 ? m : tfm.fromAffine(m), sw = w.pic.width, sh = w.pic.height;
+  const ends = ([[0, 0], [sw, 0], [0, sh], [sw, sh]] as const).map(([u, v]) => [u + w.x0, v + w.y0] as tfm.Pt).map((q) => (h[6] * q[0] + h[7] * q[1] + h[8] > 0 === h[8] > 0 ? tfm.applyP(h, q) : null));
+  if (ends.some((q) => !q)) return null;
+  const xs = ends.map((q) => q![0]), ys = ends.map((q) => q![1]);
+  const x0 = Math.max(-BEYOND_MOST, Math.floor(Math.min(...xs)) - 1), y0 = Math.max(-BEYOND_MOST, Math.floor(Math.min(...ys)) - 1);
+  const x1 = Math.min(p.width + BEYOND_MOST, Math.ceil(Math.max(...xs)) + 1), y1 = Math.min(p.height + BEYOND_MOST, Math.ceil(Math.max(...ys)) + 1);
+  if (x1 <= x0 || y1 <= y0) return { pic: makeCanvas(1, 1), x0: 0, y0: 0 };
+  const pic = makeCanvas(x1 - x0, y1 - y0), x = ctxOf(pic);
+  if (m.length === 9 && !tfm.isAffine(m)) {
+    // (the picture's own place and the new one's corner taken into the matrix)
+    tfm.drawProjective(x, w.pic, tfm.mulP(tfm.mulP([1, 0, -x0, 0, 1, -y0, 0, 0, 1], h), [1, 0, w.x0, 0, 1, w.y0, 0, 0, 1]));
+    return { pic, x0, y0 };
+  }
+  const a = m.length === 9 ? tfm.toAffine(m) : m;
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = "high";
+  x.setTransform(1, 0, 0, 1, -x0, -y0);
+  x.transform(a[0], a[1], a[2], a[3], a[4], a[5]);
+  x.drawImage(w.pic, w.x0, w.y0);
+  return { pic, x0, y0 };
 }
 
 /** A picture drawn through a matrix onto a new canvas of its size. */
@@ -1410,7 +1465,7 @@ function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend): void {
 /** What a transform shown as it is dragged moves of a layer kept as it was (`from`): the part in the selection, made once for that
  *  selection, not at every step (with no selection the layer itself). */
 const heldPart = new WeakMap<Canvas, { sel: Canvas; part: Canvas }>();
-export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, from: Canvas = c, outside: string | null = null): void {
+export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, from: Canvas = c, outside: string | null = null, /** Where `from`'s corner is in the painting's px (a paint layer's whole picture, its pixels outside the painting with it); not for a bend. */ at: readonly [number, number] = [0, 0]): void {
   const w = c.width, hh = c.height, x = ctxOf(c);
   let copy: Canvas;
   if (from !== c) {
@@ -1448,13 +1503,13 @@ export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, fro
   // (a mask's colour outside what it holds, where the whole of it moved off: see outsideOf)
   if (!sel && outside) (x.fillStyle = outside), x.fillRect(0, 0, w, hh);
   if (isBend(m)) return drawBend(x, copy, m);
-  if (m.length === 9 && !tfm.isAffine(m)) return tfm.drawProjective(x, copy, m);
+  if (m.length === 9 && !tfm.isAffine(m)) return tfm.drawProjective(x, copy, at[0] || at[1] ? tfm.mulP(m, [1, 0, at[0], 0, 1, at[1], 0, 0, 1]) : m);
   const a = m.length === 9 ? tfm.toAffine(m) : m;
   x.save();
   x.imageSmoothingEnabled = true;
   x.imageSmoothingQuality = "high";
   x.setTransform(a[0], a[1], a[2], a[3], a[4], a[5]);
-  x.drawImage(copy, 0, 0);
+  x.drawImage(copy, at[0], at[1]);
   x.restore();
 }
 

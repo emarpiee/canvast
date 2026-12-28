@@ -138,8 +138,10 @@ export function pastePicture(p: Painting, pic: CanvasImageSource & { width: numb
     const tmp: LayerMeta[] = [];
     const n = p.addPaintNode(`${nextName(p, "Layer")}${pasted ? " (pasted)" : ""}`, tmp);
     list.splice(index, 0, n);
-    ctxOf(p.canvases.get(n.id)!).drawImage(pic, x, y);
-    p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    // (all of it kept, what is outside the painting too, as the original's pasted layer)
+    const whole = makeCanvas(w, h);
+    ctxOf(whole).drawImage(pic, 0, 0);
+    p.placeWhole(n.id, whole, x, y);
     if (p.selection) (p.selection = null), p.keepSelection();
     p.active = n.id;
     return n.id;
