@@ -361,8 +361,8 @@ test.describe("the Painting view", () => {
       // from its middle, and the later presses fell outside the stage, under the touch controls where they show)
       await command(p, "painting.viewZoom", { fit: "page" });
       await command(p, "painting.viewZoom", { percent: 100 });
-      const now = (await state(p)).pose;
-      for (const k of ["zoom", "cx", "cy"] as const) expect(now[k], k).toBeCloseTo(poseWas[k], 6);
+      const viewNow = (await state(p)).pose;
+      for (const k of ["zoom", "cx", "cy"] as const) expect(viewNow[k], k).toBeCloseTo(poseWas[k], 6);
     }
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
