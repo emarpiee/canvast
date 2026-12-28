@@ -1,0 +1,61 @@
+# (bench branch only) Painting lag across versions, one machine: scripts/bench-lag.mjs against the desktop build of each commit below,
+# two rounds. The table is at the end of the log; profiles of the first round in the artifact.
+name: Bench paint
+
+on:
+  push:
+    branches: ["bench/paint*"]
+
+permissions:
+  contents: read
+
+jobs:
+  lag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      VERSIONS: "587:3fb64cb5 588:3f3d8783"
+      ELECTRON_DISABLE_SANDBOX: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y xvfb && npx playwright install-deps chromium
+      - name: Build each version
+        run: |
+          for x in $VERSIONS; do
+            v=${x%:*}
+            git worktree add /tmp/src-$v ${x#*:}
+            (cd /tmp/src-$v && npm ci && node scripts/build.mjs --readable && npm run build:desktop && cp -r dist-desktop /tmp/desk-$v) || echo "=== build $v failed"
+          done
+      - name: Paint each
+        run: |
+          for round in 1 2; do
+            for x in $VERSIONS; do
+              v=${x%:*}
+              [ -d /tmp/desk-$v ] || continue
+              echo "=== $v round $round"
+              LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs | tee -a results.txt || echo "=== $v ended: $?"
+            done
+          done
+          v=${VERSIONS##* }; v=${v%:*}
+          echo "=== profiles of $v"
+          PROF=1 LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
+      - if: always()
+        run: grep -E "^(RESULT|FAILED)" results.txt
+      - name: What each case spent its time on
+        if: always()
+        run: |
+          for f in *.cpuprofile; do echo "=== PROFILE $f"; CANVAST_BUILD_DIR=/tmp/src-588/dist node scripts/bench-profile.mjs "$f" 30 || true; done
+          for f in *paint-soft-13*.cpuprofile; do echo "=== SAVE $f"; CANVAST_BUILD_DIR=/tmp/src-588/dist node scripts/bench-profile.mjs "$f" --fn save || true; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lag-profiles
+          path: "*.cpuprofile"
+          if-no-files-found: ignore
