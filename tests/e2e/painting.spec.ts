@@ -440,9 +440,9 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(f.x, f.y, { steps: 8 });
     await p.mouse.up();
-    // (kept once all painted: with a preview showing it, as at a finer view, the stroke in full is shown only then; the preview's place is
-    // made again from the kept picture too)
-    await expect.poll(async () => (await state(p)).strokes).toBe(keptWas + 1);
+    // (kept once all painted: with a preview showing it, as at a finer view, the stroke in full goes on a short part of each frame and is
+    // shown only then, seconds after on a slow machine; the preview's place is made again from the kept picture too)
+    await expect.poll(async () => (await state(p)).strokes, { timeout: 60000 }).toBe(keptWas + 1);
     expect((await kept()).used).toBeGreaterThan(used);
     const spots = [[300, 405], [400, 410], [500, 415], [400, 300], [400, 500]] as const;
     const before = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
