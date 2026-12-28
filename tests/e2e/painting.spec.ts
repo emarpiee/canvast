@@ -6778,9 +6778,13 @@ test.describe("the Painting view", () => {
     await stroke(p, [[260, 300, 1], [540, 330, 1]]);
     await expect.poll(() => thumbOf(grp)).not.toBe(t0);
     const t1 = await thumbOf(grp), made = await smallMade();
+    // (the rows themselves left as they are by a stroke, not made again: laid out again at every stroke, a big file's many rows stopped
+    // the app)
+    await p.evaluate(() => void ((document.querySelector(".pt-layer") as unknown as { kept?: number }).kept = 1));
     await stroke(p, [[260, 360, 1], [540, 340, 1]]);
     await expect.poll(() => thumbOf(grp)).not.toBe(t1);
     expect(await smallMade()).toBe(made);
+    expect(await p.evaluate(() => (document.querySelector(".pt-layer") as unknown as { kept?: number }).kept)).toBe(1);
     const followed = await thumbOf(grp);
     // (the layer hidden and shown again: the copy made again, the group's picture drawn from it)
     await command(p, "painting.layerSet", { layer: inside, visible: false });
