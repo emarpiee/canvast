@@ -4564,6 +4564,29 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const SHOW_LEAST = 64 * 64;
   /** The stroke lifted, painting what waited of it after the pen went up (null: none). */
   let finishing: Live | null = null;
+  /**
+   * A stroke's next part of painting as soon as the app is free (a message to itself, `l.frame` below 0), not at the next frame: the
+   * browser still draws and reads the pen between parts. For a stroke shown by its preview, out of sight: a frame's part at a time, a
+   * brush whose dab took longer than the part laid one dab a frame, its pen-up wait as long as its dabs times a frame (Wet Smear 1000
+   * px: 376 s where painting it at once took 190 s).
+   */
+  const soonPort = new MessageChannel(), soonTasks = new Map<number, () => void>();
+  let soonId = 0;
+  soonPort.port1.onmessage = (e: MessageEvent<number>): void => {
+    const f = soonTasks.get(e.data);
+    if (f) (soonTasks.delete(e.data), f());
+  };
+  const paintSoon = (f: () => void): number => {
+    soonTasks.set(++soonId, f);
+    soonPort.port2.postMessage(soonId);
+    return -soonId;
+  };
+  /** A stroke's next part of painting (a frame or a task) called off. */
+  const cancelPaint = (l: Live): void => {
+    if (l.frame > 0) cancelAnimationFrame(l.frame);
+    else if (l.frame < 0) soonTasks.delete(-l.frame);
+    l.frame = 0;
+  };
   /** The pen's points to the live stroke's queue, painted at the next frame. */
   function feed(l: Live, pts: readonly StrokePoint[]): void {
     if (!pts.length) return;
@@ -4593,7 +4616,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     finishing = null;
     let box: Box | null = null;
     for (const l of list) {
-      if (l.frame) cancelAnimationFrame(l.frame);
+      cancelPaint(l);
       l.s?.cancel();
       if (l.preBox) box = unite(box, l.preBox);
       dropPreview(l);
@@ -4643,8 +4666,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
    */
   const previewScaleNow = (size: number, id: string): number => {
     const k = previewScale(size);
-    return k && k < 1 / 2 && k < pose.zoom * (window.devicePixelRatio || 1) && size < (slowFine.get(id) ?? Infinity) ? 2 * k : k;
+    return k && k < 1 / 2 && k < pose.zoom * (window.devicePixelRatio || 1) && size <= (fastFine.get(id) ?? 0) && size < (slowFine.get(id) ?? Infinity) ? 2 * k : k;
   };
+  /**
+   * By brush, the biggest size whose preview was seen cheap enough for a copy twice as fine (four times its pixels: its dabs' time four
+   * times as long, within `PREVIEW_SHARE` of its stroke's time). Until then the brush's own scale: a brush whose dabs are slow (a wet
+   * smear at 1000 px) on a copy made finer at once spent each pen move's time on its preview, the pen and the view stopped.
+   */
+  const fastFine = new Map<string, number>();
   /** By brush, the smallest size whose preview on a copy made finer took more than `PREVIEW_SHARE` of its stroke's time. */
   const slowFine = new Map<string, number>();
   /** The share of a stroke's time its preview's dabs may take (more: it cannot keep up with the pen and the rest of the app). */
@@ -4794,7 +4823,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (a preview on a copy made finer that took too much of its stroke's time: that brush's next copies at its own scale)
     // (its time from its preview's beginning to its last dabs there: the pen's, not the stroke in full's catching up after)
     const took = l.preAt === undefined || l.preLast === undefined ? 0 : l.preLast - l.preAt, share = (globalThis as { __paintingPreviewShare?: number }).__paintingPreviewShare ?? PREVIEW_SHARE;
-    if (l.pre && pv?.fine && took > 100 && (l.preMs ?? 0) > share * took) slowFine.set(l.style.brush.id, Math.min(l.style.size, slowFine.get(l.style.brush.id) ?? Infinity));
+    const id = l.style.brush.id, cost = (l.preMs ?? 0) * (pv?.fine ? 1 : 4);
+    if (l.pre && pv && took > 100) {
+      if (cost <= share * took) fastFine.set(id, Math.max(l.style.size, fastFine.get(id) ?? 0));
+      else if (pv.fine) slowFine.set(id, Math.min(l.style.size, slowFine.get(id) ?? Infinity));
+    }
     delete l.preAt;
     delete l.preLast;
     l.pre = null;
@@ -4813,8 +4846,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   /** Paint the queue's points in turn for at most `PAINT_MS`, longer behind the pen (all of them with `all`), then show what changed. */
   function paintQueue(l: Live, all = false): void {
-    if (l.frame) cancelAnimationFrame(l.frame);
-    l.frame = 0;
+    cancelPaint(l);
     if (!l.s) return;
     const t0 = performance.now(), came = l.s.busy ? l.layingCame : l.came[0], waited = came === undefined ? 0 : t0 - came;
     // (behind the pen: the preview shows it at once; while the pen draws, the stroke in full keeps to a short part of each frame)
@@ -4839,7 +4871,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const s0 = performance.now(), px = all ? l.s.present() : l.pre ? 0 : l.s.present(Math.max(SHOW_LEAST, l.showRate * showMs));
     const took = performance.now() - s0;
     if (px > SHOW_LEAST && took > 0.5) l.showRate = 0.7 * l.showRate + 0.3 * (px / took);
-    if ((l.queue.length || l.s.busy || (l.s.unseen && !l.pre)) && (live === l || finishing === l)) l.frame = requestAnimationFrame(() => paintQueue(l));
+    if ((l.queue.length || l.s.busy || (l.s.unseen && !l.pre)) && (live === l || finishing === l)) l.frame = l.pre ? paintSoon(() => paintQueue(l)) : requestAnimationFrame(() => paintQueue(l));
     else if (finishing === l) keepStroke(l);
   }
   /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
@@ -6059,7 +6091,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const l = live;
     window.clearInterval(l.ticker);
     window.clearInterval(l.airTimer);
-    if (l.frame) cancelAnimationFrame(l.frame);
+    cancelPaint(l);
     l.s?.cancel();
     live = null;
     const box = l.preBox;
@@ -11288,6 +11320,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         previewCopies: copiesMade,
         previewLate,
         previewScale: pv?.k ?? 0,
+        previewReady: !!pv?.ready,
         dabHelpers: dabHelpers(),
         lift,
         brush: prefs.brush,

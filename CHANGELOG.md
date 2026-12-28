@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.587 — Big wet brushes keep up (2026-12-28)
+
+- **Fixed:** in the painting tool, a big slow brush (Wet Smear or Wet Bristles at 1000 px) stuttered at every pen move on its first stroke: its quick preview was painted on a copy twice as fine at once. A copy that fine is now used only once that brush's previews were seen to keep up there ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, a big slow brush's stroke went on long after the pen was lifted, about twice as long as painting it in one go (Wet Smear 1000 px: 376 s): while its preview showed it, the stroke in full painted only one brush mark each frame. It is now painted whenever the app is free ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts: `fastFine` (by brush, the biggest size whose preview, times four for a copy twice as fine, took at most `PREVIEW_SHARE` of its stroke's time) gates `previewScaleNow`'s finer copy, beside `slowFine`; `paintQueue` with a preview goes on in tasks (`paintSoon`, a MessageChannel; `l.frame` below 0, called off by `cancelPaint`) instead of frames. Debug `previewReady`. Bench brushes bisect 52227984561 (bench/bisect-smear, Bristles and Smear 1000 px on 12 builds since 1.4.513): Smear's stutter came with 1.4.576 (long tasks 32 s on a machine where 1.4.575 had 7 s); the pen-up wait is ~377 s on every build and machine, one mark a frame (frames ≈ marks ≈ 23,400).
+
 ## 1.4.586 — Clear without a wait (2026-12-28)
 
 - **Fixed:** in the painting tool, on a big painting with many masked layers, **Clear**, its undo and redo, and an undo after it held the app for 15 to 28 s: they drew every masked layer again. They now draw only the layers the change reaches, the same pixels: Clear 28 → 2.0 s, its undo 18.7 → 2.4 s, redo 17.4 → 1.0 s, an undo after it 15.0 → 1.3 s ([The Painting view](MANUAL.md#the-painting-view)).
