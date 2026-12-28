@@ -20,7 +20,8 @@ Makes a picker. Append `picker.el` where you want it. The picker is `size` px wi
 | `onSampler` | `(s: SamplerSettings) => void` | none | The user changed them in the settings. |
 | `sample` | `(x, y, radius) => Rgba \| null` | none | The host's own picture under a window point, read before `screen`'s. |
 | `onSample` | `(hex: string) => void` | none | Each colour the eyedropper takes, blended. |
-| `settings` | `readonly SettingRow[]` | none | The host's rows, under the eyedropper's: a switch or a choice. |
+| `settings` | `readonly SettingRow[]` | none | The host's rows, under the eyedropper's: a switch or a choice (`def`: its usual value). |
+| `settingsUi` | `(box, groups: PickerSettingGroup[]) => void` | none | The host draws the settings with its own rows: it fills `box` with the groups (each row a number, a switch or a choice, with its value, usual value, `off` reason and `onChange`); called again when they change. |
 | `contrast` | string | none | A colour to compare against; the picker shows the WCAG 2 ratio and grade (AAA, AA, AA large, Fail). A transparent colour is mixed over it first. |
 | `harmony` | `Harmony[]` | none | Show swatches of the colour with its hue turned: `complementary`, `split`, `triad`, `analogous`, `tetrad`. They follow the colour as it moves. |
 | `groups` | `{ label, colours[] }[]` | none | Swatch rows under the picker (your recent colours, a palette). Choosing one sets the colour. |

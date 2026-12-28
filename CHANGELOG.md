@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.577 — Eyedropper and start page fixes (2026-12-28)
+
+- **Fixed:** in the painting tool, the quick colour pick (`Ctrl`) showed the brush's outline over the picker; it now shows the picker alone ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** a quick colour pick dragged took only the last spot's colour; each sample now blends into the colour the ones before made, as Blend says, so a low Blend gathers the colours passed over ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** the Colour panel's eyedropper settings were drawn in the picker's own look; they are now the app's settings rows, with group titles and Reset ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** with no painting open, the tools, panels, tool options and status line still showed around the start page; it is now shown alone ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- Colour picker package: `settingsUi` option (with `PickerSetting`, `PickerSettingGroup`, `SettingRow.def`): a host draws the settings with its own rows; the app's pickers do it through `pickerSettingsUi` (`ui/setting-rows.ts`, `mountSettings`). `painting.pickColour` takes `mix`. Tests: painting.spec.ts's quick pick, start page and Colour panel steps extended.
+
 ## 1.4.576 — A big brush's stroke shows from its first point (2026-12-28)
 
 - **Fixed:** in the painting tool, a big brush's stroke began late behind the pen: its quick preview waited until the stroke was behind. It now begins at once when its small copy is as sharp as the view, and the copy is made finer where the view needs it (a brush too slow that fine goes back to its own). A soft 300 px brush starts twice as close to the pen ([The Painting view](MANUAL.md#the-painting-view)).
