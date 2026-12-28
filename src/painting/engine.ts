@@ -3692,9 +3692,11 @@ export class StrokeSession {
     }
     if (look.sharpness !== null && (b.options.sharpness?.value ?? 0) > 0) {
       // (Sharpness pulls the dab onto whole pixels, as the original's, whatever its outline setting (that one only lines up the outline
-      // shown): its corner, half its size from its middle, not its middle, so that a 1 px dab sits on one pixel, not between four)
+      // shown): the corner of its picture, which is an even number of pixels across round its middle (one pixel for a dab of 1 px or
+      // less), so a 1 px dab sits on one pixel and a 17 px one between two, as the original's)
       const c = Math.abs(Math.cos(ds.angle)), s = Math.abs(Math.sin(ds.angle));
-      const hx = Math.max(1, ds.w * c + ds.h * s) / 2, hy = Math.max(1, ds.w * s + ds.h * c) / 2;
+      const half = (v: number): number => (v <= 1 ? 1 : 2 * Math.ceil(v / 2 - 1e-9)) / 2;
+      const hx = half(ds.w * c + ds.h * s), hy = half(ds.w * s + ds.h * c);
       x = look.sharpness * (Math.round(x - hx) + hx) + (1 - look.sharpness) * x;
       y = look.sharpness * (Math.round(y - hy) + hy) + (1 - look.sharpness) * y;
     }

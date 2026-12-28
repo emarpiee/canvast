@@ -445,6 +445,13 @@ describe("brush tips, as brush files describe them", () => {
     expect(sh.at(15, 0)).toBeLessThan(1);
     expect(autoShape(autoTip({ hfade: 0.5, vfade: 0.5, antialias: false }), 40, 1, 0.3).at(15, 0)).toBeLessThan(sh.at(15, 0));
   });
+  test("gauss: a 1 px tip with full fade is full up to its edge and nothing past it, as the original's (Pixel Art)", () => {
+    const px = autoShape(autoTip({ edge: "gauss", hfade: 1, vfade: 1, antialias: false }), 1, 1);
+    expect(px.at(0, 0)).toBe(1);
+    expect(px.at(0, 0.45)).toBe(1);
+    expect(px.at(0.3, 0.3)).toBe(1);
+    expect(px.at(0, 0.52)).toBe(0);
+  });
   test("gauss: smooth from the middle out, a higher fade a harder edge", () => {
     const soft = along(autoShape(autoTip({ edge: "gauss", hfade: 0, vfade: 0 }), 40, 1));
     const hard = along(autoShape(autoTip({ edge: "gauss", hfade: 0.9, vfade: 0.9 }), 40, 1));
