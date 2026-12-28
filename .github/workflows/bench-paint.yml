@@ -12,9 +12,9 @@ permissions:
 jobs:
   lag:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     env:
-      VERSIONS: "576:c33b4093 577:a0dd06a7"
+      VERSIONS: "577:a0dd06a7 587:3fb64cb5"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +43,9 @@ jobs:
               LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs | tee -a results.txt || echo "=== $v ended: $?"
             done
           done
+          v=${VERSIONS##* }; v=${v%:*}
+          echo "=== profiles of $v"
+          PROF=1 LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
       - if: always()
         run: grep -E "^(RESULT|FAILED)" results.txt
       - if: always()

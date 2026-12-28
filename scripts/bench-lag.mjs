@@ -2,7 +2,7 @@
 // Painting cases: a soft brush dragged at hand speed (a move every 8 ms of real time, a fixed 2 s path, five strokes): frame gaps,
 // pen-up, CPU while painting and at rest. Hover cases: the pointer moved without a button for 6 s over the painting or outside it
 // (the stage round the painting), with the brush's outline shown.
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { openApp } from "./lib/bench-app.mjs";
 
 const LABEL = process.env.LABEL ?? "";
@@ -36,7 +36,10 @@ const CASES = [
   { name: "hover over 300 px", size: 300, hover: "over" },
   { name: "hover over 1000 px", size: 1000, hover: "over" },
   { name: "hover outside 300 px", size: 300, hover: "outside" },
+  { name: "hover over, no outline", size: 300, hover: "over", outline: "none" },
+  { name: "hover off the stage", size: 300, hover: "off" },
 ];
+const PROF = process.env.PROF === "1";
 
 for (const c of CASES) {
   const { page, close } = await openApp("desktop");
@@ -55,6 +58,7 @@ for (const c of CASES) {
     await run("painting.fit").catch(() => {});
     await run("painting.brush", { id: "round-soft" });
     await run("painting.size", { px: c.size });
+    if (c.outline) await run("settings.set", { key: "painting.outlineShape", value: c.outline });
     await wait(5000);
     const box = await page.locator(".pt-stage").boundingBox();
     await page.evaluate(() => {
@@ -63,6 +67,8 @@ for (const c of CASES) {
       const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     });
+    const cdp = PROF ? await page.context().newCDPSession(page) : null;
+    if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 200 }); await cdp.send("Profiler.start"); }
     let extra = {};
     const a = procs(), t0 = Date.now();
     if (c.hover) {
@@ -72,7 +78,8 @@ for (const c of CASES) {
       for (let ms = 0; ms < 6000; ms = Date.now() - t0) {
         const t = (ms / 2000) * Math.PI * 2;
         if (c.hover === "over") await page.mouse.move(cx + box.width * 0.1 * Math.cos(t), cy + box.height * 0.2 * Math.sin(t));
-        else await page.mouse.move(box.x + 12 + 6 * Math.cos(t), cy + box.height * 0.4 * Math.sin(t));
+        else if (c.hover === "outside") await page.mouse.move(box.x + 12 + 6 * Math.cos(t), cy + box.height * 0.4 * Math.sin(t));
+        else await page.mouse.move((box.x > 60 ? box.x - 30 : Math.min(1590, box.x + box.width + 30)) + 6 * Math.cos(t), cy + box.height * 0.3 * Math.sin(t));
         moves++;
         await wait(8);
       }
@@ -101,6 +108,7 @@ for (const c of CASES) {
       extra = { moves, penUpMs: up };
     }
     const b = procs(), secs = (Date.now() - t0) / 1000;
+    if (cdp) writeFileSync(`${LABEL}-${c.name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
     const f = await page.evaluate(() => { const w = window, r = w.__f; w.__f = null; return r; });
     const gaps = f.slice(1).map((t, i) => t - f[i]).sort((x, y) => x - y);
     const q = (p) => +(gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))] ?? NaN).toFixed(1);
@@ -109,7 +117,7 @@ for (const c of CASES) {
     const i0 = procs();
     await wait(8000);
     const i1 = procs();
-    console.log("RESULT " + JSON.stringify({
+    console.log((PROF ? "PROFILED " : "RESULT ") + JSON.stringify({
       v: LABEL, case: c.name, view: (await state()).view, ...extra, median: q(0.5), p95: q(0.95), worst: q(1), over33: gaps.filter((g) => g > 33).length,
       cpu: pct(a, b, secs).all, cpuBy: pct(a, b, secs), restCpu: pct(i0, i1, 8).all, mb: i1.mb,
     }));
