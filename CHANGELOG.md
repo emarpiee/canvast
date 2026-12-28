@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.584 — Gamut mask editing and the eyedropper (2026-12-28)
+
+- **Fixed:** in the painting tool, editing a gamut mask closed an empty painting that was open: after **Save** or **Cancel** nothing was left open. The painting now stays ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** after a colour was picked with the colour picker's eyedropper, a click made at once (on the picker's cog, for one) could do nothing ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting/app.ts `show`: the mask editor's painting never takes a blank painting's tab. eyedropper.ts: the swallow after a pick ends at the next `pointerdown` (the 600 ms stays for a press with no click). painting.spec.ts: the session switch waits for the tabs and the painting in front together.
+
 ## 1.4.583 — Undo in the pattern panel (2026-12-28)
 
 - **Fixed before release:** in the Pattern panel, Ctrl+Z or Ctrl+Y with the cursor in a number field left the old number in that field ([Pattern and guides](MANUAL.md#pattern-and-guides)).

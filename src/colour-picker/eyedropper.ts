@@ -169,6 +169,9 @@ export function pickFromPicture(picture: ScreenPicture, from?: HTMLElement, o: P
     };
     const down = (e: Event): void => {
       const p = e as PointerEvent;
+      // (a new press after the one that picked is the person's next: heard again at once. Where the picking press gave no click, the wait
+      // below ate the next one)
+      if (done) return stop();
       swallow(e);
       finish(p.button === 0 ? at(p.clientX, p.clientY) : null, true);
     };

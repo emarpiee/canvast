@@ -2418,7 +2418,7 @@ test.describe("the Painting view", () => {
     await p.locator("[data-mask-title]").fill("Right Half");
     await p.locator('[data-mask-do="save"]').click();
     await expect.poll(gm).toMatchObject({ file: "Right_Half.kgm", on: true, loaded: "Right Half" });
-    // (saved: the mask's painting closes; it had taken the tab of the empty painting the view started with)
+    // (saved: the mask's painting closes, and the painting there was before is still open)
     expect((await state(p)).docs).not.toContain("new mask.ora");
     // Delete: asked first, then out of the list and no mask used
     await p.getByRole("button", { name: "Delete selected mask" }).click();
@@ -4312,16 +4312,17 @@ test.describe("the Painting view", () => {
     await expect(sm).toBeHidden();
     // (a painting with changes not saved is asked about first, as Close All asks: Discard; then every saved painting comes back)
     const asked = p.getByTestId("choose-dialog");
+    // (waited for both: halfway through the switch there are as many tabs as the session has, the new painting still in front)
     await expect
       .poll(async () => {
         if (await asked.isVisible()) {
           await asked.getByText("Discard").click();
           await asked.getByRole("button", { name: "Close" }).click();
         }
-        return (await state(p)).docs.length;
+        const s2 = await state(p);
+        return [s2.docs.length, kept.includes(String(s2.hash))];
       }, { timeout: 15000 })
-      .toBe(kept.length);
-    expect(kept).toContain((await state(p)).hash);
+      .toEqual([kept.length, true]);
     await command(p, "painting.open", { hash: s.hash });
     await command(p, "painting.sessionRename", { name: "Night work", to: "Inks" });
     await command(p, "painting.sessionDelete", { name: "Inks" });

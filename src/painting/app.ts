@@ -11012,8 +11012,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     act,
     show(p, n, changed) {
       stash();
-      // (an empty painting not changed, as the view starts with, gives its tab to the one opened)
-      const blank = current && !unsaved && current.p.strokes === 0 && !tag && !viewsOf(current).length ? current : undefined;
+      // (an empty painting not changed gives its tab to the one opened; not to a gamut mask's editor, which closes again: the painting stays)
+      const blank = current && maskEdit?.p !== p && !unsaved && current.p.strokes === 0 && !tag && !viewsOf(current).length ? current : undefined;
       if (blank) {
         current = null;
         docs.splice(docs.indexOf(blank), 1);
