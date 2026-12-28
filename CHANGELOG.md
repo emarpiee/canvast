@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.591 — A plain brush outline, lighter to hover (2026-12-29)
+
+- **Changed:** in the painting tool, the brush outline is now a plain line in its colour over a thin edge that stands out from it (white round a dark colour, dark round a light one), so it still shows on any painting. It was blended with the painting under it, which made the computer combine the whole view again at every move of the pointer. Hovering with the outline now takes about 25 to 31 % of a core instead of 41 to 51 %, and painting a little less too: a 13 px soft brush 70 → 56 %, 300 px 100 → 90 %, 1000 px 152 → 141 % ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- src/styles.css: `.pt-outline` sheets no longer have `mix-blend-mode` (difference and multiply). painting/app.ts `drawOutline`: the `is-edge` sheet (was `is-inverse`) strokes a 3 px edge (white at 0.85 round a dark outline colour, black at 0.75 round a light one, by luminance over 140), the `is-tint` sheet the 1 px line in the outline colour. Bench paint 52375251612 (the blending alone: hover 55 → 31 %, gpu-process 22–29 → 3–6 %; will-change made no difference) and 52383556620 (1.4.590 against this change), both in docs/testing/bench (paint). Moving the sheets instead of drawing them again (perf/cpu-use2) measured no gain and is not in. Tests 52383546145 (painting.spec, chromium). Whole Tests 52382671427 on 1.4.590: only settings.spec.ts:317 (theme hue), green on its own in 52386071682.
+
 ## 1.4.590 — Pixel Art brushes as the original's (2026-12-29)
 
 - **Fixed:** in the painting tool, the **Pixel Art** preset painted nothing: its 1 px dab was put between four pixels, and a light stroke's dab faded away at its edge. Sharpness now pulls every dab onto whole pixels whenever it is on, as the original's (the **Align the brush preview outline to the pixel grid** switch only lines up the outline), with the dab's picture an even number of pixels across round its middle, and a small soft tip keeps its hard edge. On the brush comparison with the original, Pixel Art now paints the same 1 px line along the whole stroke, and Pixel Art Fill and Pixel Art Dithering still match it ([The Painting view](MANUAL.md#the-painting-view)).
