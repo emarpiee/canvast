@@ -4341,10 +4341,27 @@ test.describe("the Painting view", () => {
     await p.getByTestId("assets-import-input").setInputFiles({ name: "red dot.png", mimeType: "image/png", buffer: makePng(40, 30, () => [220, 30, 30, 255]) });
     await expect.poll(() => named("red dot.png")).toBeTruthy();
     const first = (await named("red dot.png"))!;
+    const view = (): Promise<string> => p.evaluate(() => window.__canvastDebug.appView());
+    // the button in its details, and its right-click menu
+    await p.locator(`[data-testid="asset-card"][data-hash="${first}"]`).click();
+    await p.getByTestId("asset-paint").click();
+    await expect.poll(view).toBe("painting");
+    await expect.poll(async () => (await state(p)).name).toBe("red dot.png");
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
     await p.locator(`[data-testid="asset-card"][data-hash="${first}"]`).click({ button: "right" });
     await p.getByRole("menuitem", { name: "Open in painting" }).click();
-    await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("painting");
-    await expect.poll(async () => (await state(p)).name).toBe("red dot.png");
+    await expect.poll(view).toBe("painting");
+    // and placed on a canvas: the Actions bar and the right-click menu, for the selected picture
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
+    await command(p, "library.place", { hash: first });
+    await p.evaluate(() => window.__canvastDebug.setView("canvas"));
+    await command(p, "edit.selectAll");
+    await p.locator('[data-ctx="paint"]').click();
+    await expect.poll(view).toBe("painting");
+    await p.evaluate(() => window.__canvastDebug.setView("canvas"));
+    await p.mouse.click(640, 400, { button: "right" });
+    await p.getByRole("menuitem", { name: "Open in painting" }).click();
+    await expect.poll(view).toBe("painting");
     let s = await state(p);
     expect([s.width, s.height, s.layers.map((l) => l.name)]).toEqual([40, 30, ["Layer 1"]]);
     expect((await pixel(p, 20, 15, s.active))!.slice(0, 4)).toEqual([220, 30, 30, 255]);

@@ -204,6 +204,7 @@ import { FontLoader, whyNotFont } from "./font-loader";
 import { fontFor, onFontsChange } from "../text/fonts";
 import { isArtFile } from "../assets/art-preview";
 import { mountPaintingHost } from "../ui/painting-host";
+import { paintable } from "../assets/painting-kinds";
 import { vectorLayers } from "./vector-layer";
 import { describeFile } from "../assets/file-kind";
 import { styleOf, toolLook } from "../text/text-style";
@@ -2217,14 +2218,14 @@ async function start(): Promise<void> {
       },
     };
   }
-  const fileKinds = new Map<string, { card: boolean; open: boolean; svg: boolean; note: boolean; view: boolean }>();
+  const fileKinds = new Map<string, { card: boolean; open: boolean; svg: boolean; note: boolean; view: boolean; paint: boolean }>();
   // (what the library says of an asset, read once: until it is read, nothing)
-  const fileKindOf = (hash: string): { card: boolean; open: boolean; svg: boolean; note: boolean; view: boolean } => {
+  const fileKindOf = (hash: string): { card: boolean; open: boolean; svg: boolean; note: boolean; view: boolean; paint: boolean } => {
     if (!fileKinds.has(hash)) {
-      fileKinds.set(hash, { card: false, open: false, svg: false, note: false, view: false });
+      fileKinds.set(hash, { card: false, open: false, svg: false, note: false, view: false, paint: false });
       void session.catalog?.entry(hash).then((e) => {
         if (!e) return void fileKinds.delete(hash); // (not in the library yet, a picture just placed: asked again)
-        fileKinds.set(hash, { card: isCard(e), open: desktopBridge() ? !meta(e).hidden : fileActionsOf(e.name, e.type).canOpen, svg: e.type === "image/svg+xml", note: !!noteKindOf(e.name), view: !!viewKindNamed(e.name) });
+        fileKinds.set(hash, { card: isCard(e), open: desktopBridge() ? !meta(e).hidden : fileActionsOf(e.name, e.type).canOpen, svg: e.type === "image/svg+xml", note: !!noteKindOf(e.name), view: !!viewKindNamed(e.name), paint: !meta(e).hidden && paintable(e.name) });
         contextBar.update();
       });
     }
@@ -2327,6 +2328,11 @@ async function start(): Promise<void> {
         if (o?.kind !== "image") return null;
         const k = fileKindOf(o.assetId);
         return k.card ? { hash: o.assetId, open: k.open, note: k.note, view: k.view } : null;
+      },
+      paintFile: () => {
+        const ids = [...editor.selection];
+        const o = ids.length === 1 ? doc.get(ids[0]!) : undefined;
+        return o?.kind === "image" && fileKindOf(o.assetId).paint ? o.assetId : null;
       },
       pictureTools: () => {
         const sa = selectedAdjust(doc, editor);

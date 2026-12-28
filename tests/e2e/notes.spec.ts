@@ -72,6 +72,11 @@ test("a markdown note opens in live mode with its library links, saves exactly w
   await expect(page(p).locator(".me-task")).toHaveCount(1);
   await expect(page(p).locator(".me-media img")).toHaveAttribute("src", /^blob:/);
   expect(await text(p), "nothing is rewritten by opening it").toBe(MD);
+  // (the picture's own button opens it in the painting view)
+  await page(p).locator(".me-media").first().hover();
+  await page(p).locator(".me-media-action").click();
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("painting");
+  await command(p, "go.library");
   // A picture is drawn, never opened into its Markdown by the cursor; a click selects it: + sizes it, 0 takes the size off, Space shows it
   // full size (Escape closes), Enter shows its Markdown to edit, the cursor leaving its line draws it again.
   const pic = page(p).locator(".me-media").first();

@@ -1,4 +1,4 @@
-import { packageOn } from "../app/packages";
+import { paintable } from "../assets/painting-kinds";
 import { internal } from "../commands/guard";
 import { localWrote } from "../settings/local-copy";
 import { setSetting } from "../commands/settings-commands";
@@ -2680,6 +2680,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
                <button type="button" class="assets-btn is-icon" data-action="favorite" data-testid="asset-favorite" aria-pressed="${fav}" aria-label="${fav ? "Remove from favourites" : "Add to favourites"}" title="${fav ? "Remove from favourites" : "Add to favourites"}"${session.readOnly ? " disabled" : ""}>${ICONS.star}</button>
                <button type="button" class="assets-btn is-icon" data-action="hide" data-testid="asset-hide" aria-pressed="${hid}" aria-label="${hid ? "Show it again in the library" : "Hide it from the library"}" title="${hid ? "Show it again in the library" : "Hide it from the library (it stays in the Hidden list)"}"${session.readOnly ? " disabled" : ""}>${ICONS.eyeClosed}</button>
                ${session.readOnly ? "" : `<button type="button" class="assets-btn is-icon" data-action="thumb" data-testid="asset-thumb" aria-haspopup="dialog" aria-label="Custom thumbnail" title="Custom thumbnail">${ICONS.fileImage}</button>`}
+               ${e.present && !opts.embedded && paintable(e.name) ? `<button type="button" class="assets-btn is-icon" data-action="paint" data-command="painting.open" data-testid="asset-paint" aria-label="Open in painting" title="Open in painting">${ICONS.painting}</button>` : ""}
                ${e.present ? `<span class="split"><button type="button" class="assets-btn is-primary" data-action="place" data-testid="asset-place"${ro} title="Place on ${esc(where)}" aria-label="Place on canvas">${ICONS.mapPin}<span>Place</span></button><button type="button" class="assets-btn is-primary is-icon" data-action="place-menu" data-testid="asset-place-menu" data-arrow-only${ro} aria-haspopup="menu" aria-label="Place on another canvas or a new one" title="Place on another canvas or a new one">${ICONS.chevronDown}</button></span>` : ""}
              </div>`
           : ""
@@ -3741,6 +3742,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     // (listed a page at a time: the details of picked items not drawn yet are fetched first, then the button does what it does)
     if (pagesNow() && [hash, ...group].some((h) => !pagedCache.has(h))) return void ensure([hash, ...group]).then(() => b.isConnected && b.click());
     const action = b.dataset["action"] ?? "";
+    if (action === "paint") return void pressCommand("painting.open", { hash, show: true });
     const id = PANEL_COMMANDS[action]?.[0];
     if (id) return void pressCommand(id, { hash, hashes: group, data: { ...b.dataset } as Record<string, string>, on: b.getAttribute("aria-pressed") !== "true" });
     panelAct(action, { hash, group, data: { ...b.dataset }, pressed: b.getAttribute("aria-pressed") === "true", anchor: b }); // view-state: (what only shows something or edits the form in place)
@@ -4903,10 +4905,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const PINNED_ROWS = new Set(["favorite", "copy", "copy-name", "copy-file", "open-app", "open-tab", "show-file"]);
   /** A Pins window's Library is for looking: of an item's rows it keeps those (what changes the library or places is left to the Library). */
   const pinnedRows = (items: MenuItem[]): MenuItem[] => (opts.embedded ? items.filter((i) => PINNED_ROWS.has(i.id ?? "")) : items);
-  /** Open in painting, first, for one painting (.kra, .ora) or picture the painting view reads, when the painting view is on. */
+  /** Open in painting, first, for one file the painting view reads (the details have the same as a button). */
   const withPainting = (g: MenuItem[][], hash: string | undefined): MenuItem[][] => {
     const name = hash && picked.size <= 1 ? entryOf(hash)?.name : undefined;
-    if (!name || !/\.(kra|ora|psd|psb|clip|png|jpe?g|webp|gif|bmp|avif)$/i.test(name) || !packageOn("painting")) return g;
+    if (!name || !paintable(name)) return g;
     const open: MenuItem = { id: "open-painting", label: "Open in painting", hint: "Edit it with layers and brushes", icon: ICONS.painting, command: "painting.open", run: () => void pressCommand("painting.open", { hash, show: true }) };
     return [[open, ...g[0]!], ...g.slice(1)];
   };

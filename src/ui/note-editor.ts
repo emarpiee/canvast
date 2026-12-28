@@ -1,3 +1,4 @@
+import { paintable } from "../assets/painting-kinds";
 import { edited } from "../commands/guard";
 import { typingIn } from "./typing";
 import { ICONS } from "./icons";
@@ -407,6 +408,8 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
       media,
       ...(host.player ? { player: host.player.bind(host) } : {}),
       open: (f) => host.open(hostLink(f)),
+      // commands: painting.open (a picture's own button, when the painting view reads its file)
+      pictureAction: { title: "Open in painting", icon: ICONS.painting, applies: (link) => paintable(link), press: (link, embed) => void itemOf(link, embed).then((item) => item && commands.press("painting.open", { hash: item.hash, show: true })) },
       links: async () => (await host.linkables()).map((l) => ({ target: l.key, label: l.name, ...(l.key !== l.name ? { detail: l.key } : {}) })),
       // (a link to nothing is drawn muted; known once the library's names have been read)
       wikiExists: (target) => (known ? known.has(target.toLowerCase()) || known.has(target.toLowerCase().split("/").pop()!) : (knowLinks(), undefined)),
