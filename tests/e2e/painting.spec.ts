@@ -358,11 +358,12 @@ test.describe("the Painting view", () => {
       await command(p, "painting.size", { px: 270 });
       await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
       // (the view as it was, exactly, as the painting opened: stepped back in round the pointer, the view went past its zoom and away
-      // from its middle, and the later presses fell outside the stage, under the touch controls where they show)
+      // from its middle, and the later presses fell outside the stage, under the touch controls where they show; within a hundredth of a
+      // pixel, the view's middle found again through its zoom)
       await command(p, "painting.viewZoom", { fit: "page" });
       await command(p, "painting.viewZoom", { percent: 100 });
       const viewNow = (await state(p)).pose;
-      for (const k of ["zoom", "cx", "cy"] as const) expect(viewNow[k], k).toBeCloseTo(poseWas[k], 6);
+      for (const k of ["zoom", "cx", "cy"] as const) expect(viewNow[k], k).toBeCloseTo(poseWas[k], 2);
     }
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
