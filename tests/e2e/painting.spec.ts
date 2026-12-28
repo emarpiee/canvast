@@ -338,14 +338,22 @@ test.describe("the Painting view", () => {
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
       // (a brush whose own copy is a quarter of the painting's size, in a view finer than that: the copy made twice as fine, as sharp as
       // the view, so its strokes are previewed from their first point too)
+      // (its previews never too slow there, whatever the machine; then always: the next copy at the brush's own scale)
+      const share = (v?: number): Promise<void> => p.evaluate((v) => void (v === undefined ? delete (globalThis as { __paintingPreviewShare?: number }).__paintingPreviewShare : ((globalThis as { __paintingPreviewShare?: number }).__paintingPreviewShare = v)), v);
+      await share(1);
       await command(p, "painting.size", { px: 400 });
-      for (const [i, y] of [100, 300].entries()) {
+      for (const [i, y] of [100, 250, 400, 550].entries()) {
+        if (i === 2) await share(0);
         const before = await read();
         await sweep(y);
         await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + i + 1);
-        if (i) expect(await read(), "a 400 px stroke previewed from its first point").toMatchObject({ previews: before.previews + 1, previewLate: 0 });
+        if (i === 1) expect(await read(), "a 400 px stroke previewed from its first point").toMatchObject({ previews: before.previews + 1, previewLate: 0 });
       }
-      for (let i = 0; i < 2; i++) await p.keyboard.press("Control+z");
+      // (made again as the pen is over the painting, the app free)
+      for (const x of [300, 320, 340]) await p.mouse.move((await screenOf(p, x, 300)).x, (await screenOf(p, x, 300)).y);
+      await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previewScale: number }).previewScale), { message: "a copy made finer too slow: the next at the brush's own scale" }).toBe(0.25);
+      await share();
+      for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
       await command(p, "painting.size", { px: 270 });
       await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));

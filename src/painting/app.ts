@@ -4509,7 +4509,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- painting with the pen
   /** (begin: where the stroke began, unsnapped, as the assistants snap from it) */
-  type Live = { /** the stroke in full (null: begun while one before still paints, until that one is kept) */ s: StrokeSession | null; style: StrokeStyle; /** its quick preview, on the small copy (null: none) */ pre: StrokeSession | null; /** every point given, for a preview begun late */ fed: StrokePoint[]; /** where its preview shows, in the painting's px */ preBox: Box | null; /** its preview's stroke ended (the pen lifted) */ preEnded: boolean; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; /** when each waiting point came */ came: number[]; /** when the point being laid came */ layingCame: number; /** its points laid in full so far */ laid: number; /** pixels shown a ms, measured */ showRate: number; frame: number };
+  type Live = { /** the stroke in full (null: begun while one before still paints, until that one is kept) */ s: StrokeSession | null; style: StrokeStyle; /** its quick preview, on the small copy (null: none) */ pre: StrokeSession | null; /** every point given, for a preview begun late */ fed: StrokePoint[]; /** where its preview shows, in the painting's px */ preBox: Box | null; /** its preview's stroke ended (the pen lifted) */ preEnded: boolean; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; /** when each waiting point came */ came: number[]; /** when the point being laid came */ layingCame: number; /** its points laid in full so far */ laid: number; /** when its preview began, when its dabs were last laid, and the ms they took */ preAt?: number; preLast?: number; preMs?: number; /** pixels shown a ms, measured */ showRate: number; frame: number };
   let live: Live | null = null;
   /**
    * The pen's points wait in the stroke's queue, painted once a frame for at most this long, a dab at a time, then shown once: however
@@ -4540,7 +4540,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * copy of the painting a half, a quarter or an eighth its size, a dab there as quick as the pen, and shown over the picture; the stroke
    * in full goes on behind it and replaces it once it is all painted. Strokes begun meanwhile are previewed there too, in turn.
    */
-  let pv: { p: Painting; k: number; changed: Box | null; frame: number; ready: boolean; stale?: boolean } | null = null;
+  let pv: { p: Painting; k: number; /** made finer than the brush's own scale (`previewScaleNow`) */ fine: boolean; changed: Box | null; frame: number; ready: boolean; stale?: boolean } | null = null;
   /** Commands given while strokes still paint, each run once the stroke before it is kept (`after`), before the strokes begun after it. */
   const afterStrokes: Array<{ after: Live; run: () => void }> = [];
   let runningAfter = false;
@@ -4601,12 +4601,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const previewScale = (size: number): number => (size < 48 ? 0 : size > 1280 ? 1 / 8 : size > 320 ? 1 / 4 : 1 / 2);
   /**
    * The small copy's scale for a brush in the view as it is: the brush's own, or twice as fine where the view shows the painting finer
-   * than that (up to half the painting's size): its preview then as sharp as the view, begun at once (`paintQueue`).
+   * than that (up to half the painting's size): its preview then as sharp as the view, begun at once (`paintQueue`). Not for a brush
+   * whose previews that fine were seen too slow to keep up at this size or smaller (`slowFine`): its dabs cost too much there.
    */
-  const previewScaleNow = (size: number): number => {
+  const previewScaleNow = (size: number, id: string): number => {
     const k = previewScale(size);
-    return k && k < 1 / 2 && k < pose.zoom * (window.devicePixelRatio || 1) ? 2 * k : k;
+    return k && k < 1 / 2 && k < pose.zoom * (window.devicePixelRatio || 1) && size < (slowFine.get(id) ?? Infinity) ? 2 * k : k;
   };
+  /** By brush, the smallest size whose preview on a copy made finer took more than `PREVIEW_SHARE` of its stroke's time. */
+  const slowFine = new Map<string, number>();
+  /** The share of a stroke's time its preview's dabs may take (more: it cannot keep up with the pen and the rest of the app). */
+  const PREVIEW_SHARE = 0.4;
   const PREVIEW_AFTER_MS = 120;
   const scaledPts = (pts: readonly StrokePoint[], k: number): StrokePoint[] => pts.map((q) => {
     const c = [...q] as unknown as number[];
@@ -4645,6 +4650,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     l.pre = pre;
     previewsMade++;
     if (l === live) previewLate = l.laid;
+    l.preAt = performance.now();
+    l.preMs = 0;
     preview(l, l.fed);
     if (l !== live) {
       v.p.change("Preview", () => void pre.end(), 1);
@@ -4667,7 +4674,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function copyBefore(): void {
     const p = painting;
     if (!p || live || turns.length || p.onSelection || brush().kind === "clone") return;
-    const k = previewScaleNow(sizeOf(brush()));
+    const k = previewScaleNow(sizeOf(brush()), brush().id);
     if (pv && !pv.stale && p.follows(pv.p) && (pv.k === k || !k)) return;
     dropCopy();
     if (!k) return;
@@ -4675,7 +4682,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // does; a big file's copy made at once stopped the app for as long as its picture took)
     const made = p.previewCopyLater(k);
     if (!made) return;
-    const copy = made.copy, v = { p: copy, k, changed: null as Box | null, frame: 0, ready: false };
+    const copy = made.copy, v = { p: copy, k, fine: k > previewScale(sizeOf(brush())), changed: null as Box | null, frame: 0, ready: false };
     pv = v;
     copiesMade++;
     // (only what previews paint there is shown over the picture: the copy following the painting while no stroke is previewed shows
@@ -4697,7 +4704,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function preview(l: Live, pts: readonly StrokePoint[]): void {
     const v = pv;
     if (!v || !l.pre) return;
+    const t0 = performance.now();
     l.pre.add(scaledPts(pts, v.k));
+    l.preLast = performance.now();
+    l.preMs = (l.preMs ?? 0) + l.preLast - t0;
     if (!v.frame) v.frame = requestAnimationFrame(showPreview);
   }
   let showingPreview = false;
@@ -4744,6 +4754,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   /** The preview of a stroke shown in full let go (the small copy is kept: it follows the painting). */
   function dropPreview(l: Live): void {
+    // (a preview on a copy made finer that took too much of its stroke's time: that brush's next copies at its own scale)
+    // (its time from its preview's beginning to its last dabs there: the pen's, not the stroke in full's catching up after)
+    const took = l.preAt === undefined || l.preLast === undefined ? 0 : l.preLast - l.preAt, share = (globalThis as { __paintingPreviewShare?: number }).__paintingPreviewShare ?? PREVIEW_SHARE;
+    if (l.pre && pv?.fine && took > 100 && (l.preMs ?? 0) > share * took) slowFine.set(l.style.brush.id, Math.min(l.style.size, slowFine.get(l.style.brush.id) ?? Infinity));
+    delete l.preAt;
+    delete l.preLast;
     l.pre = null;
     l.preBox = null;
     // (the last one: what it painted there and was not shown yet is never shown, no stroke's box holding it to be drawn again)
@@ -11219,6 +11235,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         previews: previewsMade,
         previewCopies: copiesMade,
         previewLate,
+        previewScale: pv?.k ?? 0,
         dabHelpers: dabHelpers(),
         lift,
         brush: prefs.brush,
