@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.576 — A big brush's stroke shows from its first point (2026-12-28)
+
+- **Fixed:** in the painting tool, a big brush's stroke began late behind the pen: its quick preview waited until the stroke was behind. It now begins at once when its small copy is as sharp as the view, and the copy is made finer where the view needs it (a brush too slow that fine goes back to its own). A soft 300 px brush starts twice as close to the pen ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts: the preview begins at the first point when `pv.k >= zoom × dpr` (else after `PREVIEW_AFTER_MS` as before); `previewScale` up to 1/2 where the view is finer; `slowFine` (a preview over 40 % of the stroke's time) drops a brush back to its own scale. painting.spec.ts:178 extended. Bench start (median lag): soft 300 px first 150 ms 96 → 47 ms, later 42 → 30; soft 100 later 50 → 30; soft 1000 start 147 → 90, later ~140 → ~65. Impasto 1000 px still starts ~300 ms behind (its full dabs before any preview).
+
 ## 1.4.575 — Big brushes keep up from stroke to stroke (2026-12-28)
 
 - **Fixed:** in the painting tool, a big brush's strokes each began late behind the pen: the quick preview's small copy of the painting was made again at every stroke, while it painted. It is now made before the pen goes down and kept the same as the painting from stroke to stroke (strokes, undo and redo drawn into it small); Impasto at 300 px follows the pen about four times closer ([The Painting view](MANUAL.md#the-painting-view)).

@@ -14,7 +14,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | [library](#library) | 73 | 2026-10-29 | 2026-12-24 |
 | [paint](#paint) | 62 | 2026-12-24 | 2026-12-27 |
 | [sqlite](#sqlite) | 1 | 2026-10-29 | 2026-10-29 |
-| [start](#start) | 4 | 2026-12-27 | 2026-12-27 |
+| [start](#start) | 10 | 2026-12-27 | 2026-12-28 |
 
 ## ab
 
@@ -289,3 +289,9 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-27 20:20 | 1.4.572 | base | bench/start2 | [52165987288](https://github.com/emarpiee/canvast/actions/runs/52165987288) | ✅ | 32 |
 | 2026-12-27 21:56 | 1.4.573 | base fix exp | bench/start3 | [52177425581](https://github.com/emarpiee/canvast/actions/runs/52177425581) | ✅ | 192 |
 | 2026-12-27 22:25 | 1.4.573 | base fix2 | bench/start4 | [52180968056](https://github.com/emarpiee/canvast/actions/runs/52180968056) | ✅ | 128 |
+| 2026-12-27 23:20 | 1.4.575 | base try tryprof | bench/start5 | [52187333894](https://github.com/emarpiee/canvast/actions/runs/52187333894) | ✅ | 264 |
+| 2026-12-27 23:51 | 1.4.575 | tryprof | bench/start6 | [52190754448](https://github.com/emarpiee/canvast/actions/runs/52190754448) | ✅ | 8 |
+| 2026-12-27 23:57 | 1.4.575 | try1 try3 | bench/start7 | [52191423445](https://github.com/emarpiee/canvast/actions/runs/52191423445) | ✅ | 96 |
+| 2026-12-28 00:14 | 1.4.575 | try3 try4 | bench/start8 | [52193459135](https://github.com/emarpiee/canvast/actions/runs/52193459135) | ✅ | 48 |
+| 2026-12-28 00:25 | 1.4.575 | try5 | bench/start9 | [52194713819](https://github.com/emarpiee/canvast/actions/runs/52194713819) | ✅ | 16 |
+| 2026-12-28 00:34 | 1.4.575 | try5 try6 | bench/start10 | [52195809535](https://github.com/emarpiee/canvast/actions/runs/52195809535) | ✅ | 48 |
