@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.580 — Typing in panels (2026-12-28)
+
+- **Fixed:** a field typed in is never made again under the keys, in every painting panel and window, the Styles panel's search and the brush pie's search: the cursor stays where it is, and the rows follow once the value is settled ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** the Library's Tags filter did not filter while typing ([The Library](MANUAL.md#the-library)).
+
+### For developers
+
+- `ui/live.ts`: `typingIn(host)` and `afterTyping(host, fn)`; `mountSettings.build()` only puts the values in place while a field in it is typed in, and builds once it settles (`openForm`'s own case from 1.4.579 removed). `ui/redraw.ts`: `keepPlace(host, draw)` split from `redraw()`. assets.spec.ts's Tags filter typed a key at a time.
+
 ## 1.4.579 — Numbers typed in painting dialogs (2026-12-28)
 
 - **Fixed:** in the painting tool's dialogs (New Document, Canvas Size, Scale and the others), a number typed a key at a time came out wrong (1234 read 4321): the rows were made again under each key and the cursor went back to the start. The field now keeps what is typed, and the other values follow when it is left or Enter is pressed ([The Painting view](MANUAL.md#the-painting-view)).
