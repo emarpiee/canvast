@@ -1026,6 +1026,8 @@ export class Painting {
       else n.tiles.set(k, this.bank.add(t));
       this.bank.release(was);
     }
+    // (changed in place: what it holds is worked out again when next asked)
+    this.tileSigs.delete(n.tiles);
     this.dirty.delete(n.id);
   }
 
@@ -2489,8 +2491,8 @@ export class Painting {
     const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
     if (!masks.some((m) => m.mask === "filter") || masks.some((m) => (m.mask !== "filter" && m.mask !== "transparency" && m.mask !== "selection") || this.stand?.id === m.id || this.held?.ids.has(m.id))) return null;
     // (what it is made from, and nothing else: a change elsewhere in the painting, which makes the rest of it again, keeps it)
-    let key = `${this.revOf(n.id)}|${this.tileIds.get(n.tiles) ?? this.tileIds.set(n.tiles, ++this.tileIdCount).get(n.tiles)}`;
-    for (const m of masks) key += `|${m.id}:${m.mask}:${this.revOf(m.id)}:${m.opacity}:${m.tiles ? (this.tileIds.get(m.tiles) ?? this.tileIds.set(m.tiles, ++this.tileIdCount).get(m.tiles)) : 0}:${JSON.stringify(m.filter ?? null)}`;
+    let key = `${this.revOf(n.id)}|${this.tilesSig(n.tiles)}`;
+    for (const m of masks) key += `|${m.id}:${m.mask}:${this.revOf(m.id)}:${m.opacity}:${m.tiles ? this.tilesSig(m.tiles) : 0}:${JSON.stringify(m.filter ?? null)}`;
     return key;
   }
   /**
@@ -2502,18 +2504,43 @@ export class Painting {
   private groupKey(n: LayerMeta): string | null {
     if (n.passThrough) return null;
     const id = (o: object | undefined): number => (o ? (this.tileIds.get(o) ?? this.tileIds.set(o, ++this.tileIdCount).get(o)!) : 0);
+    const tiles = (t: TileMap | undefined): string | 0 => (t ? this.tilesSig(t) : 0);
     // (its layers and masks, each as it shows, and nothing else: a change outside the group keeps it)
     let key = `group|${this.clipToLayer ? 1 : 0}`;
     for (const m of walk([n])) {
       if (this.stand?.id === m.id || this.held?.ids.has(m.id) || m.kind === "clone" || m.id === this.vectorEditing || (m !== n && hasEffects(m.style))) return null;
       if (m.kind === "mask" && m.mask !== "transparency" && m.mask !== "filter" && m.mask !== "selection" && m.mask !== "transform") return null;
       const img = m.kind === "file" || m.kind === "vector" ? (this.images.get(m.id) ?? undefined) : undefined;
-      key += `|${m.id}:${m.kind}:${this.revOf(m.id)}:${m.visible ? 1 : 0}:${m.opacity}:${m.blend}:${m.inherit ? 1 : 0}:${m.passThrough ? 1 : 0}:${this.peek.has(m.id) ? 1 : 0}:${m.channels?.map(Number).join("") ?? ""}:${id(m.tiles)}:${id(img)}:${m.fill ?? ""}:${m.mask ?? ""}:${JSON.stringify([m.gen ?? null, m.filter ?? null, m.transform ?? null, m.cloneAt ?? null])}`;
+      key += `|${m.id}:${m.kind}:${this.revOf(m.id)}:${m.visible ? 1 : 0}:${m.opacity}:${m.blend}:${m.inherit ? 1 : 0}:${m.passThrough ? 1 : 0}:${this.peek.has(m.id) ? 1 : 0}:${m.channels?.map(Number).join("") ?? ""}:${tiles(m.tiles)}:${id(img)}:${m.fill ?? ""}:${m.mask ?? ""}:${JSON.stringify([m.gen ?? null, m.filter ?? null, m.transform ?? null, m.cloneAt ?? null])}`;
     }
     return key;
   }
   private readonly tileIds = new WeakMap<object, number>();
   private tileIdCount = 0;
+  /**
+   * What a layer's squares hold, by the versions in them (a version is one picture, never changed): the same for a copy of its map. Undo
+   * and redo put back copies of every layer's map; told apart by which map they were, every masked layer and group was made again at each
+   * undo, redo and Clear after it, the filters run over all of them (seconds on a big painting). A map changed in place is told by the
+   * layer's revision, kept beside it in the key, as before.
+   */
+  private tilesSig(t: TileMap): string {
+    const had = this.tileSigs.get(t);
+    if (had !== undefined && had.size === t.size) return had.sig;
+    let a = 0x811c9dc5, b = 0x9e3779b9;
+    for (const [k, v] of t) {
+      for (let i = 0; i < k.length; i++) {
+        const c = k.charCodeAt(i);
+        a = Math.imul(a ^ c, 0x01000193);
+        b = Math.imul(b ^ c, 0x5bd1e995);
+      }
+      a = Math.imul(a ^ v, 0x01000193) ^ 0x3b;
+      b = Math.imul(b ^ (v * 2654435761), 0x5bd1e995) ^ (b >>> 15);
+    }
+    const sig = `${t.size}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
+    this.tileSigs.set(t, { size: t.size, sig });
+    return sig;
+  }
+  private readonly tileSigs = new WeakMap<TileMap, { size: number; sig: string }>();
   /** The kept squares of masked layers (each layer's made from one key; a square with nothing in it kept as null), the least lately used let go first. */
   private readonly masked = new Map<string, { key: string; sq: Map<string, Canvas | null>; era: number }>();
   private maskedCount = 0;
