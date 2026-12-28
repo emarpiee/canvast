@@ -1494,11 +1494,20 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     await command(p, "painting.layerPick", { layer: tm });
     await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 100, h: 100 } });
+    await p.evaluate(() => navigator.clipboard.writeText(""));
     await command(p, "painting.editCut");
     expect((await state(p)).undo).toBe("Cut");
     expect((await pixel(p, 75, 75, tm))?.[3]).toBe(0);
     expect((await pixel(p, 25, 25, tm))?.slice(0, 4)).toEqual([255, 255, 255, 255]);
-    // a picture copied in another program: a new layer in the middle, named as pasted
+    // a picture copied in another program: a new layer in the middle, named as pasted (first the cut's own copy is let land on the
+    // clipboard, so it cannot land over the other program's picture afterwards: on a slow machine it took longer than the test)
+    await p.waitForFunction(async () => {
+      try {
+        return (await navigator.clipboard.read()).some((i) => i.types.includes("image/png"));
+      } catch {
+        return false;
+      }
+    }, undefined, { timeout: 15000 });
     await p.evaluate(async () => {
       const c = document.createElement("canvas");
       (c.width = 10), (c.height = 10);

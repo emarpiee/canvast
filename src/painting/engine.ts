@@ -3862,10 +3862,15 @@ export class StrokeSession {
         y += Math.cos(d.angle) * j;
       }
     }
-    if (look.sharpness !== null && b.sharpAlign && (b.options.sharpness?.value ?? 0) > 0) {
-      // (sharpness with its outline aligned to the pixel grid: the dab pulled onto whole pixels, as the original's)
-      x = look.sharpness * Math.round(x) + (1 - look.sharpness) * x;
-      y = look.sharpness * Math.round(y) + (1 - look.sharpness) * y;
+    if (look.sharpness !== null && (b.options.sharpness?.value ?? 0) > 0) {
+      // (Sharpness pulls the dab onto whole pixels, as the original's, whatever its outline setting (that one only lines up the outline
+      // shown): the corner of its picture, which is an even number of pixels across round its middle (one pixel for a dab of 1 px or
+      // less), so a 1 px dab sits on one pixel and a 17 px one between two, as the original's)
+      const c = Math.abs(Math.cos(ds.angle)), s = Math.abs(Math.sin(ds.angle));
+      const half = (v: number): number => (v <= 1 ? 1 : 2 * Math.ceil(v / 2 - 1e-9)) / 2;
+      const hx = half(ds.w * c + ds.h * s), hy = half(ds.w * s + ds.h * c);
+      x = look.sharpness * (Math.round(x - hx) + hx) + (1 - look.sharpness) * x;
+      y = look.sharpness * (Math.round(y - hy) + hy) + (1 - look.sharpness) * y;
     }
     if (ds.w <= 0.01 || ds.h <= 0.01) return;
     const reach = (ds.shape.round ? ds.shape.hw : Math.hypot(ds.shape.hw, ds.shape.hh)) + 1;
