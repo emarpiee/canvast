@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.582 — No more stops on big paintings (2026-12-28)
+
+- **Fixed:** painting on a big painting (many layers, masks, filter layers) stopped the app now and then: wet and smear brushes for up to 7.7 s at a stroke's end (now under 0.5 s), each stroke's end and undo for most of a second (now 0.2 and 0.4 s), and the autosave for up to 2 s (now saved a little at a time). The layer thumbnails, the colour wheel and the Layers panel no longer work again after every stroke ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts/engine.ts: a stroke painted straight on the layer counts as shown when kept; the small copy for thumbnails redraws only the changed layers; the colour wheel's size from its resize observer; `writeTilesSoon` (KRA tiles a few at a time, a pause every 8 ms), masks written from their kept squares; the Layers panel's rows left alone when their markup is the same. Bench KRA (longest stop, the big "all" file): stroke end 850 → 200 ms, wet/smear 7.7 s → < 0.5 s, undo 970 → 400 ms, round-soft 500 1.9 s → 0.43 s. `scripts/bench-kra/run.mjs` `BRUSHES`.
+
 ## 1.4.581 — Open in painting from more places (2026-12-28)
 
 - **Added:** **Open in painting** is in the Library's details, a selected picture's Actions bar and right-click menu on a canvas, and on a picture in a note, besides the Library card's menu ([The Painting view](MANUAL.md#the-painting-view)).

@@ -475,6 +475,17 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     const whole = await Promise.all(near.map(([x, y]) => pixel(p, x, y)));
     expect(whole, `${near.map(String).join(" | ")}`).toEqual(stroked);
+    // the same with a brush that paints on the layer itself (smear moves the paint there): kept as its last step showed it, the picture
+    // not drawn again (a wet or smear stroke on a big file stopped the app for seconds as it ended), the same pixels as all drawn again
+    type Counts = { under: { keptAsShown: number } };
+    const counts = async (): Promise<Counts["under"]> => ((await state(p)) as unknown as Counts).under;
+    const asShownWas = (await counts()).keptAsShown;
+    await stroke(p, [[150, 548, 1], [400, 557, 1], [650, 566, 1]], { brush: "smear", size: 30 });
+    expect((await counts()).keptAsShown).toBeGreaterThan(asShownWas);
+    const smeared = await Promise.all(near.map(([x, y]) => pixel(p, x, y)));
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    expect(await Promise.all(near.map(([x, y]) => pixel(p, x, y))), `${near.map(String).join(" | ")}`).toEqual(smeared);
     // inside a group, as the original keeps a group's own picture: its layers under the painted one drawn once, then each step only the
     // painted one: the same pixels as the whole painting drawn again
     await command(p, "painting.layerPick", { layer: over });
@@ -4232,6 +4243,21 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerKind", { kind: "clone", source: inkId });
     await command(p, "painting.layerStyle", { layer: inkId, style: { colorOverlay: { on: true } } });
     await command(p, "painting.assistantsLoad", { xml: '<?xml version="1.0"?><paintingassistant><handles><handle id="0" x="100" y="100"/><handle id="1" x="300" y="120"/><handle id="2" x="200" y="200"/></handles><assistants><assistant type="ruler" useCustomColor="0" customColor="176,176,176,255"><handles><handle ref="0"/><handle ref="1"/></handles></assistant><assistant type="vanishing point" useCustomColor="0" customColor="176,176,176,255"><handles><handle ref="2"/></handles></assistant></assistants></paintingassistant>' });
+    // (a transparency mask on Ink, from a selection: written from its kept squares, a few at a time, as the original's selection, and
+    // read back the same)
+    await command(p, "painting.layerPick", { layer: inkId });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 380, y: 280, w: 60, h: 50 } });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    await command(p, "painting.selectNone");
+    const shades = async (): Promise<number[]> => {
+      const mask = (await state(p)).layers.find((l) => l.name === "Ink")!.masks![0]!.id;
+      return Promise.all([[400, 300], [430, 320], [370, 300], [200, 100]].map(async ([x, y]) => {
+        const [r, g, b, a] = (await pixel(p, x!, y!, mask))!;
+        return Math.round((r! * 0.299 + g! * 0.587 + b! * 0.114) * (a! / 255));
+      }));
+    };
+    const masked = await shades();
+    expect(new Set(masked).size).toBeGreaterThan(1);
     await command(p, "painting.saveAs", { name: "Night inks.kra" });
     await expect.poll(names).toContain("Night inks.kra");
     const kra = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Night inks.kra")!;
@@ -4273,6 +4299,7 @@ test.describe("the Painting view", () => {
     expect(k.layers.slice(3).map((l) => l.kind)).toEqual(["fill", "filter", "clone"]);
     expect(((k as unknown as { assistants: { list: Array<{ kind: string }> } }).assistants.list).map((a) => a.kind)).toEqual(["ruler", "vanishingPoint"]);
     expect((await pixel(p, 400, 300, k.layers[2]!.id))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    expect(await shades()).toEqual(masked);
     // Sessions, as the original's Session Manager: the open paintings kept under a name; Switch To closes the paintings and opens the
     // session's; New, Rename and Delete in its window
     await command(p, "painting.sessionSave", { name: "Night work" });
@@ -6835,6 +6862,38 @@ test.describe("the Painting view", () => {
     await expect(ticks).toHaveCount(0);
     // kept with the workspace
     expect(JSON.parse((await p.evaluate(() => window.__canvastDebug.getSetting("painting.prefs"))) as string).layers).toMatchObject({ thumb: 60, indent: 100, info: "simple", checkboxes: false });
+    // a group's small picture follows a stroke inside it from the small copy it was drawn from, only the layer painted drawn small again
+    // there (the whole copy made again at every stroke stopped a big file's app as each stroke ended): no new copy, and the same pixels
+    // as a copy made again
+    const smallMade = async (): Promise<number> => ((await state(p)) as unknown as { under: { smallMade: number } }).under.smallMade;
+    const thumbOf = (id: string): Promise<string | null> => p.evaluate((id) => {
+      const c = document.querySelector<HTMLCanvasElement>(`[data-thumb="${id}"] canvas`);
+      return c ? Array.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data).join() : null;
+    }, id);
+    const inside = (await state(p)).active;
+    await command(p, "painting.layerGroup");
+    const grp = (await state(p)).layers.find((l) => l.id === inside)!.parent!;
+    await command(p, "painting.layerPick", { layer: inside });
+    // (a first stroke and its picture: the copy made for the group)
+    await expect.poll(() => thumbOf(grp)).not.toBeNull();
+    const t0 = await thumbOf(grp);
+    await stroke(p, [[260, 300, 1], [540, 330, 1]]);
+    await expect.poll(() => thumbOf(grp)).not.toBe(t0);
+    const t1 = await thumbOf(grp), made = await smallMade();
+    // (the rows themselves left as they are by a stroke, not made again: laid out again at every stroke, a big file's many rows stopped
+    // the app)
+    await p.evaluate(() => void ((document.querySelector(".pt-layer") as unknown as { kept?: number }).kept = 1));
+    await stroke(p, [[260, 360, 1], [540, 340, 1]]);
+    await expect.poll(() => thumbOf(grp)).not.toBe(t1);
+    expect(await smallMade()).toBe(made);
+    expect(await p.evaluate(() => (document.querySelector(".pt-layer") as unknown as { kept?: number }).kept)).toBe(1);
+    const followed = await thumbOf(grp);
+    // (the layer hidden and shown again: the copy made again, the group's picture drawn from it)
+    await command(p, "painting.layerSet", { layer: inside, visible: false });
+    await expect.poll(() => thumbOf(grp)).not.toBe(followed);
+    await command(p, "painting.layerSet", { layer: inside, visible: true });
+    await expect.poll(() => thumbOf(grp)).toBe(followed);
+    expect(await smallMade()).toBeGreaterThan(made);
   });
 });
 

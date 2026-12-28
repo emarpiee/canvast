@@ -192,11 +192,22 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     return out;
   }
 
+  /**
+   * The markup a part was last given: given the same again, it is left as it is (its rows, their pictures and what is focused in them).
+   * Drawn again after every stroke, the rows of a painting of many layers made the browser lay out the whole panel again each time, a
+   * quarter of a second on a big file.
+   */
+  const given = new WeakMap<Element, string>();
+  const put = (e: Element, html: string): void => {
+    if (given.get(e) === html) return;
+    given.set(e, html);
+    e.innerHTML = html;
+  };
   function draw(): void {
     const el = c.el, p = c.painting();
     if (!p) {
       el.replaceChildren();
-      c.bar.innerHTML = "";
+      put(c.bar, "");
       c.bar.hidden = true;
       return;
     }
@@ -253,18 +264,18 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     } else propRows.sync();
     findEl.hidden = !(showFilter || find || labels.size);
     findEl.className = "pt-layer-find";
-    findEl.innerHTML = findEl.hidden ? "" : `<span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}">`;
-    restEl.innerHTML = `
-      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${p.showGlobalSelection ? selectionRow(p) : ""}${c.rootShown() ? rootRow() : ""}${shownRows.map(row).join("")}</ul>`;
+    put(findEl, findEl.hidden ? "" : `<span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}">`);
+    put(restEl, `
+      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${p.showGlobalSelection ? selectionRow(p) : ""}${c.rootShown() ? rootRow() : ""}${shownRows.map(row).join("")}</ul>`);
     // (the action bar, as the original's bottom row: Add with its menu, Duplicate, Move down, Move up, Properties with its menu, and Delete at the far end)
     c.bar.hidden = false;
-    c.bar.innerHTML = `<button type="button" class="pt-btn" data-run="layerNew" aria-label="Add new layer or mask" title="Add new layer or mask (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>
+    put(c.bar, `<button type="button" class="pt-btn" data-run="layerNew" aria-label="Add new layer or mask" title="Add new layer or mask (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>
       <button type="button" class="pt-btn" data-run="layerDuplicate" aria-label="Duplicate layer or mask" title="Duplicate layer or mask (Ctrl+J)">${I("copyPlus")}</button>
       <button type="button" class="pt-btn" data-run="layerDown" aria-label="Move layer or mask down" title="Move layer or mask down (Ctrl+PgDown)">${I("arrowDown")}</button>
       <button type="button" class="pt-btn" data-run="layerUp" aria-label="Move layer or mask up" title="Move layer or mask up (Ctrl+PgUp)">${I("arrowUp")}</button>
       <button type="button" class="pt-btn" data-run="layerProperties" aria-label="View or change the layer properties" title="View or change the layer properties (F3)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-op-menu aria-label="What can be done to the layer" title="What can be done to the layer">${I("chevronDown")}</button>
-      <button type="button" class="pt-btn pt-push" data-run="layerDelete" aria-label="Delete the layer or mask" title="Delete the layer or mask (Shift+Delete)">${I("trash")}</button>`;
-    c.tools.innerHTML = `<button type="button" class="layer-btn" data-layer-checkpoints aria-pressed="${look.checkpoints}" aria-label="Checkpoints" title="Show the picked layer's checkpoints under the layers">${I("folderClock")}</button><button type="button" class="layer-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button><button type="button" class="layer-btn" data-config-menu aria-haspopup="menu" aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>`;
+      <button type="button" class="pt-btn pt-push" data-run="layerDelete" aria-label="Delete the layer or mask" title="Delete the layer or mask (Shift+Delete)">${I("trash")}</button>`);
+    put(c.tools, `<button type="button" class="layer-btn" data-layer-checkpoints aria-pressed="${look.checkpoints}" aria-label="Checkpoints" title="Show the picked layer's checkpoints under the layers">${I("folderClock")}</button><button type="button" class="layer-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button><button type="button" class="layer-btn" data-config-menu aria-haspopup="menu" aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>`);
     thumbs();
     el.querySelector<HTMLInputElement>("[data-rename]")?.focus();
     el.querySelector<HTMLInputElement>("[data-rename]")?.select();

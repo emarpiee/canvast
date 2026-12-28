@@ -155,8 +155,11 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
     return st().inverse ? 1 - s : s;
   };
   /** The areas, as the original lays them: the strip at the left, the wheel the largest square beside it. */
+  // (its size as last laid out, kept by the observer below: read in a draw, after the panels' changes, it made the browser lay out the
+  // whole app at once, a quarter of a second after each stroke on a big file)
+  const box = { w: 0, h: 0 };
   const areas = (): { w: number; h: number; strip: number; wheel: { x: number; y: number; size: number } } => {
-    const w = cv.clientWidth, h = cv.clientHeight, size0 = Math.min(w, h), strip = Math.trunc(size0 * (st().numbers ? 0.25 : 0.075));
+    const { w, h } = box, size0 = Math.min(w, h), strip = Math.trunc(size0 * (st().numbers ? 0.25 : 0.075));
     const ww = w - strip, size = Math.min(ww, h);
     return { w, h, strip, wheel: { x: Math.trunc((ww - size) / 2) + strip, y: Math.trunc((h - size) / 2), size } };
   };
@@ -185,7 +188,7 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
 
   function draw(): void {
     syncBar();
-    if (!cv.isConnected || cv.clientWidth === 0) return;
+    if (!cv.isConnected || box.w === 0) return;
     syncFg();
     const gm = c.gamut(), maskOn = gm.on && !!gm.mask;
     const dpr = window.devicePixelRatio || 1, A = areas();
@@ -293,7 +296,7 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
   /** The value strip: the colour at each value step (or smooth), the step taken outlined, the foreground's value marked; with numbers,
    *  a grey scale with each step's darkness in % beside it. */
   function drawStrip(g: CanvasRenderingContext2D, w: number, h: number): void {
-    const s = st(), pen = Math.min(cv.clientWidth, cv.clientHeight) / 200, penSmall = pen / 1.2, left = s.numbers ? 0.6 * w : 0, cw = s.numbers ? 0.4 * w : w;
+    const s = st(), pen = Math.min(box.w, box.h) / 200, penSmall = pen / 1.2, left = s.numbers ? 0.6 * w : 0, cw = s.numbers ? 0.4 * w : w;
     if (s.lights > 1) {
       for (let i = 0; i < s.lights; i++) {
         const t1 = (i / s.lights) * h, t2 = ((i + 1) / s.lights) * h, l = 1 - i / (s.lights - 1);
@@ -418,7 +421,8 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
   cv.addEventListener("pointercancel", () => ((press = null), draw()));
   // view-state: (the right button picks the background colour here, not a menu)
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
-  new ResizeObserver(() => draw()).observe(cv);
+  // (laid out already when it calls: its size read here costs nothing)
+  new ResizeObserver(() => ((box.w = cv.clientWidth), (box.h = cv.clientHeight), draw())).observe(cv);
 
   // ---- the two settings menus, as the original's popups
   const wheelRows = (): PaintMenuRow[] => {

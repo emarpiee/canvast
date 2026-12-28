@@ -1085,6 +1085,7 @@ export class Painting {
     // (a stroke kept just as its last step showed it, its layer the only one changed: the picture is already what it now is, drawn from
     // the stroke's sheet as the layer will be; drawn again, a long stroke on a big file stopped the app as it ended)
     if (shown && !changed && box && painted.length === 1 && painted[0] === shown.id && box.x0 >= shown.box.x0 && box.y0 >= shown.box.y0 && box.x1 <= shown.box.x1 && box.y1 <= shown.box.y1) {
+      this.keptAsShown++;
       this.onChange(this.grown(box, this.readersOf(shown.id)));
       if (!this.stand) this.warmUnder();
     } else this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
@@ -1092,8 +1093,10 @@ export class Painting {
     this.trimPics();
     return out;
   }
-  /** A stroke just ended, all of it shown from its sheet over its layer (`StrokeSession.end`): the layer and the box shown. */
+  /** A stroke just ended, all of it shown from its sheet over its layer or on the layer itself (`StrokeSession.end`): the layer and the box shown. */
   shownStroke: { id: string; box: Box } | null = null;
+  /** How many strokes were kept as their last step showed them, the picture not drawn again (for tests). */
+  keptAsShown = 0;
   /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
   private look(): string {
     // (a layer's squares are its pixels, not its look; whether it has pixels of its own is: a fill or filter layer painted on shows less)
@@ -1341,6 +1344,10 @@ export class Painting {
     }
     return out;
   }
+  /** Whether a layer or mask has a whole picture to read (`pictureOf`), without making it. */
+  hasPicture(id: string): boolean {
+    return !!this.canvases.peek(id) || (this.canvases.isCold(id) && !!this.find(id)?.node.tiles);
+  }
   /** A layer's or mask's whole picture to read (saving it): the one there, or one made from its squares for the moment, not kept. */
   pictureOf(id: string): Canvas | undefined {
     return this.canvases.peek(id) ?? (this.canvases.isCold(id) ? this.buildPic(id) : undefined);
@@ -1571,17 +1578,49 @@ export class Painting {
    */
   layerPictureSmall(id: string, k: number): Canvas {
     const W = Math.max(1, Math.round(this.width * k)), H = Math.max(1, Math.round(this.height * k));
-    let revs = 0;
-    for (const n of walk(this.nodes)) revs += this.revOf(n.id);
-    const key = `${W}x${H}|${this.epoch}|${revs}|${this.images.size}`;
-    if (this.small?.key !== key) {
+    const key = `${W}x${H}|${this.epoch}|${this.images.size}`;
+    if (this.small?.key !== key || !this.smallFollows(this.small)) {
       this.small?.p.dispose();
-      const p = this.smallCopy(W, H);
-      this.small = { key, p };
+      const revs = new Map<string, number>();
+      for (const n of walk(this.nodes)) revs.set(n.id, this.revOf(n.id));
+      this.small = { key, p: this.smallCopy(W, H), revs };
+      this.smallMade++;
     }
     return this.small.p.layerPicture(id);
   }
-  private small: { key: string; p: Painting } | null = null;
+  /** The layers' small copy (thumbnails) and each layer's revision it was made at. */
+  private small: { key: string; p: Painting; revs: Map<string, number> } | null = null;
+  /** How many small copies of the whole painting were made for the layers' pictures (for tests). */
+  smallMade = 0;
+  /**
+   * The small copy brought up to date where only pixel layers' pixels changed since: each of those drawn small again into its own
+   * canvas there, as the copy was made (`drawSmall` on a clear canvas: the same pixels as a copy made now), the rest kept. False when
+   * anything else changed (a layer of another kind, one added or gone): then it is made again. Made again at every stroke, every
+   * layer of a big file drawn small, it stopped the app for half a second as each stroke ended and now and then while painting.
+   */
+  private smallFollows(s: NonNullable<Painting["small"]>): boolean {
+    if (s.p.disposed) return false;
+    const changed: LayerMeta[] = [];
+    let n = 0;
+    for (const m of walk(this.nodes)) {
+      n++;
+      const was = s.revs.get(m.id);
+      if (was === undefined) return false;
+      if (was === this.revOf(m.id)) continue;
+      if (!m.tiles || !s.p.canvases.peek(m.id)) return false;
+      changed.push(m);
+    }
+    if (n !== s.revs.size) return false;
+    const kx = s.p.width / this.width, full = { x0: 0, y0: 0, x1: s.p.width, y1: s.p.height };
+    for (const m of changed) {
+      const c = s.p.canvases.get(m.id)!, x = ctxOf(c);
+      x.clearRect(0, 0, c.width, c.height);
+      this.drawSmall(m.id, x, kx);
+      s.p.touched(m.id, full);
+      s.revs.set(m.id, this.revOf(m.id));
+    }
+    return true;
+  }
   /** A copy of the painting `W` × `H` (smaller): its pixel layers drawn small from their squares, pictures, clones and moves scaled. */
   private smallCopy(W: number, H: number, later = false): Painting {
     const kx = W / this.width, ky = H / this.height;
@@ -4987,8 +5026,10 @@ export class StrokeSession {
     this.present();
     this.writeLayer();
     if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
-    // (shown from its sheet, as its layer now is: the change that keeps it need not draw the picture again)
-    this.p.shownStroke = this.box && !this.onLayer && this.layer !== SELECTION_NODE && this.buf ? { id: this.layer.id, box: { x0: Math.floor(this.box.x0 / TILE) * TILE, y0: Math.floor(this.box.y0 / TILE) * TILE, x1: Math.ceil(this.box.x1 / TILE) * TILE, y1: Math.ceil(this.box.y1 / TILE) * TILE } } : null;
+    // (shown from its sheet, as its layer now is, or painted on the layer itself with each box shown as it was painted (`present` above
+    // showed the rest): the change that keeps it need not draw the picture again; a wet or smear stroke on a big file stopped the app
+    // for seconds as it ended, every layer drawn again over its whole box)
+    this.p.shownStroke = this.box && this.layer !== SELECTION_NODE && (this.onLayer || this.buf) ? { id: this.layer.id, box: { x0: Math.floor(this.box.x0 / TILE) * TILE, y0: Math.floor(this.box.y0 / TILE) * TILE, x1: Math.ceil(this.box.x1 / TILE) * TILE, y1: Math.ceil(this.box.y1 / TILE) * TILE } } : null;
     this.p.standIn(null);
     this.wipe();
     if (this.layer === SELECTION_NODE) this.p.endSelectionStroke(true);
