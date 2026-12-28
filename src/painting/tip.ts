@@ -389,8 +389,9 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     const centre = (2.5 * (6761 * fade - 10000)) / (Math.SQRT2 * 6761 * fade), alpha = 1 / (2 * erf(centre));
     const dist = (Math.SQRT2 * 12500) / ((6761 * fade * w) / 2), yc = 1 / ratio;
     const base = (d: number): number => clamp01(alpha * (erf(d * dist + centre) - erf(d * dist - centre)));
-    // (the bell read from a table by distance; the last pixel fades to nothing)
-    const steps = 8, n = Math.ceil(hw * steps) + 2, lut = new Float32Array(n);
+    // (the bell read from a table by distance; the last pixel fades to nothing. A small tip's table is finer: its bell can drop from
+    // full to nothing within a pixel (a 1 px Pixel Art tip), which the original works out exactly at each pixel)
+    const steps = Math.max(8, Math.min(512, Math.ceil(256 / Math.max(hw, 1e-3)))), n = Math.ceil(hw * steps) + 2, lut = new Float32Array(n);
     for (let i = 0; i < n; i++) lut[i] = base(i / steps);
     const start = Math.max(0, hw - 1), startValue = 1 - base(start), coeff = (1 - startValue) / Math.max(1e-6, hw - start);
     native = { kind: 3, p: [hw, yc, steps, n, start, startValue, coeff, t.antialias ? 1 : 0], table: lut };

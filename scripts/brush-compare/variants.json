@@ -114,31 +114,24 @@
     }
   },
   {
-    "from": "u)_Pixel_Art.kpp",
-    "name": "v_Pixel_Art_no-sharp.kpp",
+    "from": "u)_Pixel_Art_Fill.kpp",
+    "name": "v_Pixel_Art_Fill_thr0.kpp",
     "set": {
-      "PressureSharpness": "false"
-    }
-  },
-  {
-    "from": "u)_Pixel_Art.kpp",
-    "name": "v_Pixel_Art_sharp-flat.kpp",
-    "set": {
-      "SharpnessUseCurve": "false"
+      "Sharpness/threshold": "0"
     }
   },
   {
     "from": "u)_Pixel_Art_Fill.kpp",
-    "name": "v_Pixel_Art_Fill_no-sharp.kpp",
+    "name": "v_Pixel_Art_Fill_soft40.kpp",
     "set": {
-      "PressureSharpness": "false"
+      "Sharpness/softness": "40"
     }
   },
   {
-    "from": "u)_Pixel_Art_Dithering.kpp",
-    "name": "v_Pixel_Art_Dithering_no-sharp.kpp",
+    "from": "u)_Pixel_Art_Fill.kpp",
+    "name": "v_Pixel_Art_Fill_soft0.kpp",
     "set": {
-      "PressureSharpness": "false"
+      "Sharpness/softness": "0"
     }
   }
 ]
