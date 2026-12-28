@@ -501,10 +501,14 @@ test.describe("the Painting view", () => {
       return c ? Array.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data).join() : null;
     }, id);
     const inside = (await state(p)).active, grp = (await state(p)).layers.find((l) => l.id === inside)!.parent!;
+    // (a first stroke and its picture: the copy may be made again for the layers' look changed above)
     await expect.poll(() => thumbOf(grp)).not.toBeNull();
-    const t0 = await thumbOf(grp), made = (await counts()).smallMade;
+    const t0 = await thumbOf(grp);
     await stroke(p, [[260, 300, 1], [540, 330, 1]]);
     await expect.poll(() => thumbOf(grp)).not.toBe(t0);
+    const t1 = await thumbOf(grp), made = (await counts()).smallMade;
+    await stroke(p, [[260, 360, 1], [540, 340, 1]]);
+    await expect.poll(() => thumbOf(grp)).not.toBe(t1);
     expect((await counts()).smallMade).toBe(made);
     const followed = await thumbOf(grp);
     // (the layer hidden and shown again: the copy made again, the group's picture drawn from it)
