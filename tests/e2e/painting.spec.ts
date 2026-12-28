@@ -314,7 +314,7 @@ test.describe("the Painting view", () => {
     // own wait: each stroke after the first previewed from its first point (begun only once behind the pen, each began late)
     {
       const read = (): Promise<{ previews: number; previewCopies: number; previewLate: number }> => p.evaluate(() => window.__canvastDebug.painting() as unknown as { previews: number; previewCopies: number; previewLate: number });
-      const zoomWas = (await state(p)).pose.zoom;
+      const poseWas = (await state(p)).pose;
       // (the copy is half the painting's size: the view at most half a screen pixel a painting's pixel)
       while ((await state(p)).pose.zoom * (await p.evaluate(() => window.devicePixelRatio)) > 0.5) await command(p, "painting.zoomOut");
       await p.evaluate(() => void delete (globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs);
@@ -357,7 +357,13 @@ test.describe("the Painting view", () => {
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
       await command(p, "painting.size", { px: 270 });
       await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
-      while ((await state(p)).pose.zoom < zoomWas) await command(p, "painting.zoomIn");
+      // (the view as it was, exactly, as the painting opened: stepped back in round the pointer, the view went past its zoom and away
+      // from its middle, and the later presses fell outside the stage, under the touch controls where they show; within a hundredth of a
+      // pixel, the view's middle found again through its zoom)
+      await command(p, "painting.viewZoom", { fit: "page" });
+      await command(p, "painting.viewZoom", { percent: 100 });
+      const viewNow = (await state(p)).pose;
+      for (const k of ["zoom", "cx", "cy"] as const) expect(viewNow[k], k).toBeCloseTo(poseWas[k], 2);
     }
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
@@ -435,11 +441,14 @@ test.describe("the Painting view", () => {
     const over = (await state(p)).active;
     const kept = async (): Promise<{ ready: boolean; used: number; inner: number }> => ((await state(p)) as unknown as { under: { ready: boolean; used: number; inner: number } }).under;
     await expect.poll(async () => (await kept()).ready).toBe(true);
-    const used = (await kept()).used, e = await screenOf(p, 200, 400), f = await screenOf(p, 600, 420);
+    const used = (await kept()).used, keptWas = (await state(p)).strokes, e = await screenOf(p, 200, 400), f = await screenOf(p, 600, 420);
     await p.mouse.move(e.x, e.y);
     await p.mouse.down();
     await p.mouse.move(f.x, f.y, { steps: 8 });
     await p.mouse.up();
+    // (kept once all painted: with a preview showing it, as at a finer view, the stroke in full goes on a short part of each frame and is
+    // shown only then, seconds after on a slow machine; the preview's place is made again from the kept picture too)
+    await expect.poll(async () => (await state(p)).strokes, { timeout: 60000 }).toBe(keptWas + 1);
     expect((await kept()).used).toBeGreaterThan(used);
     const spots = [[300, 405], [400, 410], [500, 415], [400, 300], [400, 500]] as const;
     const before = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
@@ -6325,6 +6334,17 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await lines()).n).toBeGreaterThan(20);
     expect(await tint()).toBe("255,0,255");
     const round = (await lines()).n;
+    // the outline's sheets only as big as the outline, and a move of the pointer draws only them again, not the sheet over the painting
+    // (both as big as the view, redrawn at every move, a still brush hovering kept the processor busy)
+    const sheet = await p.locator(".pt-outline.is-tint").evaluate((c: HTMLCanvasElement) => [c.width, c.parentElement!.clientWidth * devicePixelRatio]);
+    expect(sheet[0]).toBeLessThan(sheet[1]! / 2);
+    const drawnNow = async (): Promise<{ overs: number; pointers: number }> => ((await state(p)) as unknown as { drawn: { overs: number; pointers: number } }).drawn;
+    const drawnWas = await drawnNow();
+    await p.mouse.move(at.x + 24, at.y + 6, { steps: 4 });
+    await p.mouse.move(at.x, at.y, { steps: 4 });
+    await expect.poll(async () => (await drawnNow()).pointers).toBeGreaterThan(drawnWas.pointers);
+    expect((await drawnNow()).overs).toBe(drawnWas.overs);
+    await expect.poll(async () => (await lines()).n).toBe(round);
     // the icons: an arrow, the tool's own icon, and the small ones drawn here
     await set("painting.cursorShape", "arrow");
     await expect.poll(cursor).toBe("default");

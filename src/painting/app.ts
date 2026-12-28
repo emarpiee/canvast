@@ -1240,7 +1240,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const outA = document.createElement("canvas"), outB = document.createElement("canvas");
   outA.className = "pt-outline is-inverse";
   outB.className = "pt-outline is-tint";
-  for (const c of [outA, outB]) c.setAttribute("aria-hidden", "true");
+  // (as big as the outline and moved with it, hidden when there is none: as big as the view, every move of the pointer blended the whole
+  // view again with them, the processor kept busy by a still brush hovering)
+  for (const c of [outA, outB]) c.setAttribute("aria-hidden", "true"), (c.hidden = true);
   over.after(outA, outB);
   const oa = outA.getContext("2d")!, ob = outB.getContext("2d")!;
   // the grid, the guides, the pixel grid and the rulers (src/painting/guides-view.ts)
@@ -3688,9 +3690,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  each layer, cut out once (each step draws that part where it is now: never the whole layer copied again). */
   let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
-  let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
+  let need: { base: "all" | Box | null; over: boolean; /** only what follows the pointer: the brush outline and the rulers' marks */ pointer?: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
-  const drawn = { frames: 0, ms: 0, overs: 0, overMs: 0 };
+  const drawn = { frames: 0, ms: 0, overs: 0, overMs: 0, /** frames that drew only what follows the pointer */ pointers: 0 };
   const schedule = (): void => {
     if (frame || !shown) return;
     frame = requestAnimationFrame(() => {
@@ -3708,6 +3710,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         paintOver();
         drawn.overs++;
         drawn.overMs += performance.now() - t0;
+      } else if (n.pointer) {
+        guidesView.rulers(cursor);
+        drawOutline();
+        drawn.pointers++;
       }
     });
   };
@@ -3719,6 +3725,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** Draw only what is over the painting again (the pointer moved, the ants march). */
   const redrawOver = (): void => {
     need.over = true;
+    schedule();
+  };
+  /** Draw again only what follows the pointer, where nothing else over the painting does: the sheet over it is left as it is (drawn again
+   *  whole at every move of a brush, as big as the view, the processor was kept busy by the pointer alone). */
+  const redrawPointer = (): void => {
+    if (!OUTLINE_TOOLS.has(tool) || tf || (painting && (painting.assists.list.length || assistTool.making))) return redrawOver();
+    need.pointer = true;
     schedule();
   };
   /** Draw again the part of the painting in a box (a stroke's dabs). */
@@ -3734,7 +3747,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       surface.height = h;
       need.base = "all";
     }
-    for (const c of [over, outA, outB])
+    for (const c of [over])
       if (c.width !== w || c.height !== h) {
         c.width = w;
         c.height = h;
@@ -4371,9 +4384,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  dab paints while painting (Use effective outline size), else the brush's own. */
   function drawOutline(): void {
     const dpr = window.devicePixelRatio || 1;
-    for (const x of [oa, ob]) {
-      x.setTransform(1, 0, 0, 1, 0, 0);
-      x.clearRect(0, 0, outA.width, outA.height);
+    if (!outA.hidden) {
+      for (const x of [oa, ob]) {
+        x.setTransform(1, 0, 0, 1, 0, 0);
+        x.clearRect(0, 0, outA.width, outA.height);
+      }
+      outA.hidden = outB.hidden = true;
     }
     placeCursor();
     // (a quick pick held or the keys for it down: the pipette alone, never the brush's outline)
@@ -4409,8 +4425,28 @@ export function createPainting(host: PaintingHost): PaintingApp {
       shown.moveTo(cursor.x - 7, cursor.y);
       shown.lineTo(cursor.x + 7, cursor.y);
     }
+    // (its sheets where it is, in the view's pixels: round the tip's widest reach (and the lean's mark), a pixel more for the line, inside
+    // the view)
+    const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
+    const reach = (Math.max(Math.hypot(edge.w, edge.h) / 2, set.shape === "tilt" && !patch ? Math.max(edge.w * 0.5, 50) : 0, full / 2) * pose.zoom + 9) * dpr;
+    const x0 = clamp(Math.floor(cursor.x * dpr - reach), 0, W), y0 = clamp(Math.floor(cursor.y * dpr - reach), 0, H);
+    const x1 = clamp(Math.ceil(cursor.x * dpr + reach), 0, W), y1 = clamp(Math.ceil(cursor.y * dpr + reach), 0, H);
+    if (x1 <= x0 || y1 <= y0) return;
+    // (made bigger only, in steps, or smaller once far too big: never made again at every move)
+    const grow = (have: number, need: number): number => (have < need || have > 4 * need + 256 ? Math.ceil(need / 64) * 64 : have);
+    const cw = grow(outA.width, x1 - x0), ch = grow(outA.height, y1 - y0);
+    for (const c of [outA, outB]) {
+      if (c.width !== cw || c.height !== ch) {
+        c.width = cw;
+        c.height = ch;
+        c.style.width = `${cw / dpr}px`;
+        c.style.height = `${ch / dpr}px`;
+      }
+      c.style.transform = `translate(${x0 / dpr}px, ${y0 / dpr}px)`;
+      c.hidden = false;
+    }
     for (const [x, colour] of [[oa, "#ffffff"], [ob, set.colour]] as const) {
-      x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      x.setTransform(dpr, 0, 0, dpr, -x0, -y0);
       x.lineWidth = 1;
       x.strokeStyle = colour;
       x.stroke(shown);
@@ -5984,9 +6020,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const was = l.preBox;
     turns.splice(turns.indexOf(l), 1);
     dropPreview(l);
+    // (made again while the stroke still stands in for its layer: only its layer and those over it drawn there, the rest from what is
+    // kept under it; made again once it was kept, every layer was drawn there)
+    if (was) l.s.showIn(was);
     const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
     host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}), ...(l.dyna ? { dynamic: true } : {}) });
-    if (was) painting?.recompose(was);
+    // (its command did not keep it: the picture made again there as it is)
+    if (was && lifted?.token === l.token) painting?.recompose(was);
     runAfter(l);
     nextTurn();
   }
@@ -6619,7 +6659,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         placeCursor();
       }
     }
-    redrawOver();
+    redrawPointer();
     if (live) moveStroke(e);
   });
   /** A held quick pick let go: its colour taken (into the second colour with the right button). */

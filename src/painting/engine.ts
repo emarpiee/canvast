@@ -3526,6 +3526,14 @@ export class StrokeSession {
     if (all) this.p.recompose(all, false, this.layer.id);
     return px;
   }
+  /**
+   * The picture made again in `box` as the stroke shows it now, all it painted shown first: from what is kept under its layer, as its
+   * own steps are (a preview's place made again once the stroke was kept drew every layer there again).
+   */
+  showIn(box: Box): void {
+    this.present();
+    this.p.recompose(box, false, this.layer.id);
+  }
   /** Whether painted pixels wait to be shown (`present`). */
   get unseen(): boolean {
     return this.unshown.size > 0 || this.shapeDue;

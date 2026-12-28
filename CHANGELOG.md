@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.578 — Painting and hovering use less of the processor (2026-12-28)
+
+- **Fixed:** in the painting tool, the computer worked hard while the brush only hovered: every move of the pointer drew the sheet over the painting and the brush outline's two sheets again, each as big as the view, and blended the whole view with them. The outline's sheets are now only as big as the outline, and a move draws only them ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** after a big brush's stroke shown by its quick preview, the place of the preview was drawn again with every layer; it is now drawn from the picture kept under the painted layer, as the stroke's own steps are ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts: `redrawPointer` (outline tools with no assistant or transform: only `drawOutline` and the rulers, counted in `drawn.pointers`) at the end of the surface's pointermove in place of `redrawOver`; `.pt-outline` sheets sized to the outline's reach (grown in 64 px steps, moved by `transform`, `hidden` when none). keepStroke: the preview's box made again by `StrokeSession.showIn` while the stroke still stands in (kept under-picture), the plain `recompose` only when the command did not keep it. painting.spec.ts:178: the view put back exactly (fit, then 100 %, its zoom and middle checked) after the preview strokes, which zoomed out and back in round the pointer and left the view past its zoom and off its middle: in chromium-dpr2 (touch, so the touch controls show) the later presses landed on the touch controls and no stroke began (the 1.4.576 `under.used` failure); the kept under-picture check waits for the stroke to be kept. The cursor test (:6271) checks the outline sheet's size and that a hover draws no `over` frame.
+- Bench paint (desktop, no GPU, A4 300 dpi, % of one core, 1.4.576 → 1.4.578, two rounds): painting a soft 13 px brush ~102 → ~71, 300 px ~119 → ~98, 1000 px ~165 → ~149; hovering over the painting with 1, 300 and 1000 px ~95 → ~55, outside it ~94 → ~60 (the compositor's share ~65 → ~22). Frames and pen-up the same.
 ## 1.4.577 — Eyedropper and start page fixes (2026-12-28)
 
 - **Fixed:** in the painting tool, the quick colour pick (`Ctrl`) showed the brush's outline over the picker; it now shows the picker alone ([The Painting view](MANUAL.md#the-painting-view)).
