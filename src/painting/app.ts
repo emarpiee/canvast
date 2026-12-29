@@ -4455,12 +4455,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const c = document.createElement("canvas"), hot = side / 2;
         c.width = c.height = Math.round(side * dpr);
         const x = c.getContext("2d")!;
-        x.setTransform(dpr, 0, 0, dpr, (hot - cursor.x) * dpr, (hot - cursor.y) * dpr);
+        // (drawn round its middle, not where the pointer is: the same picture wherever it is made, to the last pixel)
+        const pic = new Path2D();
+        if (across < 1) pic.ellipse(hot, hot, 0.5, 0.5, 0, 0, Math.PI * 2);
+        else pic.addPath(path, new DOMMatrix().translate(hot, hot).multiply(new DOMMatrix([m.a, m.b, m.c, m.d, 0, 0])).rotate((turn * 180) / Math.PI));
+        x.setTransform(dpr, 0, 0, dpr, 0, 0);
         for (const [colour, width] of lines) {
           x.lineWidth = width;
           x.lineJoin = "round";
           x.strokeStyle = colour;
-          x.stroke(shown);
+          x.stroke(pic);
         }
         const url = c.toDataURL("image/png");
         css = dpr === 1 ? `url("${url}") ${hot} ${hot}, crosshair` : `image-set(url("${url}") ${dpr}x) ${hot} ${hot}, crosshair`;
