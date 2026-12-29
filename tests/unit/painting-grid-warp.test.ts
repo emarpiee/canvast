@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cageMap, gridCoords, gridWarp, insidePoly, warpCells, liquifyDab, liquifyGrid, liquifyMap, liquifyMoved, warpFnAt, warpGrid, warpPoint, warpStep, type Pt } from "../../src/painting/grid-warp";
+import { cageMap, cellsBox, gridCells, gridCoords, gridWarp, insidePoly, warpCells, liquifyDab, liquifyGrid, liquifyMap, liquifyMoved, warpFnAt, warpGrid, warpPoint, warpStep, type Pt } from "../../src/painting/grid-warp";
 
 describe("the shared grid warp", () => {
   it("lays its places as the original's: the start, each multiple of the step, the end", () => {
@@ -16,6 +16,26 @@ describe("the shared grid warp", () => {
     gridWarp(src, w, h, { x0: 0, y0: 0, x1: w, y1: h }, (x, y) => [x + 5, y + 3], 8, moved);
     expect([...moved.slice(((3 + 4) * w + 5 + 4) * 4, ((3 + 4) * w + 5 + 4) * 4 + 4)]).toEqual([200, 50, 10, 255]);
     expect(moved[(5 * w + 5) * 4 + 3]).toBe(0);
+  });
+  it("draws only where its cells land, into that part alone, to the same bytes as the whole picture (a transform's preview)", () => {
+    const w = 64, h = 48, src = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < src.length; i++) src[i] = i % 4 === 3 ? ((i * 7) % 5 ? 255 : (i * 13) & 255) : (i * 37 + (i >> 6)) & 255;
+    for (const [fn, inside] of [
+      [(x: number, y: number): Pt => [x + 14 * Math.sin(y / 3), y - 10 * Math.cos(x / 2.5)], undefined],
+      [(x: number, y: number): Pt => [x + 0.3 * y + 9, y + 2], (x: number, y: number) => (x - 32) ** 2 + (y - 24) ** 2 < 18 ** 2],
+    ] as const) {
+      const box = { x0: 6, y0: 5, x1: 50, y1: 40 }, whole = new Uint8ClampedArray(src.length);
+      gridWarp(src, w, h, box, fn, 5, whole, inside);
+      const cells = gridCells(box, fn, 5, inside), into = cellsBox(cells, w, h)!;
+      const part = new Uint8ClampedArray((into.x1 - into.x0) * (into.y1 - into.y0) * 4);
+      warpCells(src, w, h, cells, part, into);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4, inPart = x >= into.x0 && x < into.x1 && y >= into.y0 && y < into.y1;
+          const got = inPart ? [...part.slice(((y - into.y0) * (into.x1 - into.x0) + x - into.x0) * 4, ((y - into.y0) * (into.x1 - into.x0) + x - into.x0) * 4 + 4)] : [0, 0, 0, 0];
+          expect(got).toEqual([...whole.slice(i, i + 4)]);
+        }
+    }
   });
   it("paints a folded warp and a cage warp to the very bytes it always has (edges, folds, the nearest place)", () => {
     // (the bytes' fingerprints were taken from the code before its cells were made faster)

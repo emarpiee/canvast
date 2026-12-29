@@ -97,6 +97,10 @@ function asBase(pt: Pt, b1: Pt, b2: Pt): Pt {
  * (the Cage mode's): a place outside next to the inside is carried on from the two inside places beyond it, as the original's.
  */
 export function gridWarp(src: Uint8ClampedArray, w: number, h: number, box: { x0: number; y0: number; x1: number; y1: number }, fn: (x: number, y: number) => Pt, step: number, out: Uint8ClampedArray, inside?: (x: number, y: number) => boolean): void {
+  warpCells(src, w, h, gridCells(box, fn, step, inside), out);
+}
+/** The grid's cells over `box`, each where it came from and where `fn` takes its corners (drawn by `warpCells`). */
+export function gridCells(box: { x0: number; y0: number; x1: number; y1: number }, fn: (x: number, y: number) => Pt, step: number, inside?: (x: number, y: number) => boolean): Array<[Pt[], Pt[]]> {
   const cols = gridCoords(box.x0, box.x1, step), rows = gridCoords(box.y0, box.y1, step), nc = cols.length;
   const valid = rows.flatMap((y) => cols.map((x) => !inside || inside(x, y)));
   const dst: (Pt | null)[] = rows.flatMap((y, r) => cols.map((x, c) => (valid[r * nc + c] ? fn(x, y) : null)));
@@ -126,14 +130,28 @@ export function gridWarp(src: Uint8ClampedArray, w: number, h: number, box: { x0
       const pc = cols[ci - 1]!, c = cols[ci]!, pr = rows[ri - 1]!, row = rows[ri]!;
       cells.push([[[pc, pr], [c, pr], [c, row], [pc, row]], [d0, d1, d2, d3]]);
     }
-  warpCells(src, w, h, cells, out);
+  return cells;
+}
+/** The pixels that cells land on (as `warpCells` fills them, inside a picture `w` by `h`), or null for none. */
+export function cellsBox(cells: Iterable<readonly [readonly Pt[], readonly Pt[]]>, w: number, h: number): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [, d] of cells) {
+    let mx = Infinity, my = Infinity, Mx = -Infinity, My = -Infinity;
+    for (const p of d) (mx = Math.min(mx, p[0])), (my = Math.min(my, p[1])), (Mx = Math.max(Mx, p[0])), (My = Math.max(My, p[1]));
+    const bx0 = Math.max(0, Math.floor(mx)), by0 = Math.max(0, Math.floor(my)), bx1 = Math.min(w - 1, Math.ceil(Mx)), by1 = Math.min(h - 1, Math.ceil(My));
+    if (bx1 < bx0 || by1 < by0) continue;
+    (x0 = Math.min(x0, bx0)), (y0 = Math.min(y0, by0)), (x1 = Math.max(x1, bx1 + 1)), (y1 = Math.max(y1, by1 + 1));
+  }
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
 }
 
 /**
  * Cells of a picture drawn where they land: each pair is a cell where it came from and where it goes (four corners, in turn), filled
  * back through the four-point map, mixed from the four pixels round by their opacity. Shared by the grid above and the Mesh mode.
  */
-export function warpCells(src: Uint8ClampedArray, w: number, h: number, cells: Iterable<readonly [readonly Pt[], readonly Pt[]]>, out: Uint8ClampedArray): void {
+/** `into`: `out` holds only that part of the picture (its own width), the rest left out; else `out` is the whole picture. */
+export function warpCells(src: Uint8ClampedArray, w: number, h: number, cells: Iterable<readonly [readonly Pt[], readonly Pt[]]>, out: Uint8ClampedArray, into?: { x0: number; y0: number; x1: number; y1: number }): void {
+  const ox = into?.x0 ?? 0, oy = into?.y0 ?? 0, ow = into ? into.x1 - into.x0 : w, cx0 = ox, cy0 = oy, cx1 = into ? into.x1 - 1 : w - 1, cy1 = into ? into.y1 - 1 : h - 1;
   const read = (u: number, v: number, o: number): void => {
     const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
     let r = 0, g = 0, b = 0, a = 0;
@@ -157,8 +175,8 @@ export function warpCells(src: Uint8ClampedArray, w: number, h: number, cells: I
   for (const [s, d] of cells) {
     let mx = Infinity, my = Infinity, Mx = -Infinity, My = -Infinity;
     for (const p of d) (mx = Math.min(mx, p[0])), (my = Math.min(my, p[1])), (Mx = Math.max(Mx, p[0])), (My = Math.max(My, p[1]));
-    const bx0 = Math.max(0, Math.floor(mx)), by0 = Math.max(0, Math.floor(my));
-    const bx1 = Math.min(w - 1, Math.ceil(Mx)), by1 = Math.min(h - 1, Math.ceil(My));
+    const bx0 = Math.max(cx0, Math.floor(mx)), by0 = Math.max(cy0, Math.floor(my));
+    const bx1 = Math.min(cx1, Math.ceil(Mx)), by1 = Math.min(cy1, Math.ceil(My));
     if (bx1 < bx0 || by1 < by0) continue;
     const same = s.every((p, i) => Math.abs(p[0] - d[i]![0]) < 1e-3 && Math.abs(p[1] - d[i]![1]) < 1e-3);
     const back = same ? null : backward(s, d);
@@ -176,8 +194,8 @@ export function warpCells(src: Uint8ClampedArray, w: number, h: number, cells: I
         let on = false;
         for (let k = 0; k < nc; k++) if (x < cross[k]!) on = !on;
         if (!on) continue;
-        const o = (y * w + x) * 4;
-        if (same) for (let k = 0; k < 4; k++) out[o + k] = src[o + k]!;
+        const o = ((y - oy) * ow + (x - ox)) * 4;
+        if (same) for (let k = 0, f = (y * w + x) * 4; k < 4; k++) out[o + k] = src[f + k]!;
         else {
           back!(x, y, uv);
           read(uv[0]!, uv[1]!, o);

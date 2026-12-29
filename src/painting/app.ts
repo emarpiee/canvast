@@ -4373,7 +4373,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (pickHeld ? host.toolCursor("pipette") : "") || mirrorAxes.cursor() || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (pickHeld ? host.toolCursor("pipette") : "") || mirrorAxes.cursor() || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? (outlineCursor ?? cursorCss(cursorSet().icon, host.toolCursor("penBrush"))) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -4383,6 +4383,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  while Shift and a drag change the size); its tip's shape, a circle round it, or that circle with the pen's lean; at the size each
    *  dab paints while painting (Use effective outline size), else the brush's own. */
   function drawOutline(): void {
+    outlineCursor = null;
+    drawOutlineNow();
+    placeCursor();
+  }
+  /** The outline as the pointer itself, while hovering: a small outline drawn once as the cursor's picture, which the system moves with
+   *  the pointer, so a move draws nothing (the outline on its sheets made a frame at every move, about a fifth of a core while hovering,
+   *  where the original's takes next to none). Null: drawn on the sheets. */
+  let outlineCursor: string | null = null;
+  const outlinePics = new Map<string, string>();
+  const outlineIds = new WeakMap<object, number>();
+  let outlineIdNext = 0;
+  function drawOutlineNow(): void {
     const dpr = window.devicePixelRatio || 1;
     if (!outA.hidden) {
       for (const x of [oa, ob]) {
@@ -4391,7 +4403,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       outA.hidden = outB.hidden = true;
     }
-    placeCursor();
     // (a quick pick held or the keys for it down: the pipette alone, never the brush's outline)
     if (!cursor || pickHeld || sampling || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
     const set = cursorSet(), painting_ = !!live, patch = tool === "smartPatch";
@@ -4429,6 +4440,40 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // the view)
     const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
     const reach = (Math.max(Math.hypot(edge.w, edge.h) / 2, set.shape === "tilt" && !patch ? Math.max(edge.w * 0.5, 50) : 0, full / 2) * pose.zoom + 9) * dpr;
+    const hex = /^#[0-9a-f]{6}$/i.test(set.colour) ? set.colour : "#000000";
+    const light = 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16) > 140;
+    const lines = [[light ? "rgba(0,0,0,0.75)" : "rgba(255,255,255,0.85)", 3], [set.colour, 1]] as const;
+    // (hovering with no cursor icon of its own, an outline that fits the system's cursor (128 px at most), its lean not shown: the cursor's
+    // picture, made once for this brush, size, turn and view)
+    const side = 2 * Math.ceil(reach / dpr) + 2;
+    if (freehand(tool) && !painting_ && !sizing && set.shape !== "tilt" && set.icon === "none" && side * dpr <= 128 && across <= r.width + r.height) {
+      let id = outlineIds.get(edge);
+      if (id === undefined) outlineIds.set(edge, (id = ++outlineIdNext));
+      const key = JSON.stringify([id, patch ? full : 0, set.shape, set.colour, turn, pose.zoom, pose.angle, pose.mirror, dpr]);
+      let css = outlinePics.get(key);
+      if (!css) {
+        const c = document.createElement("canvas"), hot = side / 2;
+        c.width = c.height = Math.round(side * dpr);
+        const x = c.getContext("2d")!;
+        // (drawn round its middle, not where the pointer is: the same picture wherever it is made, to the last pixel)
+        const pic = new Path2D();
+        if (across < 1) pic.ellipse(hot, hot, 0.5, 0.5, 0, 0, Math.PI * 2);
+        else pic.addPath(path, new DOMMatrix().translate(hot, hot).multiply(new DOMMatrix([m.a, m.b, m.c, m.d, 0, 0])).rotate((turn * 180) / Math.PI));
+        x.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (const [colour, width] of lines) {
+          x.lineWidth = width;
+          x.lineJoin = "round";
+          x.strokeStyle = colour;
+          x.stroke(pic);
+        }
+        const url = c.toDataURL("image/png");
+        css = dpr === 1 ? `url("${url}") ${hot} ${hot}, crosshair` : `image-set(url("${url}") ${dpr}x) ${hot} ${hot}, crosshair`;
+        if (outlinePics.size > 16) outlinePics.delete(outlinePics.keys().next().value!);
+        outlinePics.set(key, css);
+      }
+      outlineCursor = css;
+      return;
+    }
     const x0 = clamp(Math.floor(cursor.x * dpr - reach), 0, W), y0 = clamp(Math.floor(cursor.y * dpr - reach), 0, H);
     const x1 = clamp(Math.ceil(cursor.x * dpr + reach), 0, W), y1 = clamp(Math.ceil(cursor.y * dpr + reach), 0, H);
     if (x1 <= x0 || y1 <= y0) return;
@@ -4448,9 +4493,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (a plain outline: the line in its colour over a wider edge in the colour that stands out from it (dark or light), so it shows on
     // any painting. No blending with the painting under it: blended, every move of the pointer made the view composite again, about a
     // quarter of a core while hovering)
-    const hex = /^#[0-9a-f]{6}$/i.test(set.colour) ? set.colour : "#000000";
-    const light = 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16) > 140;
-    for (const [x, colour, width] of [[oa, light ? "rgba(0,0,0,0.75)" : "rgba(255,255,255,0.85)", 3], [ob, set.colour, 1]] as const) {
+    for (const [x, [colour, width]] of [[oa, lines[0]], [ob, lines[1]]] as const) {
       x.setTransform(dpr, 0, 0, dpr, -x0, -y0);
       x.lineWidth = width;
       x.lineJoin = "round";
@@ -5364,7 +5407,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
   // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
-  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; /** The global selection transformed: as it was. */ selEdit?: Canvas; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
+  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; /** The global selection transformed: as it was. */ selEdit?: Canvas; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[]; /** What the last preview changed (the painting's px): with the next one's, all that is drawn again. */ shown?: Box };
   /** The Warp mode's points, as the original's: where each started and where it is now, the picked ones, and whether points are being placed. */
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
@@ -5429,6 +5472,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** What the Transform tool takes: the active layer's paint (a group's paint layers'), within the selection if there is one. */
   function transformStart(paste?: Canvas): boolean {
     const p = painting, f = p?.find(p.active);
+    ops.forgetPreviewSources();
     if (!p || !f) return false;
     if (paste) {
       // (Paste into Active Layer, as the original's: the pasted picture, the painting's size, is what the tool takes, over the layer as it is)
@@ -5462,7 +5506,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     let box: Box | null = null;
     // (the box round what the layers hold; a layer's masks, white or black over all of it, only when a mask is what is transformed)
     const layers = ids.filter((id) => p.find(id)?.node.kind !== "mask");
+    // (a paint layer with pixels past the painting's edge: the box round all of them, as the original's, not only what is inside)
+    const wholes = new Map(sel ? [] : ids.flatMap((id) => { const w = p.find(id)?.node.kind === "paint" ? p.whole(id) : null; return w ? [[id, w] as const] : []; }));
     for (const id of layers.length ? layers : ids) {
+      const w = wholes.get(id);
+      if (w) {
+        const wd = ctxOf(w.pic).getImageData(0, 0, w.pic.width, w.pic.height).data, wa = new Uint8Array(w.pic.width * w.pic.height);
+        for (let i = 0; i < wa.length; i++) wa[i] = wd[i * 4 + 3]!;
+        const b = exactBox({ w: w.pic.width, h: w.pic.height, a: wa });
+        if (b) {
+          const o = { x0: b.x0 + w.x0, y0: b.y0 + w.y0, x1: b.x1 + w.x0, y1: b.y1 + w.y0 };
+          box = box ? { x0: Math.min(box.x0, o.x0), y0: Math.min(box.y0, o.y0), x1: Math.max(box.x1, o.x1), y1: Math.max(box.y1, o.y1) } : o;
+        }
+        continue;
+      }
       const d = ctxOf(p.canvases.get(id)!).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
       const mask = !layers.length && p.find(id)?.node.mask !== "selection";
       // (a mask's pixels: how much it shows, its grey times its alpha; black is what it holds nothing in)
@@ -5489,7 +5546,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ctxOf(selCopy).drawImage(sel, 0, 0);
     }
     const args = tfm.freeArgs(box), outside = new Map(ids.map((id) => [id, sel ? null : ops.outsideOf(p, id)]));
-    const wholes = new Map(sel ? [] : ids.flatMap((id) => { const w = p.find(id)?.node.kind === "paint" ? p.whole(id) : null; return w ? [[id, w] as const] : []; }));
     tf = { root: f.node.id, ids, copies, ...(wholes.size ? { wholes } : {}), outside, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
     return true;
   }
@@ -5583,14 +5639,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
       toolOptions.draw();
       return;
     }
+    if (tfSoon) cancelAnimationFrame(tfSoon), (tfSoon = 0);
     const m = tfMap(t, true);
     // (only its layers change: what is under them is kept, as for a stroke, and each step draws them and those over them; the same pixels)
     p.hold(t.root, t.copies.keys());
+    // (and only where the picture was and is now: the box through the transform, with the box the last step drew; a bend, or a mask's
+    // colour outside what it holds, everywhere. The whole painting drawn again at every move kept a core busy while dragging)
+    const full = { x0: 0, y0: 0, x1: p.width, y1: p.height }, now = previewBoxOf(t, m, p), was = t.shown ?? t.bounds;
+    const u = now ? unite(now, was) : full, box = { x0: Math.max(0, u.x0), y0: Math.max(0, u.y0), x1: Math.min(p.width, u.x1), y1: Math.min(p.height, u.y1) };
+    t.shown = now ?? full;
     for (const [id, copy] of t.copies) {
       if (!t.paste) {
         // (a paint layer with pixels outside the painting: they come in as it is transformed, but under a bend, which is drawn as kept)
         const w = Array.isArray(m) ? t.wholes?.get(id) : undefined;
-        ops.transformPixels(p.canvases.get(id)!, t.sel, m, w?.pic ?? copy, t.outside?.get(id) ?? null, w ? [w.x0, w.y0] : [0, 0]);
+        ops.transformPixels(p.canvases.get(id)!, t.sel, m, w?.pic ?? copy, t.outside?.get(id) ?? null, w ? [w.x0, w.y0] : [0, 0], now ? box : undefined);
         continue;
       }
       const cx = ctxOf(p.canvases.get(id)!);
@@ -5598,9 +5660,30 @@ export function createPainting(host: PaintingHost): PaintingApp {
       cx.drawImage(copy, 0, 0);
       cx.drawImage(ops.transformedCopy(t.paste, m), 0, 0);
     }
-    p.recompose({ x0: 0, y0: 0, x1: p.width, y1: p.height }, false);
+    p.recompose(box, false);
     redraw();
     toolOptions.draw();
+  }
+  /** The preview once a frame while a handle is dragged: a mouse's moves come faster than frames, and each drew the picture again. */
+  let tfSoon = 0;
+  function transformPreviewSoon(): void {
+    if (!tfSoon) tfSoon = requestAnimationFrame(() => ((tfSoon = 0), transformPreview()));
+  }
+  /** Where the transformed picture lies (the painting's px, two more round it), or null when that cannot be told by its corners. */
+  function previewBoxOf(t: Tf, m: ReturnType<typeof tfMap>, p: Painting): Box | null {
+    if (t.paste || [...(t.outside?.values() ?? [])].some(Boolean)) return null;
+    // (a warp, a cage, a liquify or a mesh: where its cells land)
+    if (!Array.isArray(m)) return ops.bendBox(m as ops.Bend, p.width, p.height);
+    const b = t.bounds;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const pt of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]] as const) {
+      let q: readonly [number, number] | null;
+      if (m.length === 9) q = tfm.applyP(m as tfm.Projective, [pt[0], pt[1]]);
+      else q = [m[0]! * pt[0] + m[2]! * pt[1] + m[4]!, m[1]! * pt[0] + m[3]! * pt[1] + m[5]!];
+      if (!q || !Number.isFinite(q[0]) || !Number.isFinite(q[1])) return null;
+      (x0 = Math.min(x0, q[0])), (y0 = Math.min(y0, q[1])), (x1 = Math.max(x1, q[0])), (y1 = Math.max(y1, q[1]));
+    }
+    return { x0: Math.max(0, Math.floor(x0) - 2), y0: Math.max(0, Math.floor(y0) - 2), x1: Math.min(p.width, Math.ceil(x1) + 2), y1: Math.min(p.height, Math.ceil(y1) + 2) };
   }
   /**
    * The Liquify brush along the pointer, as the original's: a dab every Spacing times a third of its size, each going the way the pointer
@@ -6594,7 +6677,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // one key rule for a selection box, as Shift keeps its shape there; a turn, a slant and perspective never snap)
       const to = d.fn === "rotate" || d.fn === "perspective" || d.fn.endsWith("Shear") ? at(e) : (guidesView.snap(at(e), keys.noSnap) as [number, number]);
       tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, prePersp(tf, to), { shift: e.shiftKey, alt: e.altKey, turnStep: keys.turnStep ?? 15 }, prefs.transformTool);
-      transformPreview();
+      transformPreviewSoon();
       return redrawOver();
     }
     if (tf?.ldrag) {
@@ -6604,13 +6687,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         toolOptions.draw();
       } else {
         liquifyTo(e, at(e), false);
-        transformPreview();
+        transformPreviewSoon();
       }
       return redrawOver();
     }
     if (tf?.mdrag) {
       meshDragTo(tf, at(e));
-      transformPreview();
+      transformPreviewSoon();
       return redrawOver();
     }
     if (tool === "transform" && tf && meshing()) {
@@ -6637,13 +6720,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         w.transf = warpStep(d.fn.kind, w.transf, w.sel, d.last, q, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)));
       }
       d.last = q;
-      if (!w.editing) transformPreview();
+      if (!w.editing) transformPreviewSoon();
       return redrawOver();
     }
     if (tf?.pdrag) {
       const d = tf.pdrag;
       tf.persp = tfm.perspDrag(d.fn, d.click, tf.bounds, d.from, at(e));
-      transformPreview();
+      transformPreviewSoon();
       return redrawOver();
     }
     if (tool === "transform" && tf && warping()) {

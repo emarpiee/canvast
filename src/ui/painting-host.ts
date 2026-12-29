@@ -465,6 +465,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       void Promise.resolve(listing).then(() => readResources(made, listing)).catch(() => null);
       await opening;
       settings.subscribe((k) => k === "painting.resources" && void readResources(made).catch(() => null));
+      // (and again when the library changes, as the original watches its resource folder: a bundle, brush, gradient or pattern put
+      // in the resource folder by hand, outside the app, is read within a few seconds, no Reload resources needed; only new or
+      // changed files are read, by the index)
+      let rereadSoon: ReturnType<typeof setTimeout> | undefined, rereading: Promise<unknown> = Promise.resolve();
+      session.subscribeAssets((metaOnly, usageOnly) => {
+        if (metaOnly || usageOnly) return;
+        clearTimeout(rereadSoon);
+        // (one reading at a time: its own index file, saved, is a library change too, and reads nothing new the second time)
+        rereadSoon = setTimeout(() => void (rereading = rereading.then(() => readResources(made)).catch(() => null)), 1500);
+      });
       // commands: painting.showPanel (Tool options location, as the original's: in the toolbar, the Tool Options panel leaves its dock and opens from the bar's button)
       return made;
     })();
