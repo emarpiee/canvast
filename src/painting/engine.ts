@@ -441,6 +441,16 @@ const PREVIEW_MOST = 256 * 1024 * 1024;
 const MASKED_SQ = 256;
 const MASKED_MOST = 2048;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
+/**
+ * How much the layers' whole pictures may take, from the memory the device says it has (`navigator.deviceMemory` in GB, Chromium only, 8
+ * at most): 128 MB with 2 GB or less, 256 MB with 4, 1 GB with 8 or more, 512 MB where it is not told. The layers over the one painted are
+ * drawn at every undo, redo and stroke step; made from their squares each time, a painting of thirty A4 layers took a third of a second a
+ * step where the original takes next to none.
+ */
+export function layerPicsFor(gb: number | undefined): number {
+  const mb = gb === undefined ? 512 : gb <= 2 ? 128 : gb <= 4 ? 256 : 1024;
+  return mb * 1024 * 1024;
+}
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
 /**
@@ -543,7 +553,7 @@ export class Painting {
     if (!this.stand && !this.unready && !this.disposed) this.warmUnder();
   }
   readonly canvases: LayerPics = new LayerPics((id) => this.buildPic(id));
-  layerPicsBytes = LAYER_PICS_BYTES;
+  layerPicsBytes = layerPicsFor(typeof navigator === "undefined" ? undefined : (navigator as { deviceMemory?: number }).deviceMemory);
   /** What is selected (its alpha), or null: everything. */
   selection: Canvas | null = null;
   /** Pixels per inch (what print sizes and the image's properties go by). */
@@ -2461,10 +2471,46 @@ export class Painting {
           if (Math.min(d.timeRemaining(), 12 - (performance.now() - t0)) <= 4) return void (this.warmWait = later(step));
           this.underIn(lv, sq, list);
         }
+      if (!this.warmOver(() => Math.min(d.timeRemaining(), 12 - (performance.now() - t0)) > 4)) this.warmWait = later(step);
     };
     this.warmWait = later(step);
   }
   private disposed = false;
+  /** A layer's whole picture being made from its squares while the app is idle (`warmOver`), with the squares it is made from. */
+  private building: { id: string; rev: number; tiles: TileMap; canvas: Canvas; pieces: string[] } | null = null;
+  /**
+   * The whole pictures of the layers drawn over the active one (it too) that were let go, made again from their squares a piece at a time
+   * while the app is idle, as long as they fit in `layerPicsBytes`: each compose then draws them from their pictures (the same pixels),
+   * not from their squares gathered into a sheet again. True when nothing is left to make; false when `more` says the time is up.
+   */
+  private warmOver(more: () => boolean): boolean {
+    const each = this.width * this.height * 4;
+    for (;;) {
+      if (!this.building) {
+        const at = this.held?.top ?? this.active, u = at ? this.underOf(at) : null;
+        const n = [...walk(this.nodes.slice(u ? u.i : 0))].find((m) => m.kind === "paint" && m.visible && !!m.tiles && this.canvases.isCold(m.id));
+        if (!n || (this.canvases.byUse().length + 1) * each > this.layerPicsBytes) return true;
+        const pieces = new Set<string>();
+        for (const k of n.tiles!.keys()) {
+          const [tx, ty] = tileOf(k);
+          pieces.add(`${Math.floor((tx * TILE) / BLOCK) * BLOCK},${Math.floor((ty * TILE) / BLOCK) * BLOCK}`);
+        }
+        this.building = { id: n.id, rev: this.revOf(n.id), tiles: new Map(n.tiles!), canvas: makeCanvas(this.width, this.height), pieces: [...pieces] };
+      }
+      const bl = this.building, x = ctxOf(bl.canvas);
+      while (bl.pieces.length) {
+        if (!more()) return false;
+        const [x0, y0] = bl.pieces.pop()!.split(",").map(Number) as [number, number];
+        const out = this.gather(bl.tiles, { x0, y0, x1: Math.min(this.width, x0 + BLOCK), y1: Math.min(this.height, y0 + BLOCK) });
+        if (out) x.putImageData(out, x0, y0);
+      }
+      this.building = null;
+      // (kept only if the layer is still let go and still holds those very squares: else it is thrown away, never shown wrong)
+      const n = this.find(bl.id)?.node;
+      if (n?.tiles && this.canvases.isCold(bl.id) && this.revOf(bl.id) === bl.rev && !tileDiff(bl.tiles, n.tiles).length) this.canvases.set(bl.id, bl.canvas);
+      else freeCanvas(bl.canvas);
+    }
+  }
 
   /** A sheet of the painting's size for a moment (given back with `give`). */
   private take(): Canvas {
@@ -3187,6 +3233,7 @@ export class Painting {
     for (const id of this.canvases.byUse()) if (!this.dirty.has(id) && this.find(id)?.node.tiles) this.canvases.cool(id);
     for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
     this.under = null;
+    if (this.building) freeCanvas(this.building.canvas), (this.building = null);
     this.inner.clear();
     this.dropMasked();
     this.small?.p.dispose();
@@ -3204,6 +3251,7 @@ export class Painting {
     // (its pictures given back at once, not when the browser next cleans up)
     for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
     this.under = null;
+    if (this.building) freeCanvas(this.building.canvas), (this.building = null);
     this.inner.clear();
     this.dropMasked();
     this.small?.p.dispose();
