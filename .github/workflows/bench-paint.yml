@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      VERSIONS: "591:3fc17866 fix:30eddb90"
-      CASES_ONLY: "painted layers|transform|no outline"
+      VERSIONS: "fix:30eddb90 warm:096eb2b9"
+      CASES_ONLY: "painted layers"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
@@ -44,14 +44,14 @@ jobs:
               LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs | tee -a results.txt || echo "=== $v ended: $?"
             done
           done
-          echo "=== profiles of fix"
-          PROF=1 CASES_ONLY="painted layers, 1000|transform drag|no outline" LABEL=fix CANVAST_DESKTOP_DIR=/tmp/desk-fix timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
+          echo "=== profiles of warm"
+          PROF=1 CASES_ONLY="painted layers, 1000|transform drag|no outline" LABEL=warm CANVAST_DESKTOP_DIR=/tmp/desk-warm timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
       - if: always()
         run: grep -E "^(RESULT|FAILED)" results.txt
       - name: What each case spent its time on
         if: always()
         run: |
-          for f in *undo*.cpuprofile *transform*.cpuprofile *no-outline*.cpuprofile; do echo "=== PROFILE $f"; CANVAST_BUILD_DIR=/tmp/src-fix/dist node scripts/bench-profile.mjs "$f" 30 || true; done
+          for f in *undo*.cpuprofile *transform*.cpuprofile *no-outline*.cpuprofile; do echo "=== PROFILE $f"; CANVAST_BUILD_DIR=/tmp/src-warm/dist node scripts/bench-profile.mjs "$f" 30 || true; done
       - if: always()
         uses: actions/upload-artifact@v4
         with:
