@@ -1465,12 +1465,42 @@ function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend): void {
 /** What a transform shown as it is dragged moves of a layer kept as it was (`from`): the part in the selection, made once for that
  *  selection, not at every step (with no selection the layer itself). */
 const heldPart = new WeakMap<Canvas, { sel: Canvas; part: Canvas }>();
-export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, from: Canvas = c, outside: string | null = null, /** Where `from`'s corner is in the painting's px (a paint layer's whole picture, its pixels outside the painting with it); not for a bend. */ at: readonly [number, number] = [0, 0]): void {
-  const w = c.width, hh = c.height, x = ctxOf(c);
+export function transformPixels(
+  c: Canvas,
+  sel: Canvas | null,
+  m: AnyMatrix,
+  from: Canvas = c,
+  outside: string | null = null,
+  /** Where `from`'s corner is in the painting's px (a paint layer's whole picture, its pixels outside the painting with it); not for a bend. */
+  at: readonly [number, number] = [0, 0],
+  /** Shown as it is dragged (`from` not `c`), the only part drawn again: where the picture was at the last step and is now. Not for a bend
+   *  or a perspective, nor with `outside`. The same pixels there; the rest of `c` is as the last step left it. */
+  only?: { x0: number; y0: number; x1: number; y1: number },
+): void {
+  const x = ctxOf(c);
+  if (only && from !== c && !outside && !isBend(m) && (m.length !== 9 || tfm.isAffine(m))) {
+    const bw = only.x1 - only.x0, bh = only.y1 - only.y0;
+    if (bw <= 0 || bh <= 0) return;
+    x.save();
+    x.beginPath();
+    x.rect(only.x0, only.y0, bw, bh);
+    x.clip();
+    try {
+      transformPixelsIn(c, x, sel, m, from, outside, at, only);
+    } finally {
+      x.restore();
+    }
+    return;
+  }
+  transformPixelsIn(c, x, sel, m, from, outside, at, null);
+}
+function transformPixelsIn(c: Canvas, x: ReturnType<typeof ctxOf>, sel: Canvas | null, m: AnyMatrix, from: Canvas, outside: string | null, at: readonly [number, number], only: { x0: number; y0: number; x1: number; y1: number } | null): void {
+  const w = c.width, hh = c.height;
   let copy: Canvas;
   if (from !== c) {
     // (shown as it is dragged: `from` stays as it was, so what moves is read from it, not copied again at each step)
-    x.clearRect(0, 0, w, hh);
+    if (only) x.clearRect(only.x0, only.y0, only.x1 - only.x0, only.y1 - only.y0);
+    else x.clearRect(0, 0, w, hh);
     if (sel) {
       let kept = heldPart.get(from);
       if (kept?.sel !== sel) {

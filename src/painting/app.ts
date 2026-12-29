@@ -5647,7 +5647,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (!t.paste) {
         // (a paint layer with pixels outside the painting: they come in as it is transformed, but under a bend, which is drawn as kept)
         const w = Array.isArray(m) ? t.wholes?.get(id) : undefined;
-        ops.transformPixels(p.canvases.get(id)!, t.sel, m, w?.pic ?? copy, t.outside?.get(id) ?? null, w ? [w.x0, w.y0] : [0, 0]);
+        ops.transformPixels(p.canvases.get(id)!, t.sel, m, w?.pic ?? copy, t.outside?.get(id) ?? null, w ? [w.x0, w.y0] : [0, 0], now ? box : undefined);
         continue;
       }
       const cx = ctxOf(p.canvases.get(id)!);
