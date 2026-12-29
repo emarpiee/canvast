@@ -440,7 +440,7 @@ const BLOCK = 256;
 const PREVIEW_MOST = 256 * 1024 * 1024;
 const MASKED_SQ = 256;
 const MASKED_MOST = 2048;
-export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
+export const LAYER_PICS_BYTES = 2048 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
 /**
@@ -1506,6 +1506,7 @@ export class Painting {
     if (warm || !this.canvases.isCold(id)) return warm ?? null;
     const n = this.find(id)?.node;
     if (!n?.tiles) return null;
+    if ((globalThis as { __warmLayers?: boolean }).__warmLayers !== false) return this.canvases.get(id) ?? null;
     const c = this.take();
     made.push(c);
     const out = this.gather(n.tiles, b);
