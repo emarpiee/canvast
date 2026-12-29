@@ -39,11 +39,13 @@ const CASES = [
   { name: "hover over, no outline", size: 300, hover: "over", outline: "none" },
   { name: "hover off the stage", size: 300, hover: "off" },
   { name: "undo and redo after 5 strokes", size: 300, undo: true },
+  { name: "undo and redo, 32 layers", size: 300, undo: true, layers: 32 },
   { name: "transform drag", size: 300, transform: true },
 ];
 const PROF = process.env.PROF === "1";
+const ONLY = process.env.CASES_ONLY ? new RegExp(process.env.CASES_ONLY, "i") : null;
 
-for (const c of CASES) {
+for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
   const { page, close } = await openApp("desktop");
   try {
     const run = async (id, options = {}) => {
@@ -90,6 +92,20 @@ for (const c of CASES) {
       }
       extra = { moves };
     } else if (c.undo || c.transform) {
+      // (a painting of many layers, as a person's A4 one: each holding a filled box somewhere; the strokes then on one in the middle)
+      if (c.layers) {
+        for (let i = 1; i < c.layers; i++) {
+          await run("painting.layerNew");
+          const x = (i * 197) % (W - 600), y = (i * 331) % (H - 600);
+          await run("painting.select", { shape: { kind: "rect", x, y, w: 400 + (i % 5) * 80, h: 300 + (i % 7) * 60 } });
+          await run("painting.fill", { colour: ["#c03030", "#30a040", "#3050c0", "#d0a020"][i % 4] });
+          await run("painting.selectNone");
+        }
+        const st = await state();
+        const mid = st.layers?.[Math.floor(st.layers.length / 2)]?.id;
+        if (mid) await run("painting.layerPick", { layer: mid }).catch(() => {});
+        await wait(2000);
+      }
       // (five strokes first, not timed; then each undo and redo a second apart, or the Transform tool dragged by its corner for 4 s)
       const n0 = (await state()).strokes, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
       for (let s = 0; s < 5; s++) {

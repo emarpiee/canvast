@@ -14,7 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      VERSIONS: "591:3fc17866"
+      VERSIONS: "591:3fc17866 fix:2b54ed19"
+      CASES_ONLY: "undo|transform|hover over 300|hover over 1 px|no outline"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +45,7 @@ jobs:
             done
           done
           echo "=== profiles of 591"
-          PROF=1 LABEL=591 CANVAST_DESKTOP_DIR=/tmp/desk-591 timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
+          PROF=1 CASES_ONLY="undo and redo, 32" LABEL=591 CANVAST_DESKTOP_DIR=/tmp/desk-591 timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
       - if: always()
         run: grep -E "^(RESULT|FAILED)" results.txt
       - name: What each case spent its time on
