@@ -38,6 +38,8 @@ const CASES = [
   { name: "hover outside 300 px", size: 300, hover: "outside" },
   { name: "hover over, no outline", size: 300, hover: "over", outline: "none" },
   { name: "hover off the stage", size: 300, hover: "off" },
+  { name: "undo and redo after 5 strokes", size: 300, undo: true },
+  { name: "transform drag", size: 300, transform: true },
 ];
 const PROF = process.env.PROF === "1";
 
@@ -87,6 +89,45 @@ for (const c of CASES) {
         await wait(8);
       }
       extra = { moves };
+    } else if (c.undo || c.transform) {
+      // (five strokes first, not timed; then each undo and redo a second apart, or the Transform tool dragged by its corner for 4 s)
+      const n0 = (await state()).strokes, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+      for (let s = 0; s < 5; s++) {
+        await page.mouse.move(cx - 150, cy - 200 + s * 80);
+        await page.mouse.down();
+        for (let k = 0; k <= 60; k++) { await page.mouse.move(cx - 150 + k * 5, cy - 200 + s * 80 + 30 * Math.sin(k / 6)); await wait(8); }
+        await page.mouse.up();
+        await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, n0 + s + 1, { timeout: 120000 });
+      }
+      await wait(2000);
+      const g0 = await page.evaluate(() => window.__f.length);
+      const stepMs = [];
+      const a2 = procs(), t2 = Date.now();
+      if (c.undo) {
+        for (const id of ["painting.undo", "painting.undo", "painting.undo", "painting.undo", "painting.undo", "painting.redo", "painting.redo", "painting.redo", "painting.redo", "painting.redo"]) {
+          const s0 = Date.now();
+          await run(id);
+          // (until two frames have been shown after it: what the person waits for)
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          stepMs.push(Date.now() - s0);
+          await wait(1000);
+        }
+      } else {
+        await run("painting.tool", { tool: "transform" });
+        await wait(1500);
+        // (the strokes' right end, dragged round: the box's middle right handle is there or near it)
+        const hx = cx + 150, hy = cy;
+        await page.mouse.move(hx, hy);
+        await page.mouse.down();
+        const s0 = Date.now();
+        for (let ms = 0; ms < 4000; ms = Date.now() - s0) { await page.mouse.move(hx + 120 * Math.sin(ms / 600), hy + 80 * Math.cos(ms / 700)); await wait(8); }
+        await page.mouse.up();
+        await wait(1000);
+      }
+      const b2 = procs(), secs2 = (Date.now() - t2) / 1000;
+      const ff = await page.evaluate((i) => window.__f.slice(i), g0);
+      const gg = ff.slice(1).map((t, i) => t - ff[i]).sort((x, y) => x - y);
+      extra = { stepMs, longestFrame: Math.round(gg.at(-1) ?? 0), over100: gg.filter((g) => g > 100).length, cpuSteps: pct(a2, b2, secs2).all };
     } else {
       const before = (await state()).strokes;
       let up = 0, moves = 0;
