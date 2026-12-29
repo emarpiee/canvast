@@ -6491,6 +6491,7 @@ test.describe("the Painting view", () => {
     await p.mouse.move(at.x + 24, at.y + 6, { steps: 4 });
     await p.mouse.move(at.x, at.y, { steps: 4 });
     expect((await drawnNow()).overs).toBe(drawnWas.overs);
+    expect((await drawnNow()).pointers, "not even a frame for what follows the pointer").toBe(drawnWas.pointers);
     expect(await pictureOf()).toBe(picture);
     expect(await p.locator(".pt-outline.is-tint").evaluate((c) => (c as HTMLCanvasElement).hidden)).toBe(true);
     await expect.poll(async () => (await lines()).n).toBe(round);
