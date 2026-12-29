@@ -9,7 +9,7 @@ import { colourName, splitColours } from "./split-layer";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, keyIndex, prefilter, watershedSteps, type ColorizeMeta } from "./colorize";
 import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, maskHasPixels, MAX_SIDE, newId, SELECTION_NODE, type LayerBlend } from "./engine";
 import * as tfm from "./transform";
-import { gridWarp, warpCells } from "./grid-warp";
+import { cellsBox, gridCells, warpCells } from "./grid-warp";
 import type { StrokePoint } from "./stroke";
 import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPaint } from "./gradient";
 
@@ -1426,19 +1426,69 @@ export type AnyMatrix = tfm.Matrix | tfm.Projective | Bend;
 const isBend = (m: AnyMatrix): m is Bend => !Array.isArray(m);
 const flat = (m: AnyMatrix): boolean => !isBend(m) && (!m.every(Number.isFinite) || (m.length === 6 ? Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9 : !tfm.invertP(m)));
 
-/** A picture bent over a canvas through the shared grid, as the original's warp worker (every 8th pixel mapped). */
-function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend): void {
-  const w = from.width, h = from.height, out = new ImageData(w, h);
-  if ("cells" in b) {
-    warpCells(ctxOf(from).getImageData(0, 0, w, h).data, w, h, b.cells(), out.data);
-    const sheet = makeCanvas(w, h);
-    ctxOf(sheet).putImageData(out, 0, 0);
-    return void x.drawImage(sheet, 0, 0);
+/**
+ * What a transform shown as it is dragged reads of the picture kept as it was: its pixels read once (and, for a cage, its inside alone),
+ * not read again at every step. Forgotten when a transform starts.
+ */
+let heldPixels = new WeakMap<Canvas, { key: string; data: Uint8ClampedArray }>();
+export function forgetPreviewSources(): void {
+  heldPixels = new WeakMap();
+}
+function heldPixelsOf(c: Canvas, held: boolean, key = "", make: () => Canvas = () => c): Uint8ClampedArray {
+  const k = held ? heldPixels.get(c) : undefined;
+  if (k && k.key === key) return k.data;
+  const m = make(), data = ctxOf(m).getImageData(0, 0, m.width, m.height).data;
+  if (held) heldPixels.set(c, { key, data });
+  return data;
+}
+/** A bend's cells, worked out once for it (its box and its drawing ask for the same ones). */
+const bendCells = new WeakMap<Bend, Array<readonly [readonly (readonly [number, number])[], readonly (readonly [number, number])[]]>>();
+function cellsOf(b: Bend, w: number, h: number): Array<readonly [readonly (readonly [number, number])[], readonly (readonly [number, number])[]]> {
+  let cells = bendCells.get(b);
+  if (cells) return cells;
+  if ("cells" in b) cells = [...b.cells()];
+  else {
+    // (the box's far edge is one past its last pixel, so every pixel of the box is inside a cell)
+    const box = { x0: Math.max(0, Math.floor(b.box.x0)), y0: Math.max(0, Math.floor(b.box.y0)), x1: Math.min(w, Math.ceil(b.box.x1)), y1: Math.min(h, Math.ceil(b.box.y1)) };
+    cells = box.x1 <= box.x0 || box.y1 <= box.y0 ? [] : gridCells(box, b.fn, b.step ?? 8, b.inside);
   }
-  // (the box's far edge is one past its last pixel, so every pixel of the box is inside a cell)
-  const box = { x0: Math.max(0, Math.floor(b.box.x0)), y0: Math.max(0, Math.floor(b.box.y0)), x1: Math.min(w, Math.ceil(b.box.x1)), y1: Math.min(h, Math.ceil(b.box.y1)) };
-  if (box.x1 <= box.x0 || box.y1 <= box.y0) return;
-  let src = from;
+  bendCells.set(b, cells);
+  return cells;
+}
+/** Where a bend's picture lands on a painting `w` by `h`: the pixels its cells fill (a cage's outside stays where it is), or null for none. */
+export function bendBox(b: Bend, w: number, h: number): Box | null {
+  return cellsBox(cellsOf(b, w, h), w, h);
+}
+
+/** A picture bent over a canvas through the shared grid, as the original's warp worker (every 8th pixel mapped). `held`: `from` is kept
+ *  as it was while a transform is dragged (its pixels read once). Only the pixels the cells fill are worked out and drawn. */
+function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend, held = false): void {
+  const w = from.width, h = from.height, cells = cellsOf(b, w, h), into = cellsBox(cells, w, h);
+  if (!into) {
+    // (a cage over a box with pixels, but no cell inside it: its inside still taken out of what stays)
+    if (!("cells" in b) && b.clip && Math.min(w, Math.ceil(b.box.x1)) > Math.max(0, Math.floor(b.box.x0)) && Math.min(h, Math.ceil(b.box.y1)) > Math.max(0, Math.floor(b.box.y0))) {
+      const cage = new Path2D();
+      b.clip.forEach(([px, py], i) => (i ? cage.lineTo(px, py) : cage.moveTo(px, py)));
+      cage.closePath();
+      x.drawImage(from, 0, 0);
+      x.save();
+      x.globalCompositeOperation = "destination-out";
+      x.fill(cage);
+      x.restore();
+    }
+    return;
+  }
+  const out = new ImageData(into.x1 - into.x0, into.y1 - into.y0);
+  const put = (): void => {
+    const sheet = makeCanvas(out.width, out.height);
+    ctxOf(sheet).putImageData(out, 0, 0);
+    x.drawImage(sheet, into.x0, into.y0);
+  };
+  if ("cells" in b) {
+    warpCells(heldPixelsOf(from, held), w, h, cells, out.data, into);
+    return put();
+  }
+  let data: Uint8ClampedArray;
   if (b.clip) {
     // (the cage's inside taken out of what stays, and only it bent: as the original's cage worker)
     const cage = new Path2D();
@@ -1449,16 +1499,16 @@ function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend): void {
     x.globalCompositeOperation = "destination-out";
     x.fill(cage);
     x.restore();
-    src = makeCanvas(w, h);
-    const sx = ctxOf(src);
-    sx.fill(cage);
-    sx.globalCompositeOperation = "source-in";
-    sx.drawImage(from, 0, 0);
-  }
-  gridWarp(ctxOf(src).getImageData(0, 0, w, h).data, w, h, box, b.fn, b.step ?? 8, out.data, b.inside);
-  const sheet = makeCanvas(w, h);
-  ctxOf(sheet).putImageData(out, 0, 0);
-  x.drawImage(sheet, 0, 0);
+    data = heldPixelsOf(from, held, JSON.stringify(b.clip), () => {
+      const src = makeCanvas(w, h), sx = ctxOf(src);
+      sx.fill(cage);
+      sx.globalCompositeOperation = "source-in";
+      sx.drawImage(from, 0, 0);
+      return src;
+    });
+  } else data = heldPixelsOf(from, held);
+  warpCells(data, w, h, cells, out.data, into);
+  put();
 }
 
 /** A canvas's pixels (those of the selection, when there is one) drawn again through a matrix. Also shows a transform as it is dragged. */
@@ -1478,7 +1528,7 @@ export function transformPixels(
   only?: { x0: number; y0: number; x1: number; y1: number },
 ): void {
   const x = ctxOf(c);
-  if (only && from !== c && !outside && !isBend(m) && (m.length !== 9 || tfm.isAffine(m))) {
+  if (only && from !== c && !outside) {
     const bw = only.x1 - only.x0, bh = only.y1 - only.y0;
     if (bw <= 0 || bh <= 0) return;
     x.save();
@@ -1532,8 +1582,8 @@ function transformPixelsIn(c: Canvas, x: ReturnType<typeof ctxOf>, sel: Canvas |
   }
   // (a mask's colour outside what it holds, where the whole of it moved off: see outsideOf)
   if (!sel && outside) (x.fillStyle = outside), x.fillRect(0, 0, w, hh);
-  if (isBend(m)) return drawBend(x, copy, m);
-  if (m.length === 9 && !tfm.isAffine(m)) return tfm.drawProjective(x, copy, at[0] || at[1] ? tfm.mulP(m, [1, 0, at[0], 0, 1, at[1], 0, 0, 1]) : m);
+  if (isBend(m)) return drawBend(x, copy, m, from !== c);
+  if (m.length === 9 && !tfm.isAffine(m)) return tfm.drawProjective(x, copy, at[0] || at[1] ? tfm.mulP(m, [1, 0, at[0], 0, 1, at[1], 0, 0, 1]) : m, from !== c ? heldPixelsOf(copy, true) : undefined);
   const a = m.length === 9 ? tfm.toAffine(m) : m;
   x.save();
   x.imageSmoothingEnabled = true;

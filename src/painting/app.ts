@@ -5472,6 +5472,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** What the Transform tool takes: the active layer's paint (a group's paint layers'), within the selection if there is one. */
   function transformStart(paste?: Canvas): boolean {
     const p = painting, f = p?.find(p.active);
+    ops.forgetPreviewSources();
     if (!p || !f) return false;
     if (paste) {
       // (Paste into Active Layer, as the original's: the pasted picture, the painting's size, is what the tool takes, over the layer as it is)
@@ -5670,7 +5671,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   /** Where the transformed picture lies (the painting's px, two more round it), or null when that cannot be told by its corners. */
   function previewBoxOf(t: Tf, m: ReturnType<typeof tfMap>, p: Painting): Box | null {
-    if (!Array.isArray(m) || t.paste || [...(t.outside?.values() ?? [])].some(Boolean)) return null;
+    if (t.paste || [...(t.outside?.values() ?? [])].some(Boolean)) return null;
+    // (a warp, a cage, a liquify or a mesh: where its cells land)
+    if (!Array.isArray(m)) return ops.bendBox(m as ops.Bend, p.width, p.height);
     const b = t.bounds;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const pt of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]] as const) {
@@ -6684,13 +6687,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         toolOptions.draw();
       } else {
         liquifyTo(e, at(e), false);
-        transformPreview();
+        transformPreviewSoon();
       }
       return redrawOver();
     }
     if (tf?.mdrag) {
       meshDragTo(tf, at(e));
-      transformPreview();
+      transformPreviewSoon();
       return redrawOver();
     }
     if (tool === "transform" && tf && meshing()) {
@@ -6717,7 +6720,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         w.transf = warpStep(d.fn.kind, w.transf, w.sel, d.last, q, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)));
       }
       d.last = q;
-      if (!w.editing) transformPreview();
+      if (!w.editing) transformPreviewSoon();
       return redrawOver();
     }
     if (tf?.pdrag) {

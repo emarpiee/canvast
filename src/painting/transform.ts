@@ -496,7 +496,8 @@ export function perspDrag(fn: PerspHandle, click: Projective, b: Bounds, from: P
  * A picture drawn through a projective matrix over a canvas (each pixel read back through the inverse, mixed from the four round it by
  * their opacity): the canvas's own drawing cannot bend a picture so.
  */
-export function drawProjective(x: CanvasRenderingContext2D, from: HTMLCanvasElement, h: Projective): void {
+/** `pixels`: `from`'s pixels, read already (a transform dragged reads them once). */
+export function drawProjective(x: CanvasRenderingContext2D, from: HTMLCanvasElement, h: Projective, pixels?: Uint8ClampedArray): void {
   const inv = invertP(h), W = x.canvas.width, H = x.canvas.height, sw = from.width, sh = from.height;
   if (!inv) return;
   // (only the box the picture lands in; a corner going to infinity: the whole canvas)
@@ -506,7 +507,7 @@ export function drawProjective(x: CanvasRenderingContext2D, from: HTMLCanvasElem
   const xs = whole ? [0, W] : ends.map((q) => q![0]), ys = whole ? [0, H] : ends.map((q) => q![1]);
   const x0 = Math.max(0, Math.floor(Math.min(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), x1 = Math.min(W, Math.ceil(Math.max(...xs))), y1 = Math.min(H, Math.ceil(Math.max(...ys)));
   if (x1 <= x0 || y1 <= y0) return;
-  const src = from.getContext("2d")!.getImageData(0, 0, sw, sh).data, bw = x1 - x0, out = new ImageData(bw, y1 - y0), o = out.data;
+  const src = pixels ?? from.getContext("2d")!.getImageData(0, 0, sw, sh).data, bw = x1 - x0, out = new ImageData(bw, y1 - y0), o = out.data;
   for (let y = y0; y < y1; y++)
     for (let xx = x0; xx < x1; xx++) {
       const px = xx + 0.5, py = y + 0.5, w = inv[6] * px + inv[7] * py + inv[8];
