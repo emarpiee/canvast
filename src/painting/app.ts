@@ -3731,6 +3731,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  whole at every move of a brush, as big as the view, the processor was kept busy by the pointer alone). */
   const redrawPointer = (): void => {
     if (!OUTLINE_TOOLS.has(tool) || tf || (painting && (painting.assists.list.length || assistTool.making))) return redrawOver();
+    // (the outline is the pointer's own picture, the same wherever the pointer is, and no ruler marks where it is: a move draws nothing,
+    // not even a frame; a frame at every move kept a tenth of a core busy while the pointer only hovered)
+    if (outlineCursor !== null && !(prefs.rulers.show && painting) && !need.base && !need.over) return;
     need.pointer = true;
     schedule();
   };
@@ -4807,8 +4810,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   let copySoon = 0;
   /** `copyBefore` once the app is free (the pen moving over the painting). */
+  let copyLooked = { at: -Infinity, key: "" };
   function copyWhenFree(): void {
-    if (copySoon) return;
+    // (looked at once a second at most while the pen moves over the painting and nothing it is made for changed (the painting, the brush,
+    // its size): the stroke's sheets are let go 3 s after the last look; looked at after every move, it was work at every move)
+    const key = `${painting?.strokes ?? ""}|${brush().id}|${sizeOf(brush())}|${tool}`;
+    if (copySoon || (key === copyLooked.key && performance.now() - copyLooked.at < 1000)) return;
+    copyLooked = { at: performance.now(), key };
     const idle = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     // (and the stroke's two sheets kept while the pen is over the painting: let go after a rest and made again as the pen went down, every
     // stroke after a rest began late)
