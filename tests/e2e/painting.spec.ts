@@ -3758,15 +3758,17 @@ test.describe("the Painting view", () => {
     const cursorNow = (): Promise<string> => p.locator(".pt-surface").evaluate((s) => (s as HTMLElement).style.getPropertyValue("--pt-cursor"));
     await command(p, "painting.colour", { hex: "#ff0000" });
     await p.mouse.move(on.x, on.y);
-    const brushCursor = await cursorNow();
+    let brushCursor = "";
     // (the brush's outline: painted pixels on its canvases; held for a quick pick, the pipette alone)
-    const outlined = (): Promise<number> => p.locator(".pt-outline").evaluateAll((cs) => (cs as HTMLCanvasElement[]).reduce((n, c) => {
+    // (hovering, a small outline is the pointer's own picture: counted as drawn)
+    const outlined = async (): Promise<number> => ((await cursorNow()).includes("data:image/png") ? 1 : 0) + (await p.locator(".pt-outline").evaluateAll((cs) => (cs as HTMLCanvasElement[]).reduce((n, c) => {
       const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
       for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
       return n;
-    }, 0));
+    }, 0)));
     await p.mouse.move(on.x + 1, on.y);
     await expect.poll(outlined).toBeGreaterThan(0);
+    brushCursor = await cursorNow(); // (the brush's cursor, its outline drawn: the pointer's own picture when it is small)
     await p.keyboard.down("Control");
     await expect.poll(cursorNow).not.toBe(brushCursor);
     await expect.poll(outlined).toBe(0);
@@ -6442,37 +6444,55 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     const set = (k: string, v: unknown): Promise<void> => p.evaluate(([key, value]) => window.__canvastDebug.setSetting(key as never, value as never), [k, v] as const);
     const cursor = (): Promise<string> => p.locator(".pt-surface").evaluate((e) => getComputedStyle(e).cursor);
-    // the outline's sheet: how many pixels it draws, and the colour it draws them in
-    const lines = (): Promise<{ n: number; rgb: string }> =>
-      p.locator(".pt-outline.is-tint").evaluate((c: HTMLCanvasElement) => {
+    // the outline: how many pixels it draws, and the hue of its line. Hovering, a small outline is the pointer's own picture (the system
+    // moves it: a move draws nothing); else, and while painting, it is drawn on its sheet over the painting
+    const pictureOf = async (): Promise<string | null> => /url\("?(data:image\/png[^")]+)"?\)/.exec(await cursor())?.[1] ?? null;
+    const lines = async (): Promise<{ n: number; hue: number }> => {
+      const src = await pictureOf();
+      return p.evaluate(async (pic) => {
+        let c = document.querySelector<HTMLCanvasElement>(".pt-outline.is-tint")!;
+        if (pic) {
+          const i = new Image();
+          i.src = pic;
+          await i.decode();
+          c = document.createElement("canvas");
+          (c.width = i.width), (c.height = i.height);
+          c.getContext("2d")!.drawImage(i, 0, 0);
+        } else if (c.hidden) return { n: 0, hue: -1 };
         const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
-        // (the colour of its most solid pixel: the line's edge pixels are part see-through)
-        let n = 0, rgb = "", most = 0;
+        // (the hue of its most solid, most coloured pixel: the line's edge pixels are part see-through, and over its light or dark edge)
+        let n = 0, most = -1, hue = -1;
         for (let i = 3; i < d.length; i += 4) {
           if (d[i]! > 0) n++;
-          if (d[i]! > most) (most = d[i]!), (rgb = `${d[i - 3]},${d[i - 2]},${d[i - 1]}`);
+          const r = d[i - 3]!, g = d[i - 2]!, b = d[i - 1]!, hi = Math.max(r, g, b), lo = Math.min(r, g, b), k = (hi - lo) * d[i]!;
+          if (k > most && hi > lo) {
+            most = k;
+            const h = hi === r ? ((g - b) / (hi - lo)) % 6 : hi === g ? (b - r) / (hi - lo) + 2 : (r - g) / (hi - lo) + 4;
+            hue = Math.round((((h * 60) % 360) + 360) % 360 / 30) * 30;
+          }
         }
-        return { n, rgb };
-      });
-    /** The outline's colour, each part rounded to the nearest 16th (an edge pixel's colour is read back from a part see-through one). */
-    const tint = async (): Promise<string> => (await lines()).rgb.split(",").map((v) => Math.round(Number(v) / 17) * 17).join(",");
+        return { n, hue };
+      }, src);
+    };
+    /** The outline line's hue, to the nearest 30 degrees. */
+    const tint = async (): Promise<number> => (await lines()).hue;
     const at = await screenOf(p, 400, 300);
     await p.mouse.move(at.x, at.y);
-    // the original's defaults: no cursor icon, the tip's own outline in magenta
-    expect(await cursor()).toBe("none");
+    // the original's defaults: no cursor icon, the tip's own outline in magenta; hovering, the outline is the pointer's picture
+    await expect.poll(pictureOf).not.toBeNull();
     await expect.poll(async () => (await lines()).n).toBeGreaterThan(20);
-    expect(await tint()).toBe("255,0,255");
+    expect(await tint()).toBe(300);
     const round = (await lines()).n;
-    // the outline's sheets only as big as the outline, and a move of the pointer draws only them again, not the sheet over the painting
-    // (both as big as the view, redrawn at every move, a still brush hovering kept the processor busy)
-    const sheet = await p.locator(".pt-outline.is-tint").evaluate((c: HTMLCanvasElement) => [c.width, c.parentElement!.clientWidth * devicePixelRatio]);
-    expect(sheet[0]).toBeLessThan(sheet[1]! / 2);
+    // a move of the pointer draws nothing over the painting: neither the sheet over it nor the outline's sheets (the system moves the
+    // pointer's picture; the outline drawn again at every move kept the processor busy while hovering)
+    const picture = await pictureOf();
     const drawnNow = async (): Promise<{ overs: number; pointers: number }> => ((await state(p)) as unknown as { drawn: { overs: number; pointers: number } }).drawn;
     const drawnWas = await drawnNow();
     await p.mouse.move(at.x + 24, at.y + 6, { steps: 4 });
     await p.mouse.move(at.x, at.y, { steps: 4 });
-    await expect.poll(async () => (await drawnNow()).pointers).toBeGreaterThan(drawnWas.pointers);
     expect((await drawnNow()).overs).toBe(drawnWas.overs);
+    expect(await pictureOf()).toBe(picture);
+    expect(await p.locator(".pt-outline.is-tint").evaluate((c) => (c as HTMLCanvasElement).hidden)).toBe(true);
     await expect.poll(async () => (await lines()).n).toBe(round);
     // the icons: an arrow, the tool's own icon, and the small ones drawn here
     await set("painting.cursorShape", "arrow");
@@ -6500,7 +6520,7 @@ test.describe("the Painting view", () => {
     // the colour
     await set("painting.outlineShape", "preview");
     await set("painting.cursorColour", "#00ffff");
-    await expect.poll(tint).toBe("0,255,255");
+    await expect.poll(tint).toBe(180);
     // while painting: hidden when Show outline is off
     await set("painting.outlineWhilePainting", false);
     await p.mouse.move(at.x, at.y);
@@ -6514,12 +6534,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.eraser", { on: true });
     await expect.poll(cursor).toContain("url(");
     await p.mouse.move(at.x + 1, at.y);
-    // (#80ff80, within a step: Firefox's thin line has no solid pixel, and a part see-through pixel reads back a little off)
-    await expect.poll(async () => (await lines()).rgb.split(",").map(Number).every((v, i) => Math.abs(v - [128, 255, 128][i]!) <= 20)).toBe(true);
+    // (#80ff80: light green, on its sheet, as the eraser's own icon is the pointer)
+    await expect.poll(tint).toBe(120);
     await set("painting.eraserCursorShape", "none");
-    await expect.poll(cursor).toBe("none");
+    await expect.poll(cursor).not.toContain("svg");
     await command(p, "painting.eraser", { on: false });
-    await expect.poll(tint).toBe("0,255,255");
+    await expect.poll(tint).toBe(180);
   });
   test("Brush Preset History, as the original's: the brushes used last, newest on top, with their pictures; a press picks one; its behaviour (static, to the top, bubble up), forget, clear and how many it keeps", async ({ app }) => {
     const p = app.page;

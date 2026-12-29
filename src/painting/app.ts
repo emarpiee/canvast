@@ -4373,7 +4373,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (pickHeld ? host.toolCursor("pipette") : "") || mirrorAxes.cursor() || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (pickHeld ? host.toolCursor("pipette") : "") || mirrorAxes.cursor() || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? (outlineCursor ?? cursorCss(cursorSet().icon, host.toolCursor("penBrush"))) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -4383,6 +4383,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  while Shift and a drag change the size); its tip's shape, a circle round it, or that circle with the pen's lean; at the size each
    *  dab paints while painting (Use effective outline size), else the brush's own. */
   function drawOutline(): void {
+    outlineCursor = null;
+    drawOutlineNow();
+    placeCursor();
+  }
+  /** The outline as the pointer itself, while hovering: a small outline drawn once as the cursor's picture, which the system moves with
+   *  the pointer, so a move draws nothing (the outline on its sheets made a frame at every move, about a fifth of a core while hovering,
+   *  where the original's takes next to none). Null: drawn on the sheets. */
+  let outlineCursor: string | null = null;
+  const outlinePics = new Map<string, string>();
+  const outlineIds = new WeakMap<object, number>();
+  let outlineIdNext = 0;
+  function drawOutlineNow(): void {
     const dpr = window.devicePixelRatio || 1;
     if (!outA.hidden) {
       for (const x of [oa, ob]) {
@@ -4391,7 +4403,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       outA.hidden = outB.hidden = true;
     }
-    placeCursor();
     // (a quick pick held or the keys for it down: the pipette alone, never the brush's outline)
     if (!cursor || pickHeld || sampling || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
     const set = cursorSet(), painting_ = !!live, patch = tool === "smartPatch";
@@ -4429,6 +4440,36 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // the view)
     const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
     const reach = (Math.max(Math.hypot(edge.w, edge.h) / 2, set.shape === "tilt" && !patch ? Math.max(edge.w * 0.5, 50) : 0, full / 2) * pose.zoom + 9) * dpr;
+    const hex = /^#[0-9a-f]{6}$/i.test(set.colour) ? set.colour : "#000000";
+    const light = 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16) > 140;
+    const lines = [[light ? "rgba(0,0,0,0.75)" : "rgba(255,255,255,0.85)", 3], [set.colour, 1]] as const;
+    // (hovering with no cursor icon of its own, an outline that fits the system's cursor (128 px at most), its lean not shown: the cursor's
+    // picture, made once for this brush, size, turn and view)
+    const side = 2 * Math.ceil(reach / dpr) + 2;
+    if (freehand(tool) && !painting_ && !sizing && set.shape !== "tilt" && set.icon === "none" && side * dpr <= 128 && across <= r.width + r.height) {
+      let id = outlineIds.get(edge);
+      if (id === undefined) outlineIds.set(edge, (id = ++outlineIdNext));
+      const key = JSON.stringify([id, patch ? full : 0, set.shape, set.colour, turn, pose.zoom, pose.angle, pose.mirror, dpr]);
+      let css = outlinePics.get(key);
+      if (!css) {
+        const c = document.createElement("canvas"), hot = side / 2;
+        c.width = c.height = Math.round(side * dpr);
+        const x = c.getContext("2d")!;
+        x.setTransform(dpr, 0, 0, dpr, (hot - cursor.x) * dpr, (hot - cursor.y) * dpr);
+        for (const [colour, width] of lines) {
+          x.lineWidth = width;
+          x.lineJoin = "round";
+          x.strokeStyle = colour;
+          x.stroke(shown);
+        }
+        const url = c.toDataURL("image/png");
+        css = dpr === 1 ? `url("${url}") ${hot} ${hot}, crosshair` : `image-set(url("${url}") ${dpr}x) ${hot} ${hot}, crosshair`;
+        if (outlinePics.size > 16) outlinePics.delete(outlinePics.keys().next().value!);
+        outlinePics.set(key, css);
+      }
+      outlineCursor = css;
+      return;
+    }
     const x0 = clamp(Math.floor(cursor.x * dpr - reach), 0, W), y0 = clamp(Math.floor(cursor.y * dpr - reach), 0, H);
     const x1 = clamp(Math.ceil(cursor.x * dpr + reach), 0, W), y1 = clamp(Math.ceil(cursor.y * dpr + reach), 0, H);
     if (x1 <= x0 || y1 <= y0) return;
@@ -4448,9 +4489,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (a plain outline: the line in its colour over a wider edge in the colour that stands out from it (dark or light), so it shows on
     // any painting. No blending with the painting under it: blended, every move of the pointer made the view composite again, about a
     // quarter of a core while hovering)
-    const hex = /^#[0-9a-f]{6}$/i.test(set.colour) ? set.colour : "#000000";
-    const light = 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16) > 140;
-    for (const [x, colour, width] of [[oa, light ? "rgba(0,0,0,0.75)" : "rgba(255,255,255,0.85)", 3], [ob, set.colour, 1]] as const) {
+    for (const [x, [colour, width]] of [[oa, lines[0]], [ob, lines[1]]] as const) {
       x.setTransform(dpr, 0, 0, dpr, -x0, -y0);
       x.lineWidth = width;
       x.lineJoin = "round";
