@@ -49,6 +49,8 @@ const CASES = [
   { name: "area: hover the top bar", size: 300, area: ".pt-bar" },
   { name: "area: hover the tool options bar", size: 300, area: ".pt-optbar" },
   { name: "area: hover the status bar", size: 300, area: ".pt-status" },
+  // (the least a page can cost here: the same window with an empty page, hovered the same way)
+  { name: "area: hover an empty page (the floor)", size: 300, area: "body", blank: true },
   { name: "undo and redo after 5 strokes", size: 300, undo: true },
   { name: "undo and redo, 32 layers", size: 300, undo: true, layers: 32 },
   { name: "undo and redo, 32 painted layers, 300 px", size: 300, undo: true, layers: 32, full: true },
@@ -65,7 +67,7 @@ const CASES = [
     ["liquify, move brush", "liquify", "brush"], ["mesh, a node", "mesh", "corner"],
   ].map(([n, tmode, grab]) => ({ name: `mixed layers: transform ${n}`, size: 300, transform: true, tmode, grab, layers: 32, mixed: true })),
 ];
-const PROF = process.env.PROF === "1";
+const PROF = process.env.PROF === "1", TRACE = process.env.TRACE === "1";
 const ONLY = process.env.CASES_ONLY ? new RegExp(process.env.CASES_ONLY, "i") : null;
 
 for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
@@ -157,6 +159,20 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
     const perf = still ? await page.context().newCDPSession(page) : null;
     if (perf) await perf.send("Performance.enable");
     const metrics = async () => Object.fromEntries((await perf.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+    if (c.blank) {
+      await page.evaluate(() => {
+        for (const a of document.getAnimations()) a.cancel();
+        document.documentElement.innerHTML = "<head><style>html,body{margin:0;height:100%;background:#222}</style></head><body></body>";
+      });
+      await wait(1000);
+    }
+    // (the browser's own work, by kind: hit tests, styles, layout, paint, compositing, raster; from its timeline)
+    const traced = [];
+    if (perf && TRACE) {
+      perf.on("Tracing.dataCollected", (e) => traced.push(...e.value));
+      await perf.send("Tracing.start", { categories: "devtools.timeline,disabled-by-default-devtools.timeline,blink,cc,gpu,viz,input", options: "record-as-much-as-possible" }).catch(() => {});
+    }
+    const animations = perf ? await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").map((a) => `${a.animationName ?? a.constructor.name} on ${a.effect?.target?.className || a.effect?.target?.tagName || "?"}`).slice(0, 10)) : [];
     const m0 = perf ? await metrics() : null;
     const cdp = PROF ? await page.context().newCDPSession(page) : null;
     if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 200 }); await cdp.send("Profiler.start"); }
@@ -305,7 +321,15 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       // (what the page did in that time: script, styles worked out again, layout, and who asked for frames and timers)
       const m1 = await metrics(), d = (k) => +((m1[k] ?? 0) - (m0[k] ?? 0)).toFixed(3);
       const calls = await page.evaluate(() => [...window.__calls].sort((a, b) => b[1] - a[1]).slice(0, 12));
-      extra = { ...extra, page: { taskS: d("TaskDuration"), scriptS: d("ScriptDuration"), styleS: d("RecalcStyleDuration"), styles: d("RecalcStyleCount"), layoutS: d("LayoutDuration"), layouts: d("LayoutCount") }, calls };
+      if (TRACE) {
+        const done = new Promise((r) => perf.once("Tracing.tracingComplete", r));
+        await perf.send("Tracing.end").catch(() => {});
+        await Promise.race([done, wait(15000)]);
+      }
+      const by = new Map();
+      for (const e of traced) if (e.ph === "X" && e.dur) { const k = e.name; const v = by.get(k) ?? [0, 0]; v[0]++; v[1] += e.dur / 1000; by.set(k, v); }
+      const browserWork = [...by].sort((a, b) => b[1][1] - a[1][1]).slice(0, 14).map(([k, [n, ms]]) => `${k} ×${n} ${Math.round(ms)}ms`);
+      extra = { ...extra, animations, browserWork, page: { taskS: d("TaskDuration"), scriptS: d("ScriptDuration"), styleS: d("RecalcStyleDuration"), styles: d("RecalcStyleCount"), layoutS: d("LayoutDuration"), layouts: d("LayoutCount") }, calls };
     }
     const f = (await page.evaluate(() => { const w = window, r = w.__f; w.__f = null; return r; })) ?? [];
     const gaps = f.slice(1).map((t, i) => t - f[i]).sort((x, y) => x - y);
@@ -315,8 +339,8 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
     const i0 = procs();
     await wait(8000);
     const i1 = procs();
-    console.log((PROF ? "PROFILED " : "RESULT ") + JSON.stringify({
-      v: LABEL, case: c.name, view: (await state()).view, ...extra, median: q(0.5), p95: q(0.95), worst: q(1), over33: gaps.filter((g) => g > 33).length,
+    console.log((PROF ? "PROFILED " : TRACE ? "TRACED " : "RESULT ") + JSON.stringify({
+      v: LABEL, case: c.name, view: c.blank ? "blank" : (await state()).view, ...extra, median: q(0.5), p95: q(0.95), worst: q(1), over33: gaps.filter((g) => g > 33).length,
       cpu: pct(a, b, secs).all, cpuBy: pct(a, b, secs), restCpu: pct(i0, i1, 8).all, mb: i1.mb,
     }));
   } catch (e) {

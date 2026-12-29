@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 240
     env:
       VERSIONS: "592:75276beb"
-      CASES_ONLY: "idle, no movement|area: hover the painting|area: hover the toolbox|area: hover the docked panels|area: hover the top bar|area: hover the tool options bar|area: hover the status bar"
+      CASES_ONLY: "idle, no movement|area: hover the painting|area: hover the toolbox|area: hover the docked panels|area: hover the top bar|area: hover the tool options bar|area: hover the status bar|area: hover an empty page"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
@@ -49,8 +49,8 @@ jobs:
             done
           done
           echo "=== profiles of 592"
-          for c in "idle, no movement" "area: hover the painting" "area: hover the docked panels" "area: hover the top bar"; do
-            PROF=1 CASES_ONLY="$c" LABEL=592 CANVAST_DESKTOP_DIR=/tmp/desk-592 timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
+          for c in "idle, no movement" "area: hover the painting" "area: hover the docked panels" "area: hover the toolbox" "area: hover the status bar" "area: hover an empty page"; do
+            TRACE=1 CASES_ONLY="$c" LABEL=592 CANVAST_DESKTOP_DIR=/tmp/desk-592 timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
           done
       - if: always()
         run: grep -E "^(RESULT|FAILED)" results.txt
