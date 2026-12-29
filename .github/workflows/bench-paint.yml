@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 240
     env:
       VERSIONS: "591:3fc17866 fix:8cb3778c"
-      CASES_ONLY: "mixed layers"
+      CASES_ONLY: "mixed layers: undo and redo, 1000|mixed layers: paint soft|transform warp|transform cage|transform liquify|transform mesh"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
@@ -36,20 +36,28 @@ jobs:
           done
       - name: Paint each
         run: |
+          # (each case in a run of its own: a painting of many layers takes a while to make, and one run for all ran out of time)
+          IFS='|' read -ra cases <<< "$CASES_ONLY"
           for round in 1 2; do
             for x in $VERSIONS; do
               v=${x%:*}
               [ -d /tmp/desk-$v ] || continue
-              echo "=== $v round $round"
-              LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs | tee -a results.txt || echo "=== $v ended: $?"
+              for c in "${cases[@]}"; do
+                echo "=== $v round $round: $c"
+                CASES_ONLY="$c" LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs | tee -a results.txt || echo "=== $v $c ended: $?"
+              done
             done
+          done
+          echo "=== profiles of fix"
+          for c in "mixed layers: undo and redo, 1000" "mixed layers: paint soft" "mixed layers: transform free, move" "mixed layers: transform warp"; do
+            PROF=1 CASES_ONLY="$c" LABEL=fix CANVAST_DESKTOP_DIR=/tmp/desk-fix timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
           done
       - if: always()
         run: grep -E "^(RESULT|FAILED)" results.txt
       - name: What each case spent its time on
         if: always()
         run: |
-          for f in *undo*.cpuprofile *transform*.cpuprofile *no-outline*.cpuprofile; do echo "=== PROFILE $f"; CANVAST_BUILD_DIR=/tmp/src-warm/dist node scripts/bench-profile.mjs "$f" 30 || true; done
+          for f in *.cpuprofile; do echo "=== PROFILE $f"; CANVAST_BUILD_DIR=/tmp/src-fix/dist node scripts/bench-profile.mjs "$f" 30 || true; done
       - if: always()
         uses: actions/upload-artifact@v4
         with:

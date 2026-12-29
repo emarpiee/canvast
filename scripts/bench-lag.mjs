@@ -177,6 +177,8 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       await wait(2000);
       const g0 = await page.evaluate(() => window.__f.length);
       const stepMs = [];
+      // (the profile of the timed part alone, not of making the painting)
+      if (cdp) (await cdp.send("Profiler.stop"), await cdp.send("Profiler.start"));
       const a2 = procs(), t2 = Date.now();
       if (c.undo) {
         for (const id of ["painting.undo", "painting.undo", "painting.undo", "painting.undo", "painting.undo", "painting.redo", "painting.redo", "painting.redo", "painting.redo", "painting.redo"]) {
@@ -229,6 +231,7 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       extra = { stepMs, ...(c.tmode ? { mode: c.tmode } : {}), longestFrame: Math.round(gg.at(-1) ?? 0), over100: gg.filter((g) => g > 100).length, cpuSteps: pct(a2, b2, secs2).all };
     } else {
       if (c.mixed) await mixedLayers(c.layers);
+      if (cdp && c.mixed) (await cdp.send("Profiler.stop"), await cdp.send("Profiler.start"));
       const before = (await state()).strokes;
       let up = 0, moves = 0;
       for (let s = 0; s < 5; s++) {
