@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      VERSIONS: "fix:30eddb90 warm:096eb2b9"
-      CASES_ONLY: "painted layers"
+      VERSIONS: "591:3fc17866 fix:f0e25c7e"
+      CASES_ONLY: "painted layers|transform|hover over 1 px|hover over 300|no outline|after 5 strokes"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
@@ -44,8 +44,6 @@ jobs:
               LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 900 xvfb-run -a node scripts/bench-lag.mjs | tee -a results.txt || echo "=== $v ended: $?"
             done
           done
-          echo "=== profiles of warm"
-          PROF=1 CASES_ONLY="painted layers, 1000|transform drag|no outline" LABEL=warm CANVAST_DESKTOP_DIR=/tmp/desk-warm timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
       - if: always()
         run: grep -E "^(RESULT|FAILED)" results.txt
       - name: What each case spent its time on
