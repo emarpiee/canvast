@@ -40,6 +40,8 @@ const CASES = [
   { name: "hover off the stage", size: 300, hover: "off" },
   { name: "undo and redo after 5 strokes", size: 300, undo: true },
   { name: "undo and redo, 32 layers", size: 300, undo: true, layers: 32 },
+  { name: "undo and redo, 32 painted layers, 300 px", size: 300, undo: true, layers: 32, full: true },
+  { name: "undo and redo, 32 painted layers, 1000 px", size: 1000, undo: true, layers: 32, full: true },
   { name: "transform drag", size: 300, transform: true },
 ];
 const PROF = process.env.PROF === "1";
@@ -97,10 +99,13 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
         for (let i = 1; i < c.layers; i++) {
           await run("painting.layerNew");
           const x = (i * 197) % (W - 600), y = (i * 331) % (H - 600);
-          await run("painting.select", { shape: { kind: "rect", x, y, w: 400 + (i % 5) * 80, h: 300 + (i % 7) * 60 } });
-          await run("painting.fill", { colour: ["#c03030", "#30a040", "#3050c0", "#d0a020"][i % 4] });
+          // (full: most of the painting on every layer, half see-through, so each layer shows and must be drawn)
+          if (c.full) await run("painting.opacity", { value: 0.5 });
+          await run("painting.select", { shape: c.full ? { kind: "rect", x: x / 4, y: y / 4, w: W * 0.75, h: H * 0.75 } : { kind: "rect", x, y, w: 400 + (i % 5) * 80, h: 300 + (i % 7) * 60 } });
+          await run("painting.fill", { colour: ["#c03030", "#30a040", "#3050c0", "#d0a020"][i % 4], ...(c.full ? { opacity: true } : {}) });
           await run("painting.selectNone");
         }
+        if (c.full) await run("painting.opacity", { value: 1 });
         const st = await state();
         const mid = st.layers?.[Math.floor(st.layers.length / 2)]?.id;
         if (mid) await run("painting.layerPick", { layer: mid }).catch(() => {});
