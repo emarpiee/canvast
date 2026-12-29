@@ -5462,7 +5462,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     let box: Box | null = null;
     // (the box round what the layers hold; a layer's masks, white or black over all of it, only when a mask is what is transformed)
     const layers = ids.filter((id) => p.find(id)?.node.kind !== "mask");
+    // (a paint layer with pixels past the painting's edge: the box round all of them, as the original's, not only what is inside)
+    const wholes = new Map(sel ? [] : ids.flatMap((id) => { const w = p.find(id)?.node.kind === "paint" ? p.whole(id) : null; return w ? [[id, w] as const] : []; }));
     for (const id of layers.length ? layers : ids) {
+      const w = wholes.get(id);
+      if (w) {
+        const wd = ctxOf(w.pic).getImageData(0, 0, w.pic.width, w.pic.height).data, wa = new Uint8Array(w.pic.width * w.pic.height);
+        for (let i = 0; i < wa.length; i++) wa[i] = wd[i * 4 + 3]!;
+        const b = exactBox({ w: w.pic.width, h: w.pic.height, a: wa });
+        if (b) {
+          const o = { x0: b.x0 + w.x0, y0: b.y0 + w.y0, x1: b.x1 + w.x0, y1: b.y1 + w.y0 };
+          box = box ? { x0: Math.min(box.x0, o.x0), y0: Math.min(box.y0, o.y0), x1: Math.max(box.x1, o.x1), y1: Math.max(box.y1, o.y1) } : o;
+        }
+        continue;
+      }
       const d = ctxOf(p.canvases.get(id)!).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
       const mask = !layers.length && p.find(id)?.node.mask !== "selection";
       // (a mask's pixels: how much it shows, its grey times its alpha; black is what it holds nothing in)
@@ -5489,7 +5502,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ctxOf(selCopy).drawImage(sel, 0, 0);
     }
     const args = tfm.freeArgs(box), outside = new Map(ids.map((id) => [id, sel ? null : ops.outsideOf(p, id)]));
-    const wholes = new Map(sel ? [] : ids.flatMap((id) => { const w = p.find(id)?.node.kind === "paint" ? p.whole(id) : null; return w ? [[id, w] as const] : []; }));
     tf = { root: f.node.id, ids, copies, ...(wholes.size ? { wholes } : {}), outside, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
     return true;
   }
