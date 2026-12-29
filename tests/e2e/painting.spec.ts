@@ -6504,10 +6504,12 @@ test.describe("the Painting view", () => {
     // a pen moved over the painting gets the same cursor and the same outline as the mouse
     const asPen = (tiltX: number): Promise<void> =>
       p.locator(".pt-surface").evaluate((e, [x, y, t]) => void e.dispatchEvent(new PointerEvent("pointermove", { pointerType: "pen", clientX: x, clientY: y, tiltX: t, tiltY: 0, pressure: 0, bubbles: true })), [at.x, at.y, tiltX] as const);
-    const mouseCursor = await cursor();
+    // (with an icon the outline is drawn on its sheet, not in the pointer's picture: the line alone, without its edge)
+    const mouseCursor = await cursor(), mouseLines = (await lines()).n;
+    expect(mouseLines).toBeGreaterThan(20);
     await asPen(0);
     expect(await cursor()).toBe(mouseCursor);
-    await expect.poll(async () => (await lines()).n).toBe(round);
+    await expect.poll(async () => (await lines()).n).toBe(mouseLines);
     // the shapes: none, a circle, and the circle with the pen's lean (a wedge toward it, longer the more it leans)
     await set("painting.outlineShape", "none");
     await expect.poll(async () => (await lines()).n).toBe(0);
