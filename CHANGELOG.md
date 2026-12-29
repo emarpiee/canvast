@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.593 — Hovering costs next to nothing more than the window itself (2026-12-30)
+
+- **Changed:** in the painting tool, moving the pointer over the painting with a brush no longer asks for a frame at each move: the outline is the pointer's own picture, so nothing is drawn while it only moves, and the copy big brushes use is looked at once a second instead of after every move ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** in the painting tool, buttons and fields switch colour at once when the pointer goes over them, as the original's do; their short fade drew the toolbox, the panels and the bars again for several frames at each button crossed ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** the hint line at the bottom of the canvas is plain text again, on one line; a long hint ends with … instead of wrapping into a two-line box ([The interface](MANUAL.md#the-interface))
+- Measured on GitHub's computers while only moving the pointer, 1.4.592 → 1.4.593: over the painting 15–16 % → 10–11 %, the toolbox 24–26 % → 14–15 %, the docked panels 17 % → 12–13 %, the top bar 15–16 % → 11–14 %, the tool options bar 12–13 % → 9 %, the status bar 11–13 % → 8 %; an empty page in the same window costs 6 % there, and the app left alone 2 to 4 %
+
+### For developers
+
+- painting/app.ts: `redrawPointer` returns without a frame while `outlineCursor` is set, the rulers are hidden and nothing else is due; `copyWhenFree` looks at most once a second while the strokes, the brush, its size and the tool stay the same. src/styles.css: `body[data-view="painting"]` buttons, selects, inputs, text areas, summaries and tabs have no transition; `.hint-float` has no box (the canvas's colour as a halo, the muted text colour, as in 1.4.0) and keeps to one line (`nowrap`, ellipsis). tests: painting.spec's cursor test checks that a move makes no pointer frame. scripts/bench-lag.mjs: "idle, no movement" and "area: hover …" cases (painting, toolbox, docked panels, top bar, tool options bar, status bar, and an empty page as the floor), without the bench's frame counter, with the page's script, style and layout time, who asked for frames and timers, running animations, and with TRACE=1 the browser's own work and what made styles and paint be worked out again; Bench paint runs 52624346818, 52626342141, 52628487107 and 52630870430.
+
 ## 1.4.592 — Lighter hovering, transforming and undo on big mixed paintings (2026-12-30)
 
 - **Changed:** in the painting tool, hovering with a brush no longer keeps the computer busy: an outline up to 128 screen pixels across with no cursor icon is now the pointer's own picture, which the system moves, so a move of the pointer draws nothing. Measured on GitHub's computers: 22 to 25 % of a core while hovering came down to 7 to 11 %, the same as with no outline at all ([The Painting view](MANUAL.md#the-painting-view))
