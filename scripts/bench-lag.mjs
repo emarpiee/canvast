@@ -40,6 +40,15 @@ const CASES = [
   { name: "hover outside 300 px", size: 300, hover: "outside" },
   { name: "hover over, no outline", size: 300, hover: "over", outline: "none" },
   { name: "hover off the stage", size: 300, hover: "off" },
+  // (the app left alone, and the pointer moved over each part of it in turn, as a person moves it about; nothing pressed. Measured
+  // without the bench's own frame counter, which would draw a frame every frame)
+  { name: "idle, no movement", size: 300, idle: true },
+  { name: "area: hover the painting", size: 300, area: ".pt-stage" },
+  { name: "area: hover the toolbox", size: 300, area: ".pt-toolbox" },
+  { name: "area: hover the docked panels", size: 300, area: ".pt-panel" },
+  { name: "area: hover the top bar", size: 300, area: ".pt-bar" },
+  { name: "area: hover the tool options bar", size: 300, area: ".pt-optbar" },
+  { name: "area: hover the status bar", size: 300, area: ".pt-status" },
   { name: "undo and redo after 5 strokes", size: 300, undo: true },
   { name: "undo and redo, 32 layers", size: 300, undo: true, layers: 32 },
   { name: "undo and redo, 32 painted layers, 300 px", size: 300, undo: true, layers: 32, full: true },
@@ -123,17 +132,53 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
     if (c.outline) await run("settings.set", { key: "painting.outlineShape", value: c.outline });
     await wait(5000);
     const box = await page.locator(".pt-stage").boundingBox();
-    await page.evaluate(() => {
-      const w = window, f = [];
-      w.__f = f;
-      const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
-    });
+    const still = !!(c.idle || c.area);
+    if (!still)
+      await page.evaluate(() => {
+        const w = window, f = [];
+        w.__f = f;
+        const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+      });
+    else
+      // (who asks for frames and timers from now on, by the line that asks: what keeps the app working while nothing changes)
+      await page.evaluate(() => {
+        const w = window, calls = new Map();
+        const note = (kind) => {
+          const at = ((new Error().stack ?? "").split("\n")[3] ?? "?").trim().replace(/\(?(file|app):\/\/[^)]*\/([^/)]+)\)?/, "$2").slice(0, 120);
+          calls.set(`${kind} ${at}`, (calls.get(`${kind} ${at}`) ?? 0) + 1);
+        };
+        w.__calls = calls;
+        const raf = w.requestAnimationFrame.bind(w), st = w.setTimeout.bind(w), si = w.setInterval.bind(w);
+        w.requestAnimationFrame = (f) => (note("frame"), raf(f));
+        w.setTimeout = (f, ms, ...a) => (note(`timeout ${Math.round(ms ?? 0)}ms`), st(f, ms, ...a));
+        w.setInterval = (f, ms, ...a) => (note(`interval ${Math.round(ms ?? 0)}ms`), si(f, ms, ...a));
+      });
+    const perf = still ? await page.context().newCDPSession(page) : null;
+    if (perf) await perf.send("Performance.enable");
+    const metrics = async () => Object.fromEntries((await perf.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+    const m0 = perf ? await metrics() : null;
     const cdp = PROF ? await page.context().newCDPSession(page) : null;
     if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 200 }); await cdp.send("Profiler.start"); }
     let extra = {};
     const a = procs(), t0 = Date.now();
-    if (c.hover) {
+    if (c.idle) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await wait(6000);
+      extra = { moves: 0 };
+    } else if (c.area) {
+      // (a slow figure of eight over the part, as a hand moves about: about 120 moves a second)
+      const r = await page.locator(c.area).first().boundingBox();
+      if (!r) throw new Error(`no ${c.area} shown`);
+      let moves = 0;
+      for (let ms = 0; ms < 6000; ms = Date.now() - t0) {
+        const t = (ms / 3000) * Math.PI * 2;
+        await page.mouse.move(r.x + r.width * (0.5 + 0.4 * Math.sin(t)), r.y + r.height * (0.5 + 0.4 * Math.sin(2 * t)));
+        moves++;
+        await wait(8);
+      }
+      extra = { moves, area: c.area, box: [Math.round(r.width), Math.round(r.height)] };
+    } else if (c.hover) {
       // (the painting fitted in the middle of the stage: over it, a circle round its middle; outside it, along the stage's left edge)
       const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
       let moves = 0;
@@ -256,7 +301,13 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
     }
     const b = procs(), secs = (Date.now() - t0) / 1000;
     if (cdp) writeFileSync(`${LABEL}-${c.name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
-    const f = await page.evaluate(() => { const w = window, r = w.__f; w.__f = null; return r; });
+    if (perf) {
+      // (what the page did in that time: script, styles worked out again, layout, and who asked for frames and timers)
+      const m1 = await metrics(), d = (k) => +((m1[k] ?? 0) - (m0[k] ?? 0)).toFixed(3);
+      const calls = await page.evaluate(() => [...window.__calls].sort((a, b) => b[1] - a[1]).slice(0, 12));
+      extra = { ...extra, page: { taskS: d("TaskDuration"), scriptS: d("ScriptDuration"), styleS: d("RecalcStyleDuration"), styles: d("RecalcStyleCount"), layoutS: d("LayoutDuration"), layouts: d("LayoutCount") }, calls };
+    }
+    const f = (await page.evaluate(() => { const w = window, r = w.__f; w.__f = null; return r; })) ?? [];
     const gaps = f.slice(1).map((t, i) => t - f[i]).sort((x, y) => x - y);
     const q = (p) => +(gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))] ?? NaN).toFixed(1);
     await page.mouse.move(box.x + box.width + 50, box.y + box.height + 50).catch(() => {});
