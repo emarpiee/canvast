@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      VERSIONS: "591:3fc17866 fix:f0e25c7e"
-      CASES_ONLY: "painted layers|transform|hover over 1 px|hover over 300|no outline|after 5 strokes"
+      VERSIONS: "591:3fc17866 fix:8cb3778c"
+      CASES_ONLY: "mixed layers"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@v4
