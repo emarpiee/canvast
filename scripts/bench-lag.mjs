@@ -28,6 +28,8 @@ const procs = () => {
 const pct = (a, b, secs) => Object.fromEntries(Object.keys(b.cpu).map((k) => [k, Math.round((((b.cpu[k] ?? 0) - (a.cpu[k] ?? 0)) / secs) * 100)]));
 
 const W = 2480, H = 3508;
+/** The box of paint the mixed painting's worked layer holds (the painting's px). */
+const BOX = { x0: 700, y0: 1000, x1: 1780, y1: 2500 };
 const CASES = [
   { name: "paint soft 13 px", size: 13 },
   { name: "paint soft 300 px", size: 300 },
@@ -43,6 +45,16 @@ const CASES = [
   { name: "undo and redo, 32 painted layers, 300 px", size: 300, undo: true, layers: 32, full: true },
   { name: "undo and redo, 32 painted layers, 1000 px", size: 1000, undo: true, layers: 32, full: true },
   { name: "transform drag", size: 300, transform: true },
+  // (a painting as a person's: 32 layers of every kind, adjustment (filter) layers, clipped ones, hidden ones, ones blended, and pixel layers
+  // full of paint; each case below on it)
+  { name: "mixed layers: undo and redo, 300 px", size: 300, undo: true, layers: 32, mixed: true },
+  { name: "mixed layers: undo and redo, 1000 px", size: 1000, undo: true, layers: 32, mixed: true },
+  { name: "mixed layers: paint soft 300 px", size: 300, layers: 32, mixed: true },
+  ...[
+    ["free, move", "free", "middle"], ["free, scale by a corner", "free", "corner"], ["free, rotate", "free", "outside"], ["free, shear by a side", "free", "side"],
+    ["perspective, a corner", "perspective", "corner"], ["warp, a point", "warp", "middle"], ["cage, a point", "cage", "cage"],
+    ["liquify, move brush", "liquify", "brush"], ["mesh, a node", "mesh", "corner"],
+  ].map(([n, tmode, grab]) => ({ name: `mixed layers: transform ${n}`, size: 300, transform: true, tmode, grab, layers: 32, mixed: true })),
 ];
 const PROF = process.env.PROF === "1";
 const ONLY = process.env.CASES_ONLY ? new RegExp(process.env.CASES_ONLY, "i") : null;
@@ -55,6 +67,47 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       if (!r?.ok) throw new Error(`the command ${id}: ${r?.error ?? ""}`);
     };
     const state = () => page.evaluate(() => window.__canvastDebug.painting());
+    /** Layers of every kind, as a person's painting has: pixel layers full of paint (some blended), adjustment layers, clipped and hidden
+     *  ones; then a pixel layer in the middle holding a box (the one painted on and transformed), picked. */
+    const mixedLayers = async (count) => {
+      const filters = [{ id: "levels", values: {} }, { id: "hsvadjustment", values: {} }, { id: "brightnesscontrast", values: {} }, { id: "colorbalance", values: {} }];
+      for (let i = 1; i < count; i++) {
+        const x = (i * 197) % (W - 600), y = (i * 331) % (H - 600);
+        if (i % 8 === 4) {
+          await run("painting.layerKind", { kind: "filter", filter: filters[(i >> 3) % filters.length] }).catch(() => run("painting.layerKind", { kind: "filter", filter: filters[0] }));
+          continue;
+        }
+        await run("painting.layerNew");
+        await run("painting.opacity", { value: i % 3 ? 0.6 : 1 });
+        await run("painting.select", { shape: { kind: "rect", x: x / 4, y: y / 4, w: W * (0.5 + (i % 4) * 0.1), h: H * (0.5 + (i % 3) * 0.12) } });
+        await run("painting.fill", { colour: ["#c03030", "#30a040", "#3050c0", "#d0a020"][i % 4], opacity: true });
+        await run("painting.selectNone");
+        if (i % 8 === 2) await run("painting.layerSet", { inherit: true });
+        if (i % 8 === 6) await run("painting.layerSet", { visible: false });
+        if (i % 8 === 7) await run("painting.layerSet", { blend: ["multiply", "screen", "overlay", "color-dodge"][(i >> 3) % 4] }).catch(() => {});
+        if (i === Math.floor(count / 2)) {
+          // (the layer worked on: a box of paint over the middle of the page)
+          await run("painting.layerNew");
+          await run("painting.opacity", { value: 1 });
+          await run("painting.select", { shape: { kind: "rect", x: BOX.x0, y: BOX.y0, w: BOX.x1 - BOX.x0, h: BOX.y1 - BOX.y0 } });
+          await run("painting.fill", { colour: "#208080" });
+          await run("painting.selectNone");
+          worked = (await state()).active;
+        }
+      }
+      await run("painting.opacity", { value: 1 });
+      if (worked) await run("painting.layerPick", { layer: worked }).catch(() => {});
+      const st = await state();
+      console.log("LAYERS", JSON.stringify({ n: st.layers?.length, active: st.active, kinds: (st.layers ?? []).map((l) => `${l.kind ?? "paint"}${l.visible === false ? "-hidden" : ""}${l.inherit ? "-clipped" : ""}`).join(" ") }));
+      await wait(3000);
+    };
+    let worked = null;
+    /** A point of the painting on the screen (the view upright, as the bench leaves it). */
+    const screenOf = async (x, y) => {
+      const s = await state(), r = await page.locator(".pt-stage").boundingBox();
+      const dpr = await page.evaluate(() => window.devicePixelRatio || 1), mx = Math.round((r.width / 2) * dpr) / dpr, my = Math.round((r.height / 2) * dpr) / dpr;
+      return { x: r.x + mx + (x - s.pose.cx) * s.pose.zoom, y: r.y + my + (y - s.pose.cy) * s.pose.zoom };
+    };
     await run("go.painting");
     // (a build that opens on the start page, no painting open: one made, as a person does)
     await wait(2000);
@@ -95,7 +148,8 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       extra = { moves };
     } else if (c.undo || c.transform) {
       // (a painting of many layers, as a person's A4 one: each holding a filled box somewhere; the strokes then on one in the middle)
-      if (c.layers) {
+      if (c.layers && c.mixed) await mixedLayers(c.layers);
+      else if (c.layers) {
         for (let i = 1; i < c.layers; i++) {
           await run("painting.layerNew");
           const x = (i * 197) % (W - 600), y = (i * 331) % (H - 600);
@@ -113,7 +167,7 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       }
       // (five strokes first, not timed; then each undo and redo a second apart, or the Transform tool dragged by its corner for 4 s)
       const n0 = (await state()).strokes, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
-      for (let s = 0; s < 5; s++) {
+      for (let s = 0; s < (c.tmode ? 0 : 5); s++) {
         await page.mouse.move(cx - 150, cy - 200 + s * 80);
         await page.mouse.down();
         for (let k = 0; k <= 60; k++) { await page.mouse.move(cx - 150 + k * 5, cy - 200 + s * 80 + 30 * Math.sin(k / 6)); await wait(8); }
@@ -136,20 +190,45 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       } else {
         await run("painting.tool", { tool: "transform" });
         await wait(1500);
-        // (the strokes' right end, dragged round: the box's middle right handle is there or near it)
-        const hx = cx + 150, hy = cy;
+        let hx = cx + 150, hy = cy, rx = 120, ry = 80;
+        if (c.tmode) {
+          // (each mode of the Transform tool on its own, its own handle dragged: what the person drags)
+          await run("painting.transformOptions", { mode: c.tmode });
+          await wait(1500);
+          const mid = { x: (BOX.x0 + BOX.x1) / 2, y: (BOX.y0 + BOX.y1) / 2 };
+          let at = mid;
+          if (c.grab === "corner") at = { x: BOX.x1, y: BOX.y1 };
+          else if (c.grab === "side") at = { x: BOX.x1, y: mid.y };
+          else if (c.grab === "outside") at = { x: BOX.x1 + 120, y: BOX.y1 + 120 };
+          else if (c.grab === "cage") {
+            // (a cage of four points just inside the box, then bent by its last point)
+            for (const q of [[BOX.x0 + 40, BOX.y0 + 40], [BOX.x1 - 40, BOX.y0 + 40], [BOX.x1 - 40, BOX.y1 - 40], [BOX.x0 + 40, BOX.y1 - 40]]) {
+              const s = await screenOf(q[0], q[1]);
+              await page.mouse.click(s.x, s.y);
+              await wait(200);
+            }
+            await run("painting.transformOptions", { cageEdit: false });
+            await wait(800);
+            at = { x: BOX.x0 + 40, y: BOX.y1 - 40 };
+          } else if (c.grab === "brush") await run("painting.transformOptions", { size: 300 });
+          const s = await screenOf(at.x, at.y);
+          (hx = s.x), (hy = s.y);
+          if (c.grab === "brush") (rx = 160), (ry = 160);
+          console.log("GRAB", JSON.stringify({ mode: c.tmode, grab: c.grab, at, screen: s }));
+        }
         await page.mouse.move(hx, hy);
         await page.mouse.down();
         const s0 = Date.now();
-        for (let ms = 0; ms < 4000; ms = Date.now() - s0) { await page.mouse.move(hx + 120 * Math.sin(ms / 600), hy + 80 * Math.cos(ms / 700)); await wait(8); }
+        for (let ms = 0; ms < 4000; ms = Date.now() - s0) { await page.mouse.move(hx + rx * Math.sin(ms / 600), hy + ry * Math.cos(ms / 700)); await wait(8); }
         await page.mouse.up();
         await wait(1000);
       }
       const b2 = procs(), secs2 = (Date.now() - t2) / 1000;
       const ff = await page.evaluate((i) => window.__f.slice(i), g0);
       const gg = ff.slice(1).map((t, i) => t - ff[i]).sort((x, y) => x - y);
-      extra = { stepMs, longestFrame: Math.round(gg.at(-1) ?? 0), over100: gg.filter((g) => g > 100).length, cpuSteps: pct(a2, b2, secs2).all };
+      extra = { stepMs, ...(c.tmode ? { mode: c.tmode } : {}), longestFrame: Math.round(gg.at(-1) ?? 0), over100: gg.filter((g) => g > 100).length, cpuSteps: pct(a2, b2, secs2).all };
     } else {
+      if (c.mixed) await mixedLayers(c.layers);
       const before = (await state()).strokes;
       let up = 0, moves = 0;
       for (let s = 0; s < 5; s++) {
