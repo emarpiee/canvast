@@ -2955,6 +2955,9 @@ dialog.confirm[open]::backdrop { animation: fade-in var(--dur-base) var(--ease-o
 .library-view:not([hidden]), #notes-view:not([hidden]), #settings-view:not([hidden]), .set-panels > section:not([hidden]), .viewer:not([hidden]) { animation: fade-in var(--dur-base) var(--ease-out) backwards; }
 /* Buttons and fields change colour smoothly instead of switching. Anything with its own transition keeps it. */
 button, select, input, textarea, summary, [role="tab"] { transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+/* In the Painting view they switch at once, as the original's do: a fade at each button the pointer crossed drew the bars again for
+   several frames, about a tenth of a core while the pointer only moved over the toolbox and panels. */
+body[data-view="painting"] :is(button, select, input, textarea, summary, [role="tab"]) { transition: none; }
 .hud-readout .hud-fps:not(.hud-diag):empty { display: none; }
 
 /* ---- Settings: the tabs in groups, and a search across all of them (ADR 0094) ---- */
