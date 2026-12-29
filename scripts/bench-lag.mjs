@@ -170,7 +170,7 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
     const traced = [];
     if (perf && TRACE) {
       perf.on("Tracing.dataCollected", (e) => traced.push(...e.value));
-      await perf.send("Tracing.start", { categories: "devtools.timeline,disabled-by-default-devtools.timeline,blink,cc,gpu,viz,input", options: "record-as-much-as-possible" }).catch(() => {});
+      await perf.send("Tracing.start", { categories: "devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.invalidationTracking,blink,cc,gpu,viz,input", options: "record-as-much-as-possible" }).catch(() => {});
     }
     const animations = perf ? await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").map((a) => `${a.animationName ?? a.constructor.name} on ${a.effect?.target?.className || a.effect?.target?.tagName || "?"}`).slice(0, 10)) : [];
     const m0 = perf ? await metrics() : null;
@@ -328,6 +328,10 @@ for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       }
       const by = new Map();
       for (const e of traced) if (e.ph === "X" && e.dur) { const k = e.name; const v = by.get(k) ?? [0, 0]; v[0]++; v[1] += e.dur / 1000; by.set(k, v); }
+      // (what made the page work out its styles or paint again, by kind, reason and element)
+      const why = new Map();
+      for (const e of traced) if (/InvalidationTracking/.test(e.name)) { const d = e.args?.data ?? {}; const k = `${e.name.replace("InvalidationTracking", "")} ${d.reason ?? d.invalidatedSelectorId ?? ""} ${(d.nodeName ?? "").slice(0, 70)}`; why.set(k, (why.get(k) ?? 0) + 1); }
+      extra = { ...extra, invalidations: [...why].sort((a, b) => b[1] - a[1]).slice(0, 16) };
       const browserWork = [...by].sort((a, b) => b[1][1] - a[1][1]).slice(0, 14).map(([k, [n, ms]]) => `${k} ×${n} ${Math.round(ms)}ms`);
       extra = { ...extra, animations, browserWork, page: { taskS: d("TaskDuration"), scriptS: d("ScriptDuration"), styleS: d("RecalcStyleDuration"), styles: d("RecalcStyleCount"), layoutS: d("LayoutDuration"), layouts: d("LayoutCount") }, calls };
     }

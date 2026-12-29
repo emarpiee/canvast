@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      VERSIONS: "592:75276beb"
+      VERSIONS: "592:75276beb fix:3613e3e4"
       CASES_ONLY: "idle, no movement|area: hover the painting|area: hover the toolbox|area: hover the docked panels|area: hover the top bar|area: hover the tool options bar|area: hover the status bar|area: hover an empty page"
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
@@ -38,7 +38,7 @@ jobs:
         run: |
           # (each case in a run of its own: a painting of many layers takes a while to make, and one run for all ran out of time)
           IFS='|' read -ra cases <<< "$CASES_ONLY"
-          for round in 1 2; do
+          for round in 1; do
             for x in $VERSIONS; do
               v=${x%:*}
               [ -d /tmp/desk-$v ] || continue
@@ -49,8 +49,8 @@ jobs:
             done
           done
           echo "=== profiles of 592"
-          for c in "idle, no movement" "area: hover the painting" "area: hover the docked panels" "area: hover the toolbox" "area: hover the status bar" "area: hover an empty page"; do
-            TRACE=1 CASES_ONLY="$c" LABEL=592 CANVAST_DESKTOP_DIR=/tmp/desk-592 timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
+          for c in "area: hover the painting" "area: hover the docked panels" "area: hover the toolbox" "area: hover the top bar" "area: hover the status bar"; do
+            TRACE=1 CASES_ONLY="$c" LABEL=fix CANVAST_DESKTOP_DIR=/tmp/desk-fix timeout 900 xvfb-run -a node scripts/bench-lag.mjs || true
           done
       - if: always()
         run: grep -E "^(RESULT|FAILED)" results.txt
