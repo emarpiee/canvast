@@ -4998,8 +4998,31 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "move" });
     await dragBy(430, 430, -138, -195);
     await lands("a paint layer", c);
-    // Ctrl held: no catch, where it was dragged (262)
     await command(p, "painting.undo");
+    // The Transform tool, Free mode: the picture dragged from inside its box
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.tool", { tool: "transform" });
+    type Tf = { bounds: { x0: number; y0: number; x1: number; y1: number }; args: { tc: [number, number] }; persp: number[] } | null;
+    const tf = async (): Promise<Tf> => ((await state(p)) as unknown as { transform: Tf }).transform;
+    await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 400, y0: 400, x1: 460, y1: 460 });
+    const tc0 = (await tf())!.args.tc;
+    await dragBy(430, 430, -138, -195);
+    await expect.poll(async () => Math.round(((await tf())!.args.tc[0] - tc0[0]) * 100) / 100, `Free: moved 140 across, to 260 (${JSON.stringify(await tf())})`).toBe(-140);
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Escape");
+    await expect.poll(async () => Math.round(((await tf())?.args.tc[0] ?? tc0[0]) - tc0[0]), "Escape takes it back").toBe(0);
+    // Perspective mode: the same drag, by its own move
+    await command(p, "painting.transformOptions", { mode: "perspective" });
+    await dragBy(430, 430, -138, -195);
+    await expect.poll(async () => Math.round(((await tf())?.persp[2] ?? 0) * 100) / 100, `Perspective: moved 140 across, to 260 (${JSON.stringify(await tf())})`).toBe(-140);
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("Escape");
+    await expect.poll(tf).toBeNull();
+    await command(p, "painting.transformOptions", { mode: "free" });
+    await command(p, "painting.tool", { tool: "move" });
+    expect((await state(p)).undo, "the transforms let go, nothing kept").not.toBe("Transform");
+    // Ctrl held: no catch, where it was dragged (262)
     await dragBy(430, 430, -138, -195, true);
     await lands("Ctrl held", c, 262);
     await command(p, "painting.undo");
@@ -5046,23 +5069,6 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerDelete");
     await command(p, "painting.layerSet", { layer: c, visible: true });
     await command(p, "painting.layerPick", { layer: c });
-    // The Transform tool, Free mode: the picture dragged from inside its box
-    await command(p, "painting.tool", { tool: "transform" });
-    type Tf = { args: { tc: [number, number] }; persp: number[] } | null;
-    const tf = async (): Promise<Tf> => ((await state(p)) as unknown as { transform: Tf }).transform;
-    await expect.poll(async () => !!(await tf())).toBe(true);
-    const tc0 = (await tf())!.args.tc;
-    await dragBy(430, 430, -138, -195);
-    await expect.poll(async () => Math.round(((await tf())!.args.tc[0] - tc0[0]) * 100) / 100, "Free: moved 140 across, to 260").toBe(-140);
-    await p.keyboard.press("Escape");
-    // Perspective mode: the same drag, by its own move
-    await command(p, "painting.transformOptions", { mode: "perspective" });
-    await expect.poll(async () => !!(await tf())).toBe(true);
-    await dragBy(430, 430, -138, -195);
-    await expect.poll(async () => Math.round(((await tf())!.persp[2] ?? 0) * 100) / 100, "Perspective: moved 140 across, to 260").toBe(-140);
-    await p.keyboard.press("Escape");
-    await command(p, "painting.transformOptions", { mode: "free" });
-    await command(p, "painting.tool", { tool: "brush" });
     // A vector layer's shape, moved by the canvas's own Select tool over the painting: it catches the gap of the paint layers' row too
     await command(p, "painting.layerSet", { layer: c, visible: false });
     await p.locator(".pt-surface").focus();
