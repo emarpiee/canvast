@@ -20,6 +20,7 @@ import { createFocusCycle } from "../interaction/item-navigation";
 import type { TextEditor } from "../ui/text-editor";
 import { pressCommand } from "../commands/registry";
 import { KEY_COMMANDS, comboOfEvent } from "../settings/keymap";
+import { boundsIn } from "../interaction/tool-geometry";
 
 /** Whether one of the canvas's tools listens for a key (the combo its handlers hear, after the keymap). */
 const canvasTakes = (e: KeyboardEvent): boolean => {
@@ -38,7 +39,7 @@ const BAR_OFF = ["library", "tag", "sheetmenu", "hide"] as const;
 /** Where a painting is seen (the painting's own words, src/painting/app.ts `ViewPose`; not imported: only its host reaches into it). */
 interface ViewPose { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }
 interface VectorEditOptions { stage: HTMLElement; tools: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; picked(hex: string): void; snapBoxes(): ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number }>; posed(p: ViewPose): void }
-interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(e?: KeyboardEvent): boolean; fill(hex: string): boolean; info(): { tool: string; items: number }; close(): void }
+interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(e?: KeyboardEvent): boolean; fill(hex: string): boolean; info(): { tool: string; items: number; box: { x0: number; y0: number; x1: number; y1: number } | null }; close(): void }
 
 /** A view of a canvas's parts, as the canvas's wiring takes them (app/main.ts `ViewParts`). */
 export interface VectorViewParts { doc: DocumentStore; view: ViewState; editor: EditorState; index: FrameIndex; focus: { tap(): void }; labels: () => ItemLabel[]; active: () => boolean }
@@ -244,7 +245,15 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
           focusCanvasView(id);
           return pressCommand("paint.set", { which: "fill", paint: hex });
         },
-        info: () => ({ tool: editor.tool, items: [...doc.all()].length }),
+        // (box: round all its items, in the painting's px, as the tests read where a shape went)
+        info: () => {
+          let box: { x0: number; y0: number; x1: number; y1: number } | null = null;
+          for (const it of doc.all()) {
+            const b = boundsIn(it, doc.space.world), [x0, y0, x1, y1] = [D.toNumber(b.min.x), D.toNumber(b.min.y), D.toNumber(b.max.x), D.toNumber(b.max.y)];
+            box = box ? { x0: Math.min(box.x0, x0), y0: Math.min(box.y0, y0), x1: Math.max(box.x1, x1), y1: Math.max(box.y1, y1) } : { x0, y0, x1, y1 };
+          }
+          return { tool: editor.tool, items: [...doc.all()].length, box };
+        },
         close() {
           if (text.isOpen) text.commit();
           window.removeEventListener("pointerdown", away, true);

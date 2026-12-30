@@ -133,6 +133,7 @@ import type { PenLock } from "../interaction/pen-width";
 import type { PenKind, Taper } from "../interaction/pens";
 import type { SelectionFrame } from "../render/selection-frame";
 import type { TextLook } from "../text/text-style";
+import type { GapMark } from "../interaction/gap-snap";
 
 export const PEN_COLORS = ["#1f2329", "#2563eb", "#dc2626", "#16a34a"] as const;
 /** Pen widths in CSS px at the zoom level where the stroke is drawn. */
@@ -235,7 +236,8 @@ export class EditorState {
   gridStep: (cam: Camera) => number | null = () => null;
   /** Guide lines (screen px) shown while a move is snapped to something. */
   /** Snap guides in screen px: lines up with a box (x, y), a corner it went to (pt), a side it went onto (seg: x0, y0, x1, y1). */
-  guides: { x?: number; y?: number; pt?: readonly [number, number]; seg?: readonly [number, number, number, number] } | null = null;
+  /** gaps: equal spacing (interaction/gap-snap.ts), the gaps now the same along x (a row) and y (a column), with their size as shown. */
+  guides: { x?: number; y?: number; pt?: readonly [number, number]; seg?: readonly [number, number, number, number]; gaps?: { x?: readonly GapMark[]; y?: readonly GapMark[]; xLabel?: string; yLabel?: string } } | null = null;
   /** Select tool: ignore an object that fills the whole view (zoomed far into it), so it cannot be picked or deleted by accident. */
   ignoreFilling = false;
   /** The Shape and Path tools (ADR 0099): what they make. Fill and outline null: none. */

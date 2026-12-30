@@ -41,6 +41,7 @@ import { FEELS, HAND_WIDTH, TILT_FULL_DEG } from "./pens";
 import { penObjects } from "./pen-strokes";
 import { localToWorld, normalizeUnit, restack, rotateAbout, scaleAbout, unionBounds } from "../doc/edit-ops";
 import { MAX_SNAP_TARGETS, SNAP_PX, bestSnap } from "./snap";
+import { bestGapSnap, type GapSnap } from "./gap-snap";
 import { frameBox } from "../render/selection-frame";
 import { visibleObjects } from "../render/scene-view";
 import { nearestAlong, pathTextGrips, startFor } from "../text/glyph-space";
@@ -2144,7 +2145,7 @@ export function attachTools(
     let box: ScreenBox | null = null;
     let ex: { minX: D.Dyadic; minY: D.Dyadic; maxX: D.Dyadic; maxY: D.Dyadic } | null = null;
     const movers: typeof vis = [];
-    const ctx: SnapContext = { box: undefined as unknown as ScreenBox, src: undefined as unknown as ExactLines, tx: [], ty: [], objs: [], groupLines: new Map(), shape: undefined as unknown as SnapContext["shape"] };
+    const ctx: SnapContext = { box: undefined as unknown as ScreenBox, src: undefined as unknown as ExactLines, tx: [], ty: [], objs: [], groupLines: new Map(), boxes: [], shape: undefined as unknown as SnapContext["shape"] };
     const tp: number[] = [], refs: CornerRef[] = [], segs: Seg[] = [], straight = new Set<number>();
     const src: number[] = [], srcRefs: CornerRef[] = [], srcSegs: Seg[] = [];
     const onScreen = (b: ScreenBox): boolean => [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7);
@@ -2188,6 +2189,7 @@ export function attachTools(
         if (!exact && movers.length && chosen.has(po.obj.parent ?? "")) continue; // (of many, the exact box of what is on no other of them)
         movers.push(po);
       } else if (target(po) && loose(po.obj) && !po.cover && [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7)) {
+        ctx.boxes.push(ctx.tx.length);
         ctx.tx.push([b.minX, (b.minX + b.maxX) / 2, b.maxX]);
         ctx.ty.push([b.minY, (b.minY + b.maxY) / 2, b.maxY]);
         ctx.objs.push(po.obj);
@@ -2231,6 +2233,7 @@ export function attachTools(
     }
     for (const g2 of groups.values()) {
       ctx.groupLines.set(ctx.objs.length, exactLines(g2.min, g2.max));
+      ctx.boxes.push(ctx.tx.length);
       ctx.tx.push([g2.b.minX, (g2.b.minX + g2.b.maxX) / 2, g2.b.maxX]);
       ctx.ty.push([g2.b.minY, (g2.b.minY + g2.b.maxY) / 2, g2.b.maxY]);
       ctx.objs.push(g2.o);
@@ -2244,6 +2247,7 @@ export function attachTools(
       if (!onScreen(sb) || ctx.tx.length >= MAX_SNAP_TARGETS) continue;
       const at = (q: WorldPoint): WorldPoint => (frame === root ? q : expressExactIn(frame.space, root, q, frame));
       ctx.groupLines.set(ctx.objs.length, exactLines(at(e.min), at(e.max)));
+      ctx.boxes.push(ctx.tx.length);
       ctx.tx.push([sb.minX, (sb.minX + sb.maxX) / 2, sb.maxX]);
       ctx.ty.push([sb.minY, (sb.minY + sb.maxY) / 2, sb.maxY]);
       ctx.objs.push(null);
@@ -2325,7 +2329,23 @@ export function attachTools(
   const keepGuides = (lockX: boolean, lockY: boolean): void => {
     const gd = editor.guides;
     if (!gd || (!lockX && !lockY)) return;
-    editor.guides = lockX ? (gd.y === undefined ? null : { y: gd.y }) : gd.x === undefined ? null : { x: gd.x };
+    const line = lockX ? (gd.y === undefined ? null : { y: gd.y }) : gd.x === undefined ? null : { x: gd.x };
+    const gaps = lockX ? (gd.gaps?.y ? { y: gd.gaps.y, ...(gd.gaps.yLabel !== undefined ? { yLabel: gd.gaps.yLabel } : {}) } : null) : gd.gaps?.x ? { x: gd.gaps.x, ...(gd.gaps.xLabel !== undefined ? { xLabel: gd.gaps.xLabel } : {}) } : null;
+    editor.guides = line || gaps ? { ...line, ...(gaps ? { gaps } : {}) } : null;
+  };
+  /** The exact move of an equal-spacing catch on one axis (the gaps the same to the last bit, at any depth), and the gap's size, in the move's frame. */
+  const exactGap = (c: GapSnap, sn: SnapContext, axis: "x" | "y"): { move: D.Dyadic; gap: D.Dyadic } => {
+    if (g.kind !== "move") return { move: D.ZERO, gap: D.ZERO };
+    const frame = g.frame;
+    const L = (i: number): readonly D.Dyadic[] => (sn.groupLines.get(sn.boxes[i]!) ?? linesOf(sn.objs[sn.boxes[i]!]!, frame))[axis];
+    const src = sn.src[axis], n = L(c.near);
+    if (c.kind === "between") {
+      const f = L(c.far!);
+      const move = D.shift(D.sub(D.add(n[2]!, f[0]!), D.add(src[0]!, src[2]!)), -1);
+      return { move, gap: D.sub(D.add(src[0]!, move), n[2]!) };
+    }
+    const gap = D.sub(L(c.pair![1])[0]!, L(c.pair![0])[2]!);
+    return { move: c.kind === "after" ? D.sub(D.add(n[2]!, gap), src[0]!) : D.sub(D.sub(n[0]!, gap), src[2]!), gap };
   };
   const updateMove = (at: ScreenPoint, free = false, straight = false): void => {
     if (g.kind !== "move") return;
@@ -2343,6 +2363,15 @@ export function attachTools(
       const b = sn.box;
       const hx = (sn.heldX = bestSnap([b.minX + ox, (b.minX + b.maxX) / 2 + ox, b.maxX + ox], sn.tx, SNAP_PX, sn.heldX ?? null));
       const hy = (sn.heldY = bestSnap([b.minY + oy, (b.minY + b.maxY) / 2 + oy, b.maxY + oy], sn.ty, SNAP_PX, sn.heldY ?? null));
+      // Equal spacing (gap-snap.ts): its gap to a neighbour in its row the same as one already between two others there, or the middle between two.
+      const spans = (sn.gapSpans ??= {
+        x: sn.boxes.map((i) => ({ min: sn.tx[i]![0], max: sn.tx[i]![2], lo: sn.ty[i]![0], hi: sn.ty[i]![2] })),
+        y: sn.boxes.map((i) => ({ min: sn.ty[i]![0], max: sn.ty[i]![2], lo: sn.tx[i]![0], hi: sn.tx[i]![2] })),
+      });
+      const px = lockX ? null : (sn.heldGapX = bestGapSnap({ min: b.minX + ox, max: b.maxX + ox, lo: b.minY + oy, hi: b.maxY + oy }, spans.x, SNAP_PX, sn.heldGapX ?? null));
+      const py = lockY ? null : (sn.heldGapY = bestGapSnap({ min: b.minY + oy, max: b.maxY + oy, lo: b.minX + ox, hi: b.maxX + ox }, spans.y, SNAP_PX, sn.heldGapY ?? null));
+      // (a gap nearer than a line wins that axis; else the line does, as it did)
+      const gapX = px && (!hx || px.dist < hx.dist) ? px : null, gapY = py && (!hy || py.dist < hy.dist) ? py : null;
       // The shapes themselves (ADR 0171): a corner within reach of a corner always wins (it fixes both axes); else the closest of a side
       // and the box lines.
       const sh = sn.shape;
@@ -2350,7 +2379,7 @@ export function attachTools(
       const movedSegs = sh.srcSegs.map(([a, b2, c, d]): Seg => [a + ox, b2 + oy, c + ox, d + oy]);
       const gx = g.frame === view.frame ? gridMove(sn.src.x, dx) : null;
       const gy = g.frame === view.frame ? gridMove(sn.src.y, dy) : null;
-      const [nearX, nearY] = [hx?.dist ?? gx?.dist ?? Infinity, hy?.dist ?? gy?.dist ?? Infinity];
+      const [nearX, nearY] = [gapX?.dist ?? hx?.dist ?? gx?.dist ?? Infinity, gapY?.dist ?? hy?.dist ?? gy?.dist ?? Infinity];
       const hit = shapeSnap(sh.targets, moved, movedSegs, Math.min(nearX, nearY), Math.hypot(nearX, nearY));
       // A level or upright side holds its own axis only: the other still snaps (else one edge lands and the other never does).
       const seg = hit?.target === null ? hit.guides.seg : undefined;
@@ -2381,6 +2410,10 @@ export function attachTools(
       const lineY = [b.minY + oy, (b.minY + b.maxY) / 2 + oy, b.maxY + oy];
       if (heldX) {
         // (the side has it)
+      } else if (gapX) {
+        const m = exactGap(gapX, sn, "x");
+        dx = m.move;
+        editor.guides = { ...editor.guides, gaps: { ...editor.guides?.gaps, x: gapX.marks, xLabel: D.toDisplay(m.gap) } };
       } else if (gx && !hx) {
         dx = gx.move;
         editor.guides = { ...editor.guides, x: lineX[gx.line]! + gx.by };
@@ -2391,6 +2424,10 @@ export function attachTools(
       }
       if (heldY) {
         // (the side has it)
+      } else if (gapY) {
+        const m = exactGap(gapY, sn, "y");
+        dy = m.move;
+        editor.guides = { ...editor.guides, gaps: { ...editor.guides?.gaps, y: gapY.marks, yLabel: D.toDisplay(m.gap) } };
       } else if (gy && !hy) {
         dy = gy.move;
         editor.guides = { ...editor.guides, y: lineY[gy.line]! + gy.by };

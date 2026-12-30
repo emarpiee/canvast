@@ -2054,6 +2054,132 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
   expect(Math.abs(w1.x - w0.x), `Shift: moved across ${info}`).toBeGreaterThan(1);
 });
 
+test("equal spacing: every kind moved beside a row catches the row's gap, before it, after it and in the middle of two, along a row and a column; Ctrl turns it off", async ({ app }) => {
+  const p = app.page;
+  await p.evaluate(() => { window.__canvastDebug.setSetting("snap.grid", false); window.__canvastDebug.setSetting("snap.reachPx", 8); });
+  const count = async () => (await objects(app)).length;
+  const clear = async (): Promise<void> => { await key(app, "v"); await key(app, "Control+a"); await key(app, "Delete"); await expect.poll(count).toBe(0); };
+  const box = async (ids?: string[]) => {
+    if (ids) await p.evaluate((i) => window.__canvastDebug.select(i), ids);
+    await app.frame();
+    return (await p.evaluate(() => window.__canvastDebug.selectionBox()))!;
+  };
+  /** A rectangle drawn with the Shape tool; its id. */
+  const rect = async (x0: number, y0: number, x1: number, y1: number): Promise<string> => {
+    await key(app, "u");
+    await app.drag({ x: x0, y: y0 }, { x: x1, y: y1 });
+    await key(app, "v");
+    return (await objects(app)).at(-1)!.id;
+  };
+  /** Until the selection's box stays as it is (a picture or a card settles a moment after it is placed). */
+  const still = async (): Promise<void> => {
+    let last = "";
+    await expect.poll(async () => { const f = JSON.stringify(await p.evaluate(() => window.__canvastDebug.selectionBox())); const same = f === last; last = f; return same; }, { intervals: [150] }).toBe(true);
+  };
+  /** The selection dragged so that its seen box's left and top go by (dx, dy) more than they are; grabbed where the canvas is under the pointer. */
+  const dragBy = async (dx: number, dy: number, ctrl = false): Promise<void> => {
+    await still();
+    const b = await box();
+    const spots = [[0.5, 0.5], [0.25, 0.75], [0.75, 0.75], [0.25, 0.25], [0.75, 0.25], [0.5, 0.85], [0.05, 0.5]].map(([u, v]) => ({ x: Math.round(b.left + u! * (b.right - b.left)), y: Math.round(b.top + v! * (b.bottom - b.top)) }));
+    const free = await p.evaluate((list) => list.findIndex((q) => document.elementFromPoint(q.x, q.y)?.id === "canvas"), spots);
+    const at = spots[Math.max(0, free)]!;
+    if (ctrl) await p.keyboard.down("Control");
+    await app.drag(at, { x: at.x + Math.round(dx), y: at.y + Math.round(dy) }, 12);
+    if (ctrl) await p.keyboard.up("Control");
+  };
+  const png = makePng(90, 60, (x, y) => [x * 2, y * 3, 100, 255]);
+  const imported = async (name: string, mimeType: string, buffer: Buffer): Promise<void> => {
+    const n = await count();
+    await p.getByTestId("import-input").setInputFiles({ name, mimeType, buffer });
+    await expect.poll(count).toBe(n + 1);
+    await key(app, "v");
+    await p.evaluate((i) => window.__canvastDebug.select([i]), (await objects(app)).at(-1)!.id);
+  };
+  // Each kind made below the row, out of reach, and left selected.
+  const kinds: Array<[string, () => Promise<void>]> = [
+    ["shape", async () => void (await rect(450, 460, 540, 520))],
+    ["picture", () => imported("p.png", "image/png", png)],
+    ["GIF", () => imported("a.gif", "image/gif", Buffer.from(encodeGif(64, 48, [[255, 0, 0], [0, 255, 0]], [0, 1].map((c) => ({ w: 64, h: 48, pixels: Array(64 * 48).fill(c) })))))],
+    ["text", async () => {
+      await key(app, "t");
+      await p.mouse.click(460, 480);
+      await p.keyboard.type("Gap");
+      await key(app, "Escape");
+      await expect(p.getByTestId("text-editor")).toBeHidden();
+      await p.evaluate(() => window.__canvastDebug.setTool("select"));
+      await p.evaluate((i) => window.__canvastDebug.select([i]), (await objects(app)).find((o) => o.kind === "text")!.id);
+    }],
+    ["pen stroke", async () => { await key(app, "p"); await app.drag({ x: 450, y: 470 }, { x: 540, y: 510 }); await key(app, "v"); await p.evaluate((i) => window.__canvastDebug.select([i]), (await objects(app)).find((o) => o.kind === "stroke")!.id); }],
+    ["speech balloon", async () => { await key(app, "q"); await app.drag({ x: 450, y: 460 }, { x: 540, y: 520 }); await key(app, "v"); }],
+    ["sheet", async () => { await key(app, "c"); await app.drag({ x: 450, y: 460 }, { x: 540, y: 520 }); await key(app, "v"); }],
+    ["group", async () => { const a = await rect(450, 460, 490, 490), b = await rect(500, 495, 540, 525); await p.evaluate((i) => window.__canvastDebug.select(i), [a, b]); await key(app, "Control+g"); }],
+    ["two picked at once", async () => { const a = await rect(450, 460, 490, 490), b = await rect(500, 495, 540, 525); await p.evaluate((i) => window.__canvastDebug.select(i), [a, b]); }],
+  ];
+  const problems: string[] = [];
+  for (const [name, make] of kinds) {
+    // The row: two boxes 20 px apart. The case dragged to 4 px past that gap after the second: it lands at the gap, 20 px after it.
+    await clear();
+    const a = await rect(600, 200, 680, 300), b = await rect(700, 200, 780, 300);
+    await make();
+    const ids = await p.evaluate(() => window.__canvastDebug.selection());
+    const b0 = await box(), r = await box([b]);
+    await p.evaluate((i) => window.__canvastDebug.select(i), ids);
+    // (its middle 17 px under the row's middle: in the row, on no line of it)
+    await dragBy(r.right + 24 - b0.left, (r.top + r.bottom) / 2 + 17 - (b0.top + b0.bottom) / 2);
+    const k = await box();
+    if (Math.abs(k.left - r.right - 20) > 0.6) problems.push(`${name}: after the row, its gap is ${(k.left - r.right).toFixed(2)}, not 20`);
+    void a;
+  }
+  expect(problems, "each kind takes the row's gap").toEqual([]);
+
+  // Before the row, in a column, in the middle of two, and Ctrl: a shape.
+  await clear();
+  const l = await rect(600, 200, 680, 300);
+  await rect(700, 200, 780, 300);
+  let s = await rect(450, 460, 510, 520);
+  let k0 = await box([s]);
+  const lb = await box([l]);
+  await p.evaluate((i) => window.__canvastDebug.select(i), [s]);
+  await dragBy(lb.left - 24 - k0.right, (lb.top + lb.bottom) / 2 + 17 - (k0.top + k0.bottom) / 2);
+  let k = await box();
+  expect(lb.left - k.right, "before the row: the row's gap").toBeCloseTo(20, 0);
+
+  await clear();
+  const top = await rect(600, 120, 700, 180);
+  const next = await rect(600, 200, 700, 260); // (a column: 20 px apart)
+  s = await rect(420, 460, 470, 520);
+  k0 = await box([s]);
+  const nb = await box([next]);
+  await p.evaluate((i) => window.__canvastDebug.select(i), [s]);
+  await dragBy((nb.left + nb.right) / 2 + 17 - (k0.left + k0.right) / 2, nb.bottom + 24 - k0.top);
+  k = await box();
+  expect(k.top - nb.bottom, "in a column: the column's gap").toBeCloseTo(20, 0);
+  void top;
+
+  await clear();
+  const left = await rect(500, 200, 580, 300), right = await rect(800, 200, 880, 300);
+  s = await rect(450, 460, 510, 520);
+  k0 = await box([s]);
+  const [lf, rt] = [await box([left]), await box([right])];
+  await p.evaluate((i) => window.__canvastDebug.select(i), [s]);
+  const mid = (lf.right + rt.left) / 2;
+  await dragBy(mid - (k0.right - k0.left) / 2 + 5 - k0.left, (lf.top + lf.bottom) / 2 + 17 - (k0.top + k0.bottom) / 2);
+  k = await box();
+  expect(k.left - lf.right, "in the middle of two: the same gap on both sides").toBeCloseTo(rt.left - k.right, 0);
+
+  // Ctrl held: it stays where it was dragged, 4 px past the gap.
+  await clear();
+  await rect(600, 200, 680, 300);
+  const b2 = await rect(700, 200, 780, 300);
+  s = await rect(450, 460, 510, 520);
+  k0 = await box([s]);
+  const r2 = await box([b2]);
+  await p.evaluate((i) => window.__canvastDebug.select(i), [s]);
+  await dragBy(r2.right + 24 - k0.left, (r2.top + r2.bottom) / 2 + 17 - (k0.top + k0.bottom) / 2, true);
+  k = await box();
+  expect(k.left - r2.right, "Ctrl: no catch").toBeCloseTo(24, 0);
+});
+
 test("from Grey drag from on, a drag of that many shows one grey shape of their boxes, and the things again once let go (B62)", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.benchStore({ kind: "words", n: 120, seed: 3 }));

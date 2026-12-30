@@ -4963,6 +4963,128 @@ test.describe("the Painting view", () => {
     expect((await state(p)).tool).toBe("brush");
   });
 
+  test("equal spacing as the canvas's: a layer moved by the Move tool or the whole picture by the Transform tool (Free and Perspective) catches the gap of the layers seen in its row; every kind that moves; a vector layer's shape too", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const alpha = async (x: number, y: number, layer: string): Promise<number> => ((await pixel(p, x, y, layer)) ?? [0, 0, 0, 0])[3]!;
+    /** A new paint layer with a red block; its id. */
+    const block = async (x: number, y: number, w: number, h: number): Promise<string> => {
+      await command(p, "painting.layerNew", {});
+      await command(p, "painting.select", { shape: { kind: "rect", x, y, w, h } });
+      await command(p, "painting.fill", {});
+      await command(p, "painting.selectNone", {});
+      return (await state(p)).active as string;
+    };
+    /** A drag on the painting by (dx, dy) of its px, from (x, y), Ctrl held or not. */
+    const dragBy = async (x: number, y: number, dx: number, dy: number, ctrl = false): Promise<void> => {
+      const a = await screenOf(p, x, y), b = await screenOf(p, x + dx, y + dy);
+      if (ctrl) await p.keyboard.down("Control");
+      await p.mouse.move(a.x, a.y);
+      await p.mouse.down();
+      await p.mouse.move(b.x, b.y, { steps: 10 });
+      await p.mouse.up();
+      if (ctrl) await p.keyboard.up("Control");
+    };
+    expect((await state(p)).pose.zoom, "a view where 2 px of the painting are within the reach").toBeGreaterThan(0.3);
+    // The row: two blocks 20 px apart (100 to 160 and 180 to 240). What moves is dragged to 2 px past that gap after the second: it lands 20 px after it, at 260.
+    const a = await block(100, 200, 60, 60), b = await block(180, 200, 60, 60);
+    const lands = async (name: string, layer: string, at = 260): Promise<void> => {
+      expect(await alpha(at, 230, layer), `${name}: its left side at ${at}`).toBe(255);
+      expect(await alpha(at - 1, 230, layer), `${name}: nothing left of ${at}`).toBe(0);
+    };
+    await command(p, "painting.tool", { tool: "move" });
+    // a paint layer
+    let c = await block(400, 400, 60, 60);
+    await command(p, "painting.tool", { tool: "move" });
+    await dragBy(430, 430, -138, -195);
+    await lands("a paint layer", c);
+    // Ctrl held: no catch, where it was dragged (262)
+    await command(p, "painting.undo");
+    await dragBy(430, 430, -138, -195, true);
+    await lands("Ctrl held", c, 262);
+    await command(p, "painting.undo");
+    // a clipped layer (it shows only over what is under it, its own pixels move the same)
+    await command(p, "painting.layerSet", { inherit: true });
+    await dragBy(430, 430, -138, -195);
+    await lands("a clipped layer", c);
+    await command(p, "painting.undo");
+    await command(p, "painting.layerSet", { inherit: false });
+    // a layer with a mask over everything: the mask moves along, the layer's pixels are what is seen
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    await command(p, "painting.layerPick", { layer: c });
+    await dragBy(430, 430, -138, -195);
+    await lands("a layer with a mask", c);
+    await command(p, "painting.undo");
+    // the selected part of it alone (400 to 430): the selection's box catches
+    await command(p, "painting.select", { shape: { kind: "rect", x: 400, y: 400, w: 30, h: 60 } });
+    await dragBy(415, 430, -138, -195);
+    await lands("the selected part", c);
+    await command(p, "painting.undo");
+    await command(p, "painting.selectNone", {});
+    // a group with the layer in it
+    await command(p, "painting.layerGroup");
+    await dragBy(430, 430, -138, -195);
+    await lands("a group", c);
+    await command(p, "painting.undo");
+    await command(p, "painting.undo"); // (the group)
+    // a hidden layer is not in the row: the row is the first block alone, nothing to catch, it stays at 262
+    await command(p, "painting.layerSet", { layer: b, visible: false });
+    await command(p, "painting.layerPick", { layer: c });
+    await dragBy(430, 430, -138, -195);
+    await lands("beside a hidden layer", c, 262);
+    await command(p, "painting.undo");
+    await command(p, "painting.layerSet", { layer: b, visible: true });
+    // a clone layer, moved by its place (its source hidden): what it shows lands at 260
+    await command(p, "painting.layerSet", { layer: c, visible: false });
+    await command(p, "painting.layerPick", { layer: c });
+    await command(p, "painting.layerKind", { kind: "clone", source: c });
+    await dragBy(430, 430, -138, -195);
+    expect((await pixel(p, 260, 230))!.slice(0, 3), "a clone layer: its left side at 260").toEqual([255, 0, 0]);
+    expect((await pixel(p, 259, 230))!.slice(0, 3), "a clone layer: nothing left of 260").toEqual([255, 255, 255]);
+    await command(p, "painting.undo");
+    // and a clone layer is in the row for what else moves: a block dragged after it catches its gap (clone at 400 + nothing, so the row's gap is A to B's)
+    await command(p, "painting.layerDelete");
+    await command(p, "painting.layerSet", { layer: c, visible: true });
+    await command(p, "painting.layerPick", { layer: c });
+    // The Transform tool, Free mode: the picture dragged from inside its box
+    await command(p, "painting.tool", { tool: "transform" });
+    type Tf = { args: { tc: [number, number] }; persp: number[] } | null;
+    const tf = async (): Promise<Tf> => ((await state(p)) as unknown as { transform: Tf }).transform;
+    await expect.poll(async () => !!(await tf())).toBe(true);
+    const tc0 = (await tf())!.args.tc;
+    await dragBy(430, 430, -138, -195);
+    await expect.poll(async () => Math.round(((await tf())!.args.tc[0] - tc0[0]) * 100) / 100, "Free: moved 140 across, to 260").toBe(-140);
+    await p.keyboard.press("Escape");
+    // Perspective mode: the same drag, by its own move
+    await command(p, "painting.transformOptions", { mode: "perspective" });
+    await expect.poll(async () => !!(await tf())).toBe(true);
+    await dragBy(430, 430, -138, -195);
+    await expect.poll(async () => Math.round(((await tf())!.persp[2] ?? 0) * 100) / 100, "Perspective: moved 140 across, to 260").toBe(-140);
+    await p.keyboard.press("Escape");
+    await command(p, "painting.transformOptions", { mode: "free" });
+    await command(p, "painting.tool", { tool: "brush" });
+    // A vector layer's shape, moved by the canvas's own Select tool over the painting: it catches the gap of the paint layers' row too
+    await command(p, "painting.layerSet", { layer: c, visible: false });
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Shift+Insert");
+    const tools = p.locator(".pt-vector-tools");
+    await tools.locator('[data-tool="shape"]').click();
+    const s0 = await screenOf(p, 400, 400), s1 = await screenOf(p, 460, 460);
+    await p.mouse.move(s0.x, s0.y);
+    await p.mouse.down();
+    await p.mouse.move(s1.x, s1.y, { steps: 6 });
+    await p.mouse.up();
+    const vectorItems = async (): Promise<number> => ((await state(p)) as unknown as { vector: { items: number } }).vector.items;
+    await expect.poll(vectorItems).toBe(1);
+    await tools.locator('[data-tool="select"]').click();
+    await dragBy(430, 430, -138, -195);
+    const vbox = async (): Promise<{ x0: number } | null> => ((await state(p)) as unknown as { vector: { box: { x0: number } | null } }).vector.box;
+    // (its box as drawn, outline included, caught at 260: the shape's own box is within half its outline of that; not caught, it would be at 262 or more)
+    await expect.poll(async () => (await vbox())?.x0 ?? 0, "a vector layer's shape: its left side at 260").toBeGreaterThanOrEqual(259.4);
+    expect((await vbox())!.x0, "a vector layer's shape: its left side at 260").toBeLessThanOrEqual(261.01);
+    void a;
+  });
+
   test("the move tool: the layer's pixels follow the drag, one step to undo; with a selection only the selected pixels move, and the selection with them", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

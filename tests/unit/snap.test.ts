@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SNAP_PX, bestSnap } from "../../src/interaction/snap";
 import { bestEdgeSnap, bestFlushSnap, bestPointSnap, closestOnSeg, snapTargets } from "../../src/interaction/snap-points";
+import { bestGapSnap, type Span } from "../../src/interaction/gap-snap";
 
 describe("bestSnap", () => {
   it("picks the closest pair of lines within the threshold, and nothing farther", () => {
@@ -58,5 +59,61 @@ describe("the rotate zone and the resize handles", () => {
     const { cornerCursor } = await import("../../src/interaction/tool-geometry");
     const flat = [[0, 0], [600, 0], [600, 20], [0, 20]] as const;
     expect([0, 1, 2, 3].map((i) => cornerCursor(flat, i))).toEqual(["nwse", "nesw", "nwse", "nesw"]);
+  });
+});
+
+describe("equal spacing (gap-snap.ts)", () => {
+  // Three boxes in a row, 100 wide: 0..100, 120..220 (a gap of 20), and the one moving, 0..100 across.
+  const box = (min: number, max: number, lo = 0, hi = 100): Span => ({ min, max, lo, hi });
+  const row = [box(0, 100), box(120, 220)];
+
+  it("repeats a gap of the row after the last box", () => {
+    const c = bestGapSnap(box(244, 344), row, 8)!;
+    expect(c.kind).toBe("after");
+    expect(244 + c.move).toBe(240); // 220 + 20
+    // (both gaps shown: the moving box's and the one it copies)
+    expect(c.marks.map((m) => [m.a, m.b]).sort((a, b) => a[0]! - b[0]!)).toEqual([[100, 120], [220, 240]]);
+  });
+
+  it("repeats it before the first box", () => {
+    const c = bestGapSnap(box(-125, -25), row, 8)!;
+    expect(c.kind).toBe("before");
+    expect(-25 + c.move).toBe(-20);
+  });
+
+  it("sits in the middle between two, with the same gap on both sides", () => {
+    const c = bestGapSnap(box(126, 166, 0, 50), [box(0, 100), box(200, 300)], 8)!;
+    expect(c.kind).toBe("between");
+    expect(126 + c.move).toBe(130); // gaps of 30 and 30
+    expect(c.marks).toHaveLength(2);
+  });
+
+  it("works on a column the same way (the axes swapped)", () => {
+    const c = bestGapSnap({ min: 245, max: 345, lo: 10, hi: 90 }, row, 8)!;
+    expect(245 + c.move).toBe(240);
+  });
+
+  it("catches nothing out of reach, off the row, or with Ctrl's reach of nothing", () => {
+    expect(bestGapSnap(box(260, 360), row, 8)).toBeNull();
+    expect(bestGapSnap(box(244, 344, 200, 300), row, 8)).toBeNull(); // (not beside them: another row)
+    expect(bestGapSnap(box(244, 344), row, 0)).toBeNull();
+  });
+
+  it("does not count what holds the box (a sheet, the painting) as a neighbour", () => {
+    const c = bestGapSnap(box(244, 344), [box(-1000, 1000, -1000, 1000), ...row], 8)!;
+    expect(244 + c.move).toBe(240);
+  });
+
+  it("holds its catch until pulled twice the reach away", () => {
+    const first = bestGapSnap(box(244, 344), row, 8)!;
+    expect(bestGapSnap(box(253, 353), row, 8, first)).not.toBeNull(); // 13 from it: held
+    expect(bestGapSnap(box(253, 353), row, 8, null)).toBeNull();
+    expect(bestGapSnap(box(260, 360), row, 8, first)).toBeNull(); // 20: let go
+  });
+
+  it("never lands on the box after it", () => {
+    // gaps of 20 in the row; a box squeezed between 220 and 250 cannot take a gap of 20 on its left
+    const c = bestGapSnap(box(225, 245, 0, 100), [box(0, 100), box(120, 220), box(250, 300)], 8);
+    if (c) expect(225 + c.move + 20).toBeLessThanOrEqual(250.5);
   });
 });

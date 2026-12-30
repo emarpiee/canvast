@@ -5,6 +5,9 @@
 import { boxHandles, drawBoxOutline, drawHandleTag, drawSquares, drawTurnHandle, handleStyle, type GizmoLook } from "../render/gizmo";
 import { ROTATE_HANDLE_OFFSET, frameIsSmall, type SelectionFrame } from "../render/selection-frame";
 import { gizmoKeys, inRotateZone } from "../interaction/tool-geometry";
+import { SNAP_PX } from "../interaction/snap";
+import { bestGapSnap, drawGapMarks, type GapMark, type GapSnap, type Span } from "../interaction/gap-snap";
+import { LABEL_FONT } from "../render/item-label";
 
 /** The canvas theme's selection colours, read when drawn (they follow the theme and the accent). */
 function look(): GizmoLook {
@@ -76,5 +79,18 @@ export const paintingGizmo = {
   keys: (e: Keys) => gizmoKeys({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey }),
   tag(x: CanvasRenderingContext2D, at: Pt, text: string): void {
     drawHandleTag(x, at[0], at[1], text, look());
+  },
+};
+
+/**
+ * canvast's equal spacing for the Painting view (its Move and Transform tools): the same catch (interaction/gap-snap.ts) and the same marks,
+ * in the same colour, as a move on the canvas shows.
+ */
+export const paintingGaps = {
+  reach: (): number => SNAP_PX,
+  best: (m: Span, targets: readonly Span[], reach: number, held: { move: number; dist: number; marks: readonly GapMark[] } | null): GapSnap | null => bestGapSnap(m, targets, reach, held as GapSnap | null),
+  draw(ctx: CanvasRenderingContext2D, along: "x" | "y", marks: readonly GapMark[], size: string | null, map: (x: number, y: number) => readonly [number, number]): void {
+    const css = getComputedStyle(document.documentElement);
+    drawGapMarks(ctx, along, marks, css.getPropertyValue("--canvas-guide").trim(), size === null ? undefined : { text: size, ink: css.getPropertyValue("--canvas-handle-fill").trim(), font: LABEL_FONT }, map);
   },
 };

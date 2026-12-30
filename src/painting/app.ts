@@ -127,6 +127,23 @@ export interface PickerEye {
   rows(): ReadonlyArray<{ name: string; hint: string } & ({ type: "switch"; value: boolean; onChange: (on: boolean) => void } | { type: "choice"; value: string; choices: ReadonlyArray<readonly [string, string]>; onChange: (v: string) => void })>;
 }
 
+/** A box along one axis, for equal spacing: where it starts and ends on it, and on the other axis. */
+export interface GapSpan { min: number; max: number; lo: number; hi: number }
+/** A gap to show: along the axis from `a` to `b`, at `at` on the other. */
+export interface GapMarkAt { a: number; b: number; at: number }
+/** A catch of equal spacing: what to add to the moving box along the axis, how far that is, and the gaps now the same (the rest is the host's). */
+export interface GapCatch { move: number; dist: number; marks: readonly GapMarkAt[] }
+/** canvast's equal spacing (the host's interaction/gap-snap.ts): one rule for the canvas's Select tool and the painting's Move and Transform tools. */
+export interface GapSnapper {
+  /** How near it catches, in screen px (Settings > Drawing). */
+  reach(): number;
+  best(m: GapSpan, targets: readonly GapSpan[], reach: number, held: GapCatch | null): GapCatch | null;
+  /** The marks drawn on `ctx` (in its px, after `map` takes a mark's points there), with the gap's size by each when given; in the canvas's colours. */
+  draw(ctx: CanvasRenderingContext2D, along: "x" | "y", marks: readonly GapMarkAt[], size: string | null, map: (x: number, y: number) => readonly [number, number]): void;
+}
+/** Equal spacing during one Move or Transform drag: the box of what moves at the start, the other layers' boxes, the catches held and the marks shown. */
+interface MoveGap { box: Box; targets: Box[]; marks: { x?: readonly GapMarkAt[]; y?: readonly GapMarkAt[]; xs?: string; ys?: string } | null; heldX: GapCatch | null; heldY: GapCatch | null }
+
 /** A limit on the Colour panel's disc (the gamut mask): places -1 to 1 across it, hue 0 along +x, hues clockwise. */
 export interface DiscLimit {
   allows(ux: number, uy: number): boolean;
@@ -168,6 +185,8 @@ export interface PaintingHost {
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** canvast's selection box (its look, its round turn handle, the tag naming a handle), for the reference images. */
   gizmo: RefGizmo;
+  /** canvast's equal spacing (its catch and its marks, as on the canvas), for the Move and Transform tools. */
+  gaps: GapSnapper;
   /** A menu at `anchor`: each row runs its action (`painting.<action>`) with its options. */
   /** `again`: the menu stays open after a pick, its rows read anew (a settings menu). */
   menu(anchor: HTMLElement, title: string, rows: readonly PaintMenuRow[], again?: () => readonly PaintMenuRow[]): void;
@@ -290,7 +309,7 @@ export interface VectorEditor {
   /** The selected shapes filled with a colour, by the app's own fill (false: nothing is selected there). */
   fill(hex: string): boolean;
   /** For tests: the tool in use there and how many items it holds. */
-  info?(): { tool: string; items: number };
+  info?(): { tool: string; items: number; box?: { x0: number; y0: number; x1: number; y1: number } | null };
   close(): void;
 }
 
@@ -1960,12 +1979,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** What a vector layer's shapes snap to besides one another: the painting's edges, and each other visible layer where it has anything
    *  (a paint layer by its pixels, another vector layer by its picture, kept until its items change). */
   const vectorBoxes = new Map<string, { items: string; box: { x0: number; y0: number; x1: number; y1: number } | null }>();
-  function snapBoxesOf(p: Painting, editing: string): Array<{ x0: number; y0: number; x1: number; y1: number }> {
+  function snapBoxesOf(p: Painting, editing: string | ReadonlySet<string>): Array<{ x0: number; y0: number; x1: number; y1: number }> {
     const out = [{ x0: 0, y0: 0, x1: p.width, y1: p.height }];
+    const skip = (id: string): boolean => (typeof editing === "string" ? id === editing : editing.has(id));
     const walk = (list: readonly LayerMeta[]): void => {
       for (const n of list) {
-        if (!n.visible || n.id === editing) continue;
-        if (n.kind === "paint") {
+        if (!n.visible || skip(n.id)) continue;
+        if (n.kind === "clone") {
+          // (a clone by its source's pixels, where it is placed)
+          const b = seenBox(p, n);
+          if (b) out.push(b);
+        } else if (n.kind === "paint") {
           const b = p.contentBox(n.id);
           if (b) out.push(b);
         } else if (n.kind === "vector") {
@@ -3688,7 +3712,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The Move tool's drag: where it began, how far, and the layers as they were. */
   /** A move dragged: where it began, how far, the layers as they were, the top layer moved (`root`), and with a selection its part of
    *  each layer, cut out once (each step draws that part where it is now: never the whole layer copied again). */
-  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas } | null = null;
+  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas; /** Equal spacing (interaction/gap-snap.ts): the box of what moves, the boxes of the other layers seen, and the catches shown. */ gap?: MoveGap } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean; /** only what follows the pointer: the brush outline and the rulers' marks */ pointer?: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
@@ -4152,6 +4176,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ox.restore();
   }
 
+  /** Equal spacing's marks while the Move or Transform tool catches a gap: in the view's px, along the painting's axes however it is turned. */
+  function drawGaps(): void {
+    const g = moving?.gap?.marks ?? tf?.gap?.marks;
+    if (!g) return;
+    const dpr = window.devicePixelRatio || 1;
+    ox.save();
+    ox.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const map = (x: number, y: number): Pt => toStage([x, y]);
+    if (g.x) host.gaps.draw(ox, "x", g.x, g.xs ?? null, map);
+    if (g.y) host.gaps.draw(ox, "y", g.y, g.ys ?? null, map);
+    ox.restore();
+  }
   /** The sheet over the painting: the selection's edge, the shape being drawn, the brush outline. */
   function paintOver(): void {
     const dpr = window.devicePixelRatio || 1, p = painting;
@@ -4230,6 +4266,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     assistTool.placeEditors();
     drawCrop();
     drawTransform();
+    drawGaps();
     drawFigure();
     drawMeasure();
     drawMultibrush();
@@ -5415,7 +5452,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
   // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
-  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; /** The global selection transformed: as it was. */ selEdit?: Canvas; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[]; /** What the last preview changed (the painting's px): with the next one's, all that is drawn again. */ shown?: Box };
+  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; /** The global selection transformed: as it was. */ selEdit?: Canvas; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[]; /** What the last preview changed (the painting's px): with the next one's, all that is drawn again. */ shown?: Box; /** Equal spacing while the whole picture is dragged (Free and Perspective modes), for the drag it was made for. */ gap?: MoveGap | null; gapFor?: object };
   /** The Warp mode's points, as the original's: where each started and where it is now, the picked ones, and whether points are being placed. */
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
@@ -6499,6 +6536,63 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** What a drag of the Fill tool keeps: the reference pixels it began with, the regions filled, the first colour, its undo step. */
   let fillRun: { ref: Pixels; drag: FillDrag; key: string } | null = null;
   // ---- the move tool: the active layer's pixels (or the selected ones) follow the drag; let go, it is one step to undo
+  /** The box of what a layer shows (a paint, fill or adjustment layer by its pixels, a clone by its source's where it is placed, a group by
+   *  all it holds that is seen), for equal spacing as it moves; null when nothing is there. */
+  function seenBox(p: Painting, n: LayerMeta): Box | null {
+    let b: Box | null = null;
+    if (n.kind === "clone") {
+      const s = n.source ? p.contentBox(n.source) : null, at = n.cloneAt ?? { x: 0, y: 0 };
+      if (s) b = { x0: s.x0 + at.x, y0: s.y0 + at.y, x1: s.x1 + at.x, y1: s.y1 + at.y };
+    } else if (n.kind !== "group") b = p.contentBox(n.id);
+    for (const c of n.children ?? []) {
+      if (!c.visible) continue;
+      const cb = seenBox(p, c);
+      if (cb) b = unite(b, cb);
+    }
+    return b;
+  }
+  /** What equal spacing needs for one move: the moving box at its start, the others (the painting's edges, the layers seen but those that move). */
+  function moveGapOf(p: Painting, box: Box, own: ReadonlySet<string>): MoveGap {
+    return { box, targets: snapBoxesOf(p, own), marks: null, heldX: null, heldY: null };
+  }
+  /** The move (whole painting px) caught by equal spacing, as the canvas's Select tool catches (Ctrl: no catch); the gaps it shows kept for the sheet over the painting. */
+  function gapMove(g: MoveGap, dx: number, dy: number, off: boolean, whole = true): [number, number] {
+    g.marks = null;
+    if (off) return [dx, dy];
+    const b = g.box, reach = host.gaps.reach() / pose.zoom;
+    const sx = g.targets.map((t) => ({ min: t.x0, max: t.x1, lo: t.y0, hi: t.y1 })), sy = g.targets.map((t) => ({ min: t.y0, max: t.y1, lo: t.x0, hi: t.x1 }));
+    const cx = (g.heldX = host.gaps.best({ min: b.x0 + dx, max: b.x1 + dx, lo: b.y0 + dy, hi: b.y1 + dy }, sx, reach, g.heldX));
+    const cy = (g.heldY = host.gaps.best({ min: b.y0 + dy, max: b.y1 + dy, lo: b.x0 + dx, hi: b.x1 + dx }, sy, reach, g.heldY));
+    // (in whole pixels: a middle between two that falls on half a pixel goes to the nearer whole one, and its gaps differ by one)
+    const r = (v: number): number => (whole ? Math.round(v) : v);
+    const nx = cx ? dx + r(cx.move) : dx, ny = cy ? dy + r(cy.move) : dy;
+    if (cx || cy) {
+      // (the marks again where the box now is on both axes)
+      const fx = cx && host.gaps.best({ min: b.x0 + nx, max: b.x1 + nx, lo: b.y0 + ny, hi: b.y1 + ny }, sx, 1, null);
+      const fy = cy && host.gaps.best({ min: b.y0 + ny, max: b.y1 + ny, lo: b.x0 + nx, hi: b.x1 + nx }, sy, 1, null);
+      const size = (c: GapCatch): string => String(Math.round(Math.abs(c.marks[0]!.b - c.marks[0]!.a)));
+      g.marks = { ...(fx ? { x: fx.marks, xs: size(fx) } : {}), ...(fy ? { y: fy.marks, ys: size(fy) } : {}) };
+    }
+    return [nx, ny];
+  }
+  /** Equal spacing for a Transform drag that moves the whole picture: its box through the transform when the drag began (`args`, `persp`), the
+   *  other layers seen; made once a drag. */
+  function tfGap(t: Tf, drag: object, args: tfm.FreeArgs, persp: tfm.Projective): MoveGap | null {
+    if (t.gapFor === drag) return t.gap ?? null;
+    t.gapFor = drag;
+    t.gap = null;
+    const p = painting, f = p?.find(t.root);
+    if (!p || !f) return null;
+    const b = t.bounds, flat = tfm.isPIdentity(persp);
+    const pts = ([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as tfm.Pt[]).map((q) => (flat ? tfm.mapA(args, q) : tfm.applyP(persp, tfm.mapA(args, q))));
+    if (pts.some((q) => !q)) return null;
+    const xs = pts.map((q) => q![0]), ys = pts.map((q) => q![1]);
+    const own = new Set<string>(t.ids);
+    const mark = (n: LayerMeta): void => void (own.add(n.id), n.children?.forEach(mark), n.masks?.forEach(mark));
+    mark(f.node);
+    t.gap = moveGapOf(p, { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }, own);
+    return t.gap;
+  }
   function startMove(e: PointerEvent): void {
     const p = painting;
     if (p?.onSelection) {
@@ -6507,7 +6601,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const copy = makeCanvas(p.width, p.height);
       ctxOf(copy).drawImage(p.selection, 0, 0);
       const [sx, sy] = toPainting(e.clientX, e.clientY);
-      moving = { x0: sx, y0: sy, dx: 0, dy: 0, copies: new Map(), root: p.active, parts: null, outside: new Map(), placed: [], sel: copy };
+      const sb = p.selectionBox();
+      moving = { x0: sx, y0: sy, dx: 0, dy: 0, copies: new Map(), root: p.active, parts: null, outside: new Map(), placed: [], sel: copy, ...(sb ? { gap: moveGapOf(p, sb, new Set()) } : {}) };
       return;
     }
     const f = p?.find(p.active);
@@ -6537,14 +6632,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
         parts.set(id, part);
       }
     }
-    moving = { x0, y0, dx: 0, dy: 0, copies, ...(wholes ? { wholes } : {}), root: f.node.id, parts, outside, placed };
+    // (what moves is seen by its pixels, or only the selected part of them; masks move along but are not what is seen)
+    const shown = p.selection ? p.selectionBox() : seenBox(p, f.node);
+    const own = new Set<string>();
+    const mark = (n: LayerMeta): void => void (own.add(n.id), n.children?.forEach(mark), n.masks?.forEach(mark));
+    mark(f.node);
+    // (a clone of what moves goes with it)
+    const follow = (list: readonly LayerMeta[]): void => list.forEach((n) => (n.kind === "clone" && n.source && own.has(n.source) && own.add(n.id), n.children && follow(n.children)));
+    follow(p.nodes);
+    moving = { x0, y0, dx: 0, dy: 0, copies, ...(wholes ? { wholes } : {}), ...(shown ? { gap: moveGapOf(p, shown, own) } : {}), root: f.node.id, parts, outside, placed };
   }
   function dragMove(e: PointerEvent): void {
     const p = painting, m = moving;
     if (!p || !m) return;
     const [x, y] = toPainting(e.clientX, e.clientY);
-    const dx = Math.round(x - m.x0), dy = Math.round(y - m.y0);
-    if (dx === m.dx && dy === m.dy) return;
+    let dx = Math.round(x - m.x0), dy = Math.round(y - m.y0);
+    if (m.gap) [dx, dy] = gapMove(m.gap, dx, dy, host.gizmo.keys(e).noSnap);
+    if (dx === m.dx && dy === m.dy) return redrawOver();
     m.dx = dx;
     m.dy = dy;
     if (m.sel) {
@@ -6685,6 +6789,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // one key rule for a selection box, as Shift keeps its shape there; a turn, a slant and perspective never snap)
       const to = d.fn === "rotate" || d.fn === "perspective" || d.fn.endsWith("Shear") ? at(e) : (guidesView.snap(at(e), keys.noSnap) as [number, number]);
       tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, prePersp(tf, to), { shift: e.shiftKey, alt: e.altKey, turnStep: keys.turnStep ?? 15 }, prefs.transformTool);
+      // (the whole picture dragged catches equal spacing, as a layer moved by the Move tool does; in the painting's own px while no perspective bends it)
+      if (d.fn === "move" && tfm.isPIdentity(tf.persp)) {
+        const g = tfGap(tf, d, d.click, tf.persp);
+        if (g) {
+          const [nx, ny] = gapMove(g, tf.args.tc[0] - d.click.tc[0], tf.args.tc[1] - d.click.tc[1], !!keys.noSnap, false);
+          tf.args = { ...tf.args, tc: [d.click.tc[0] + nx, d.click.tc[1] + ny] };
+        }
+      }
       transformPreviewSoon();
       return redrawOver();
     }
@@ -6733,7 +6845,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tf?.pdrag) {
       const d = tf.pdrag;
-      tf.persp = tfm.perspDrag(d.fn, d.click, tf.bounds, d.from, at(e));
+      const to = at(e);
+      tf.persp = tfm.perspDrag(d.fn, d.click, tf.bounds, d.from, to);
+      if (d.fn.kind === "move") {
+        const g = tfGap(tf, d, tf.args, d.click);
+        if (g) {
+          const [nx, ny] = gapMove(g, to[0] - d.from[0], to[1] - d.from[1], !!host.gizmo.keys(e).noSnap, false);
+          tf.persp = tfm.mulP([1, 0, nx, 0, 1, ny, 0, 0, 1], d.click);
+        }
+      }
       transformPreviewSoon();
       return redrawOver();
     }
@@ -6863,6 +6983,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redrawOver();
     }
     if (tf?.drag || tf?.pdrag || tf?.wdrag || tf?.mdrag) {
+      tf.gap = null;
       tf.mdrag = null;
       tf.drag = null;
       tf.pdrag = null;

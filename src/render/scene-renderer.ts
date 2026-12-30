@@ -27,6 +27,7 @@ import { drawText } from "./draw-text";
 import type { Pt, SelectionFrame } from "./selection-frame";
 import { drawnBy, tapered } from "../interaction/pen-strokes";
 import { LABEL_FONT } from "./item-label";
+import { drawGapMarks } from "../interaction/gap-snap";
 import type { ItemLabel } from "./item-label";
 import { cropOf, hasShadow, isNeutral } from "../doc/adjust";
 import { drawAdjusted, drawBackdrop, drawOneColour } from "./adjust-shape";
@@ -458,6 +459,10 @@ export function drawOverlays(
       ctx.lineTo(seg[2], seg[3]);
       ctx.stroke();
     }
+    // equal spacing: each gap that is now the same, with its size by it
+    const gaps = editor.guides.gaps;
+    if (gaps?.x) drawGapMarks(ctx, "x", gaps.x, theme.guide, gaps.xLabel !== undefined ? { text: gaps.xLabel, ink: theme.handleFill, font: LABEL_FONT } : undefined);
+    if (gaps?.y) drawGapMarks(ctx, "y", gaps.y, theme.guide, gaps.yLabel !== undefined ? { text: gaps.yLabel, ink: theme.handleFill, font: LABEL_FONT } : undefined);
     if (pt) {
       // a small cross in a ring: the corner it went to
       ctx.lineWidth = 1.5;

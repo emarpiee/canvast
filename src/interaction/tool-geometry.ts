@@ -1,4 +1,5 @@
 import type { Snap } from "./snap";
+import type { GapSnap, Span } from "./gap-snap";
 import { frameIsSmall } from "../render/selection-frame";
 import type { EditorState } from "../app/editor-state";
 import { TURN, cosSin } from "../core/angle";
@@ -109,6 +110,13 @@ export interface SnapContext {
   objs: Array<CanvasObject | null>;
   /** A group's box among the candidates: its exact lines, by the candidate's place. */
   groupLines: Map<number, ExactLines>;
+  /** Which candidates are whole boxes (an object, a group, a box from the view), the ones equal spacing measures gaps between (gap-snap.ts). */
+  boxes: number[];
+  /** The equal-spacing catches of the last move of this gesture, held as the line snaps are. */
+  heldGapX?: GapSnap | null;
+  heldGapY?: GapSnap | null;
+  /** The boxes as spans along each axis (made at the first move). */
+  gapSpans?: { x: Span[]; y: Span[] };
   /** The shapes themselves (ADR 0171): corners and sides of the others, and the moving corners (px at the start) and straight sides. */
   shape: { targets: SnapTargets; refs: CornerRef[]; src: number[]; srcRefs: CornerRef[]; srcSegs: Seg[] };
 }
