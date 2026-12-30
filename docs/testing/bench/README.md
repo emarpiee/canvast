@@ -13,7 +13,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | [compare](#compare) | 33 | 2026-12-26 | 2026-12-28 |
 | [kra](#kra) | 31 | 2026-12-25 | 2026-12-28 |
 | [library](#library) | 73 | 2026-10-29 | 2026-12-24 |
-| [paint](#paint) | 77 | 2026-12-24 | 2026-12-29 |
+| [paint](#paint) | 78 | 2026-12-24 | 2026-12-29 |
 | [sqlite](#sqlite) | 1 | 2026-10-29 | 2026-10-29 |
 | [start](#start) | 10 | 2026-12-27 | 2026-12-28 |
 
@@ -303,6 +303,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-28 20:54 | 1.4.587 | 590 plain | bench/paint-cpu6 | [52383556620](https://github.com/emarpiee/canvast/actions/runs/52383556620) | ✅ | 36 |
 | 2026-12-29 17:11 | 1.4.587 | 591 fix | bench/paint-undo2 | [52571934508](https://github.com/emarpiee/canvast/actions/runs/52571934508) | ✅ | 24 |
 | 2026-12-29 17:35 | 1.4.587 | 591 fix | bench/paint-undo2 | [52576248044](https://github.com/emarpiee/canvast/actions/runs/52576248044) | ✅ | 16 |
+| 2026-12-29 17:57 | 1.4.587 | fix warm | bench/paint-undo2 | [52580210845](https://github.com/emarpiee/canvast/actions/runs/52580210845) | ✅ | 8 |
 | 2026-12-29 18:21 | 1.4.587 | 591 fix | bench/paint-undo2 | [52584705741](https://github.com/emarpiee/canvast/actions/runs/52584705741) | ✅ | 28 |
 | 2026-12-29 18:47 | 1.4.587 | 591 fix | bench/paint-undo2 | [52589333374](https://github.com/emarpiee/canvast/actions/runs/52589333374) | ✅ | 34 |
 | 2026-12-29 19:53 | 1.4.587 | 591 fix | bench/paint-undo2 | [52600983078](https://github.com/emarpiee/canvast/actions/runs/52600983078) | ✅ | 24 |
