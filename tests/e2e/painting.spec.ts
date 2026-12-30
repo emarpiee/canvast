@@ -7337,9 +7337,10 @@ test.describe("the original's missing actions", () => {
   type Ran = { ok: boolean; what?: string; value?: unknown; error?: string };
   const run = (p: Page, id: string, o: Record<string, unknown> = {}): Promise<Ran> => p.evaluate(([i, x]) => window.__canvastDebug.runCommand(i, x, "test") as Promise<Ran>, [id, o] as const);
   const named = async (p: Page, name: string): Promise<Layer> => (await state(p)).layers.find((l) => l.name === name)!;
-  /** A stack of every kind, bottom first: Paper, Inks (with a transparency mask), Hidden (not shown), a group holding Inside (inherit alpha), Tone (a filter layer). */
-  async function mixed(p: Page): Promise<{ paper: string; inks: string; mask: string; hidden: string; group: string; inside: string; tone: string }> {
-    expect((await run(p, "painting.layerRename", { name: "Paper" })).ok).toBe(true);
+  /** A stack of every kind, bottom first: the background, Ink base, Inks (with a transparency mask), Hidden (not shown), a group holding Inside (inherit alpha), Tone, a filter layer. */
+  async function mixed(p: Page): Promise<{ paper: string; inks: string; mask: string; hidden: string; group: string; inside: string; tone: string; filter: string }> {
+    // (a new painting's own layers: the original's background, and the layer over it, renamed here)
+    expect((await run(p, "painting.layerRename", { name: "Ink base" })).ok).toBe(true);
     await command(p, "painting.layerNew", { name: "Inks" });
     const inks = (await state(p)).active;
     await command(p, "painting.maskNew", { mask: "transparency" });
@@ -7354,18 +7355,19 @@ test.describe("the original's missing actions", () => {
     const group = (await state(p)).layers.find((l) => l.kind === "group")!.id;
     await command(p, "painting.layerPick", { layer: group });
     await command(p, "painting.layerNew", { name: "Tone" });
+    const tone = (await state(p)).active;
     await command(p, "painting.layerKind", { kind: "filter", filter: { id: "desaturate", values: {} } });
-    // (the layer made a filter layer is a new node in its place: found by its kind once it is there)
+    // (Layer Kind makes a filter layer over the one picked)
     await expect.poll(async () => (await state(p)).layers.some((l) => l.kind === "filter")).toBe(true);
     const s = await state(p);
-    return { paper: s.layers.find((l) => l.name === "Paper")!.id, inks, mask: s.layers.find((l) => l.id === inks)!.masks![0]!.id, hidden, group, inside, tone: s.layers.find((l) => l.kind === "filter")!.id };
+    return { paper: s.layers.find((l) => l.name === "Ink base")!.id, inks, mask: s.layers.find((l) => l.id === inks)!.masks![0]!.id, hidden, group, inside, tone, filter: s.layers.find((l) => l.kind === "filter")!.id };
   }
 
   test("Rename Current Layer, Toggle Layer Soloing, Activate Next and Previous Layer, Move Into Next and Previous Group", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     const L = await mixed(p);
-    expect((await named(p, "Paper")).id).toBe(L.paper);
+    expect((await named(p, "Ink base")).id).toBe(L.paper);
     // Activate Next Layer: into a layer's masks and a group's layers from below, out to the layer or the group, as the original's
     const nameOf = Object.fromEntries(Object.entries(L).map(([k, v]) => [v, k]));
     await command(p, "painting.layerPick", { layer: L.paper });
@@ -7376,13 +7378,13 @@ test.describe("the original's missing actions", () => {
       up.push(nameOf[(await state(p)).active] ?? (await state(p)).active);
     }
     const stack = JSON.stringify((await state(p)).layers.map((l) => [nameOf[l.id] ?? l.id, l.name, l.kind, l.parent ? (nameOf[l.parent] ?? l.parent) : null]));
-    expect(up, stack).toEqual(["mask", "inks", "hidden", "inside", "group", "tone", "tone"]);
+    expect(up, stack).toEqual(["mask", "inks", "hidden", "inside", "group", "tone", "filter"]);
     const down: string[] = [];
     for (let i = 0; i < 7; i++) {
       await command(p, "painting.layerStep", { by: -1 });
       down.push(nameOf[(await state(p)).active] ?? (await state(p)).active);
     }
-    expect(down).toEqual(["group", "inside", "hidden", "inks", "mask", "paper", "paper"]);
+    expect(down, stack).toEqual(["tone", "group", "inside", "hidden", "inks", "mask", "paper"]);
     // Activate Next Sibling Layer: only in its own group
     await command(p, "painting.layerPick", { layer: L.inside });
     await command(p, "painting.layerStep", { by: 1, sibling: true });
@@ -7391,24 +7393,30 @@ test.describe("the original's missing actions", () => {
     expect((await run(p, "painting.layerSolo", { layer: L.inside })).ok).toBe(true);
     let s = await state(p);
     const vis = (id: string): boolean | undefined => s.layers.find((l) => l.id === id)?.visible;
-    expect([vis(L.paper), vis(L.inks), vis(L.hidden), vis(L.group), vis(L.inside), vis(L.tone)]).toEqual([false, false, false, true, true, false]);
+    expect([vis(L.paper), vis(L.inks), vis(L.hidden), vis(L.group), vis(L.inside), vis(L.tone), vis(L.filter)]).toEqual([false, false, false, true, true, false, false]);
     expect((await run(p, "painting.layerSolo", { layer: L.inside })).ok).toBe(true);
     s = await state(p);
-    expect([vis(L.paper), vis(L.inks), vis(L.hidden), vis(L.group), vis(L.inside), vis(L.tone)]).toEqual([true, true, false, true, true, true]);
+    expect([vis(L.paper), vis(L.inks), vis(L.hidden), vis(L.group), vis(L.inside), vis(L.tone), vis(L.filter)]).toEqual([true, true, false, true, true, true, true]);
     // Move Into Next Group: a top-level layer hidden, the next one picked and shown
     await command(p, "painting.layerPick", { layer: L.inks });
     expect((await run(p, "painting.groupSwitch", { by: 1 })).ok).toBe(true);
     s = await state(p);
     expect(s.active).toBe(L.hidden);
     expect([vis(L.inks), vis(L.hidden)]).toEqual([false, true]);
-    // Move Into Previous Group, from a layer in a group: the group hidden, the one before it picked and shown
+    // Move Into Previous Group, from a layer in a group: the group hidden, then the previous node from the group (as Activate Previous
+    // Layer goes: into the group, to its top layer) picked and shown, as the original's
     await command(p, "painting.layerPick", { layer: L.inside });
     expect((await run(p, "painting.groupSwitch", { by: -1 })).ok).toBe(true);
     s = await state(p);
     expect(vis(L.group)).toBe(false);
-    expect(s.active).toBe(L.hidden);
+    expect(s.active).toBe(L.inside);
+    // and Move Into Next Group from it: the group hidden, the layer above the group (Tone) picked and shown
+    expect((await run(p, "painting.groupSwitch", { by: 1 })).ok).toBe(true);
+    s = await state(p);
+    expect(s.active).toBe(L.tone);
+    expect(vis(L.tone)).toBe(true);
     // Rename Current Layer with no name: a window asks it
-    await command(p, "painting.layerPick", { layer: L.tone });
+    await command(p, "painting.layerPick", { layer: L.filter });
     await command(p, "painting.layerRename");
     await expect(p.getByRole("dialog")).toBeVisible();
     await p.keyboard.press("Escape");
@@ -7453,9 +7461,8 @@ test.describe("the original's missing actions", () => {
     // each slider: a menu at the pointer with its one value
     for (const [index, name] of [[1, "Opacity"], [2, "Size"], [3, "Flow"], [4, "Flow"], [5, "Flow"]] as const) {
       expect((await run(p, "painting.brushSlider", { index })).what).toBe(name);
-      await expect(p.locator(".pop-menu").first()).toBeVisible();
-      // (Escape closes the menu, the slider's field first when it has the focus)
-      await expect.poll(async () => (await p.locator(".pop-menu").count()) && (await p.keyboard.press("Escape"), p.locator(".pop-menu").count())).toBe(0);
+      // (each slider's menu in place of the one before)
+      await expect(p.locator(".pop-menu").last()).toContainText(name);
     }
     expect((await run(p, "painting.brushPressure", { what: "all" })).ok).toBe(true);
   });
