@@ -910,10 +910,7 @@ export function createQuick(h: QuickHost): Quick {
     }
     // (a tracker's axis is picked by the first move past 25 px, each move counted; the rest at most FPS limit times a second, as the
     // original's: the last place counts)
-    if (tracking && !tracking.axis && tracking.def.x && tracking.def.y) {
-      const dx = Math.abs(e.clientX - tracking.x), dy = Math.abs(e.clientY - tracking.y);
-      if (dx > 25 || dy > 25) startAxis(tracking, dx > dy ? tracking.def.x : tracking.def.y, !(dx > dy), e.clientX, e.clientY);
-    }
+    if (tracking) trackStart(tracking, e.clientX, e.clientY);
     pointerAt = { x: e.clientX, y: e.clientY };
     if (!moveTimer) moveTimer = window.setTimeout(followPointer, sleep());
   });
@@ -1211,21 +1208,31 @@ export function createQuick(h: QuickHost): Quick {
       else h.set(a.what, a.what === "angle" || a.what === "brushAngle" ? ((v % 360) + 360) % 360 : v, false);
     }
   }
-  function track(x: number, y: number): void {
-    const t = tracking!;
+  /**
+   * Where a tracker starts, at each move of the pointer (before the FPS limit, so no move is lost): the axis picked by the first move past
+   * 25 px, then its start once the dead zone is passed. False while it has not started.
+   */
+  function trackStart(t: Track, x: number, y: number): boolean {
     if (!t.axis) {
       const dx = Math.abs(x - t.x), dy = Math.abs(y - t.y);
-      if (dx <= 25 && dy <= 25) return;
+      if (dx <= 25 && dy <= 25) return false;
       startAxis(t, dx > dy ? t.def.x! : t.def.y!, !(dx > dy), x, y);
     }
     const a = t.axis!;
     // (a vertical axis is read upward: the screen's y grows downward)
     const m = t.vertical ? -y : x;
     if (t.origin === null) {
-      if (Math.abs(m - t.from) <= (a.deadzone ?? num("trackerDeadzone", 0))) return;
+      if (Math.abs(m - t.from) <= (a.deadzone ?? num("trackerDeadzone", 0))) return false;
       t.origin = m;
       t.first = toUnits(a, valueNow(t, a));
     }
+    return true;
+  }
+  function track(x: number, y: number): void {
+    const t = tracking!;
+    if (!trackStart(t, x, y) || t.origin === null) return;
+    const a = t.axis!;
+    const m = t.vertical ? -y : x;
     const ppu = unitPx(a);
     const [lo, hi] = bounds(t, a);
     const raw = t.first + (m - t.origin) / ppu;
