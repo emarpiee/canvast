@@ -7461,8 +7461,11 @@ test.describe("the original's missing actions", () => {
     // each slider: a menu at the pointer with its one value
     for (const [index, name] of [[1, "Opacity"], [2, "Size"], [3, "Flow"], [4, "Flow"], [5, "Flow"]] as const) {
       expect((await run(p, "painting.brushSlider", { index })).what).toBe(name);
-      // (each slider's menu in place of the one before)
-      await expect(p.locator(".pop-menu").last()).toContainText(name);
+      await expect(p.locator(".pop-menu")).toHaveCount(1);
+      await expect(p.locator(".pop-menu")).toContainText(name);
+      // (the same key again closes it, as the menu's button does)
+      await run(p, "painting.brushSlider", { index });
+      await expect(p.locator(".pop-menu")).toHaveCount(0);
     }
     expect((await run(p, "painting.brushPressure", { what: "all" })).ok).toBe(true);
   });
