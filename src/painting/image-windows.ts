@@ -303,6 +303,24 @@ export function openSaveGroups(ctx: ImageWindowCtx, name: string): void {
   });
 }
 
+/** Export Layers, as the original's script: each layer as a file of its own, its options as the original's window has them. */
+export function openExportLayers(ctx: ImageWindowCtx, name: string): void {
+  openForm(ctx, {
+    title: "Export Layers",
+    testid: "painting-export-layers",
+    values: { type: "jpeg", filters: false, groupAsLayer: false, ignoreInvisible: false, trim: false, prefix: false },
+    sections: () => [{ title: `Files named ${name} - <group> - <layer>`, items: [
+      { k: "filters", t: "toggle", label: "Export filter layers", def: false },
+      { k: "groupAsLayer", t: "toggle", label: "Group as layer", def: false },
+      { k: "ignoreInvisible", t: "toggle", label: "Ignore invisible layers", def: false },
+      { k: "trim", t: "toggle", label: "Adjust to content", def: false, tip: "Adjust export size to layer content" },
+      { k: "prefix", t: "toggle", label: "Incrementing prefix", def: false, tip: "Add incrementing prefix" },
+      { k: "type", t: "choice", label: "Images extensions", opts: [["jpeg", "JPEG"], ["png", "PNG"]], def: "jpeg" },
+    ] }],
+    ok: (v) => ctx.run("layersExport", { type: v["type"] === "png" ? "png" : "jpeg", filters: v["filters"] === true, groupAsLayer: v["groupAsLayer"] === true, ignoreInvisible: v["ignoreInvisible"] === true, trim: v["trim"] === true, prefix: v["prefix"] === true }),
+  });
+}
+
 // ---- Save New Brush Preset
 
 /**

@@ -1,4 +1,7 @@
 import { BRUSH_THUMB, PAINTING_ACTIONS, type PaintingAction } from "./actions";
+import { pieActions } from "./pie-actions";
+import { closestSwatch, colourStep } from "./colour-steps";
+import { openColourPopup } from "./colour-popups";
 import { drawCurve as paintCurve, editCurve } from "./curve-view";
 import { FIRST_BRUSH, OLD_BRUSH_IDS, STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush, tagLabel } from "./brushes";
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
@@ -43,7 +46,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openAsk, openCumulativeUndo, openTabletSettings, openTimelapseExport, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, openNewImage, type ImageWindowCtx, type NewImageKept } from "./image-windows";
+import { openAsk, openCumulativeUndo, openTabletSettings, openTimelapseExport, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportLayers, openExportAdvanced, openShearImage, openNewImage, type ImageWindowCtx, type NewImageKept } from "./image-windows";
 import { autoFilter, exactBounds, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -154,6 +157,8 @@ export interface PaintingHost {
   runCommand(action: PaintingAction, options?: Record<string, unknown>): void;
   /** The app's command palette opened, to find any action by its name (the original's action search). */
   findCommand(): void;
+  /** The panels' title bars shown, hidden, or (undefined) turned the other way (the workspace's Docker title bars). */
+  panelTitles(on?: boolean): void;
   /** An icon's markup, by its name. */
   icon(name: string): string;
   /** The app's value chips, as the canvas view's Properties bar: the options bar's. */
@@ -426,6 +431,19 @@ interface Prefs {
   toolbar: string[] | null;
   /** Patterns (by name) and gradients (by id) deleted in Manage Resources: out of the lists, their files kept. */
   resRemoved: { patterns: string[]; gradients: string[] };
+  /** The original's switches that only an action changes (each from a pie of actions): Instant Preview (on as the original starts), the
+   *  brush outline's shape before Toggle Brush Outline turned it off, the selection shown as a mask, Force Palette Colours, Use Pen
+   *  Pressure, the Move tool's coordinates, the panel the Docker Box showed last, the file and brush toolbars shown, and the eraser end's
+   *  own brush and the pen's (Eraser Preset). */
+  instantPreview: boolean;
+  lastOutline: string;
+  selMask: boolean;
+  forcePalette: boolean;
+  usePressure: boolean;
+  moveCoords: boolean;
+  dockerBox: string;
+  bars: { fileBar: boolean; brushBar: boolean };
+  devices: { pen: string; eraser: string };
 }
 /** The colour picker's smallest ring when it fits a short panel (as its own FIT_MIN). */
 const COLOUR_RING_MIN = 80;
@@ -450,7 +468,7 @@ function cleanFilmPrefs(v: unknown): Prefs["film"] {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   return { ...cleanFilm(o), format: o["format"] === "gif" ? "gif" : "video", folder: typeof o["folder"] === "string" ? o["folder"].trim().slice(0, 60) : "" };
 }
-const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: FIRST_BRUSH, sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, recRes: 0, recQuality: 80, film: { ...FILM_DEFAULTS, format: "video", folder: "" }, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", brushThumb: BRUSH_THUMB.def, layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: FIRST_BRUSH, sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, recRes: 0, recQuality: 80, film: { ...FILM_DEFAULTS, format: "video", folder: "" }, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", brushThumb: BRUSH_THUMB.def, layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] }, instantPreview: true, lastOutline: "", selMask: false, forcePalette: false, usePressure: true, moveCoords: false, dockerBox: "", bars: { fileBar: true, brushBar: true }, devices: { pen: "", eraser: "" } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -547,6 +565,15 @@ function readPrefs(raw: string): Prefs {
       measureUnit: MEASURE_UNITS.some(([k]) => k === o.measureUnit) ? (o.measureUnit as MeasureUnit) : "px",
       toolbar: cleanBar(o.toolbar),
       resRemoved: { patterns: strList((o.resRemoved as { patterns?: unknown } | undefined)?.patterns), gradients: strList((o.resRemoved as { gradients?: unknown } | undefined)?.gradients) },
+      instantPreview: o.instantPreview !== false,
+      lastOutline: typeof o.lastOutline === "string" ? o.lastOutline.slice(0, 20) : "",
+      selMask: o.selMask === true,
+      forcePalette: o.forcePalette === true,
+      usePressure: o.usePressure !== false,
+      moveCoords: o.moveCoords === true,
+      dockerBox: typeof o.dockerBox === "string" ? o.dockerBox.slice(0, 40) : "",
+      bars: { fileBar: (o.bars as { fileBar?: unknown } | undefined)?.fileBar !== false, brushBar: (o.bars as { brushBar?: unknown } | undefined)?.brushBar !== false },
+      devices: { pen: typeof o.devices?.pen === "string" && knownBrush(o.devices.pen) ? o.devices.pen : "", eraser: typeof o.devices?.eraser === "string" && knownBrush(o.devices.eraser) ? o.devices.eraser : "" },
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -670,35 +697,17 @@ const TOOL_ICON_MIN = 12, TOOL_ICON_MAX = 64;
 const toolIconOk = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= TOOL_ICON_MIN && v <= TOOL_ICON_MAX;
 /** The toolbox's icon size at first, by the screen's width, as the original's. */
 const defaultToolIcon = (w: number): number => (w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22);
-/** The actions a pie of actions can hold: what each is called, its icon, and what it runs. */
-const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; icon: string; does: [PaintingAction, Record<string, unknown>?] | "alphaLock" | "layerVisible" | "layerInherit" | "layerLock"; then?: [PaintingAction, Record<string, unknown>] }> = [
-  { id: "mirror", name: "Mirror view", icon: "mirrorView", does: ["mirror"] },
-  { id: "eraser", name: "Eraser mode", icon: "eraser", does: ["eraser"] },
-  { id: "alphaLock", name: "Preserve alpha", icon: "lock", does: "alphaLock" },
-  { id: "rotateReset", name: "Reset rotation", icon: "straighten", does: ["rotateReset"] },
-  { id: "fit", name: "Fit to window", icon: "maximize", does: ["fit"] },
-  { id: "actualSize", name: "Zoom to 100%", icon: "imageUpscale", does: ["actualSize"] },
-  { id: "checkpoint", name: "Save checkpoint", icon: "bookmarkPlus", does: ["checkpoint"] },
-  { id: "record", name: "Timelapse", icon: "film", does: ["record"] },
-  { id: "save", name: "Save painting", icon: "save", does: ["save"] },
-  { id: "selectAll", name: "Select all", icon: "selectAll", does: ["selectAll"] },
-  { id: "selectNone", name: "Deselect", icon: "circleSlash", does: ["selectNone"] },
-  { id: "selectInvert", name: "Invert selection", icon: "arrowLeftRight", does: ["selectInvert"] },
-  { id: "layerNew", name: "Add paint layer", icon: "squarePlus", does: ["layerNew"] },
-  { id: "layerDuplicate", name: "Duplicate layer", icon: "copyPlus", does: ["layerDuplicate"] },
-  { id: "layerMerge", name: "Merge down", icon: "merge", does: ["layerMerge"] },
-  { id: "layerVisible", name: "Toggle layer visibility", icon: "eye", does: "layerVisible" },
-  { id: "layerInherit", name: "Toggle inherit alpha", icon: "layers", does: "layerInherit" },
-  { id: "layerLock", name: "Toggle layer lock", icon: "lock", does: "layerLock" },
-  { id: "swap", name: "Swap colours", icon: "arrowLeftRight", does: ["swap"] },
-  { id: "clear", name: "Clear", icon: "eraser", does: ["clear"] },
-  { id: "fill", name: "Fill", icon: "paintBucket", does: ["fill"] },
-  // (the Transform tool in one of its modes, as the original's transform mode actions: the tool, then its mode)
-  ...([["free", "Free transform", "scaling"], ["perspective", "Perspective", "perspective"], ["warp", "Warp", "warpGrid"], ["cage", "Cage", "cage"], ["liquify", "Liquify", "push"], ["mesh", "Mesh", "bezierMesh"]] as const).map(
-    ([mode, name, icon]) => ({ id: `transform.${mode}`, name, icon, does: ["tool", { tool: "transform" }] as [PaintingAction, Record<string, unknown>], then: ["transformOptions", { mode }] as [PaintingAction, Record<string, unknown>] }),
+/** The actions a pie of actions can hold: the Transform tool in each of its modes (the tool, then its mode, as the original's transform mode
+ *  actions), then every other one of the list (`pieActions`): what each is called, its group, its icon, and the command it runs. */
+const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; group: string; icon: string; words: string; does: [PaintingAction, Record<string, unknown>?]; then?: [PaintingAction, Record<string, unknown>]; /** a menu at the pointer in place of the command (the original's Themes menu) */ menu?: "themes" }> = [
+  ...([["free", "Free", "scaling"], ["perspective", "Perspective", "perspective"], ["warp", "Warp", "warpGrid"], ["cage", "Cage", "cage"], ["liquify", "Liquify", "push"], ["mesh", "Mesh", "bezierMesh"]] as const).map(
+    ([mode, name, icon]) => ({ id: `transform.${mode}`, name, group: "Transform modes", icon, words: `transform ${mode}`, does: ["tool", { tool: "transform" }] as [PaintingAction, Record<string, unknown>], then: ["transformOptions", { mode }] as [PaintingAction, Record<string, unknown>] }),
   ),
+  ...pieActions().map((x) => ({ id: x.id, name: x.name, group: x.group, icon: x.icon, words: x.words, does: [x.run, x.opts] as [PaintingAction, Record<string, unknown>?], ...(x.id === "theme:menu=true" ? { menu: "themes" as const } : {}) })),
 ];
 
+/** The app's themes, as the original's Settings › Themes lists its own. */
+const THEMES = [["system", "System", "As your computer"], ["light", "Light", "Light colours"], ["dark", "Dark", "Dark colours"]] as const;
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const fail = (error: string): Done => ({ ok: false, error });
@@ -1157,6 +1166,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     root.addEventListener("click", (c) => (c.preventDefault(), c.stopPropagation()), { capture: true, once: true });
   }, true);
   const toolBtn = (t: (typeof TOOLS)[number]): string => `<button type="button" class="pt-btn" data-tool="${t.id}" aria-pressed="false" aria-label="${t.name}${t.key ? ` (${t.key})` : ""}" title="${t.name}${t.key ? ` (${t.key})` : ""}">${I(t.icon)}</button>`;
+  /** A group of the bar shown, as the file and brush toolbars are (Hide File Toolbar, Hide Brushes and Stuff Toolbar). */
+  const barShown = (g: string): boolean => (g === "file" || g === "history" || g === "menus" ? prefs.bars.fileBar : g === "brush" || g === "mirror" || g === "values" ? prefs.bars.brushBar : true);
   /** The bar laid out as Configure Toolbars left it: its groups in their places, actions added in groups between separators. */
   function layoutBar(): void {
     const bar = root.querySelector<HTMLElement>(".pt-bar")!, fill = bar.querySelector<HTMLElement>(".pt-bar-fill")!;
@@ -1167,7 +1178,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (it === SEPARATOR) group = null;
       else if (it.startsWith("g:")) {
         const g = bar.querySelector<HTMLElement>(`[data-tb="${it.slice(2)}"]`);
-        if (g) (g.hidden = false), bar.insertBefore(g, fill);
+        if (g) (g.hidden = !barShown(it.slice(2))), bar.insertBefore(g, fill);
         group = null;
       } else {
         if (!group) {
@@ -2867,7 +2878,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
     { name: "Tablet Settings…", icon: "tabletTest", hint: "The pressure curve for every brush", does: ["tabletSettings", {}] },
     { name: "Tablet Tester…", icon: "tabletTest", hint: "What the pen and mouse report", does: ["tabletTester", {}] },
-    { name: "Themes", icon: "tabAppearance", hint: "The app's colours", sub: ([["system", "System", "As your computer"], ["light", "Light", "Light colours"], ["dark", "Dark", "Dark colours"]] as const).map(([v, name, hint]): PaintMenuRow => ({ name, icon: "tabAppearance", hint, checked: host.theme() === v, does: ["theme", { theme: v }] })) },
+    { name: "Themes", icon: "tabAppearance", hint: "The app's colours", sub: THEMES.map(([v, name, hint]): PaintMenuRow => ({ name, icon: "tabAppearance", hint, checked: host.theme() === v, does: ["theme", { theme: v }] })) },
     {
       name: "Active Author Profile", icon: "userPen", hint: "Saved into paintings",
       sub: [
@@ -3709,10 +3720,32 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The keys held now pick (the cursor shows the picker until they are let go). */
   let pickHeld = false;
   let ants: { of: Uint8Array; path: Path2D } | null = null;
+  /** The selection as a mask (Toggle Selection Display Mode): red at half opacity where nothing is selected, as the original's, made at
+   *  most 2000 px on its longer side (as the original's preview) and made again when the selection changes. */
+  let maskOverlay: { of: Uint8Array; canvas: HTMLCanvasElement } | null = null;
+  function selectionMask(a: Uint8Array, w: number, h: number): HTMLCanvasElement {
+    if (maskOverlay?.of === a) return maskOverlay.canvas;
+    const k = Math.min(1, 2000 / Math.max(w, h)), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const g = c.getContext("2d")!, img = g.createImageData(cw, ch);
+    for (let y = 0; y < ch; y++) {
+      const sy = Math.min(h - 1, Math.floor(y / k)) * w;
+      for (let x = 0; x < cw; x++) {
+        const v = a[sy + Math.min(w - 1, Math.floor(x / k))]!, o = (y * cw + x) * 4;
+        img.data[o] = 255;
+        img.data[o + 3] = Math.trunc((255 - v) * (128 / 255));
+      }
+    }
+    g.putImageData(img, 0, 0);
+    maskOverlay = { of: a, canvas: c };
+    return c;
+  }
   /** The Move tool's drag: where it began, how far, and the layers as they were. */
   /** A move dragged: where it began, how far, the layers as they were, the top layer moved (`root`), and with a selection its part of
    *  each layer, cut out once (each step draws that part where it is now: never the whole layer copied again). */
-  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas; /** Equal spacing (interaction/gap-snap.ts): the box of what moves, the boxes of the other layers seen, and the catches shown. */ gap?: MoveGap } | null = null;
+  let moving: { x0: number; y0: number; dx: number; dy: number; /** where what moves began, its box's top left (Show Coordinates says where it is) */ at0?: { x: number; y: number }; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas; /** Equal spacing (interaction/gap-snap.ts): the box of what moves, the boxes of the other layers seen, and the catches shown. */ gap?: MoveGap } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean; /** only what follows the pointer: the brush outline and the rulers' marks */ pointer?: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
@@ -4208,11 +4241,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (p.selection && selShown && !tf) {
       // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
       const a = p.selectionAlpha()!;
-      if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
       const z = pose.zoom, phase = (performance.now() / 120) % 8;
       ox.save();
       // (while the Move tool drags the selected pixels, their selection goes with them, as it is when let go)
       if (moving) ox.translate(moving.dx, moving.dy);
+      if (prefs.selMask) {
+        ox.imageSmoothingEnabled = false;
+        ox.drawImage(selectionMask(a, p.width, p.height), 0, 0, p.width, p.height);
+        ox.restore();
+      }
+      if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
+      if (!prefs.selMask) {
       ox.lineWidth = 1 / z;
       ox.setLineDash([4 / z, 4 / z]);
       ox.strokeStyle = "#1b1b1f";
@@ -4222,6 +4261,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ox.lineDashOffset = (4 - phase) / z;
       ox.stroke(ants.path);
       ox.restore();
+      }
     }
     if (shape && shape.pts.length) {
       ox.save();
@@ -4747,7 +4787,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The strokes kept in turn: the one being painted in full first (`finishing` or `live`), then those begun while it paints. */
   const turns: Live[] = [];
   /** A brush big enough for a preview, and its scale (none under 48 px: small brushes keep up). */
-  const previewScale = (size: number): number => (size < 48 ? 0 : size > 1280 ? 1 / 8 : size > 320 ? 1 / 4 : 1 / 2);
+  const previewScale = (size: number): number => (prefs.instantPreview === false || size < 48 ? 0 : size > 1280 ? 1 / 8 : size > 320 ? 1 / 4 : 1 / 2);
   /**
    * The small copy's scale for a brush in the view as it is: the brush's own, or twice as fine where the view shows the painting finer
    * than that (up to half the painting's size): its preview then as sharp as the view, begun at once (`paintQueue`). Not for a brush
@@ -4976,7 +5016,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  passes no pressure to the browser sends (it painted nothing then); full pressure, as a mouse's. */
   let penPressure = false;
   const pressureOf = (e: PointerEvent): number => {
-    if (e.pointerType !== "pen") return 1;
+    if (e.pointerType !== "pen" || prefs.usePressure === false) return 1;
     if (e.pressure > 0) penPressure = true;
     return penPressure ? clamp(e.pressure, 0, 1) : 1;
   };
@@ -6292,6 +6332,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   surface.addEventListener("pointerdown", (e) => {
     surface.focus({ preventScroll: true });
     if (e.pointerType === "pen") penSeen = Date.now();
+    // (the pen's eraser end down: its own brush, the pen's tip again: the pen's, as the original's eraser preset; buttons 32 is the eraser)
+    if (e.pointerType === "pen" && ((e.buttons & 32) !== 0) !== onEraserEnd) host.runCommand("eraserPreset", {});
     if (e.pointerType === "touch") {
       // (Settings › Painting › Touch painting, as the original's: Auto paints with a finger until a pen is used, then a finger moves the view)
       const touchPaints = host.setting("touchPainting");
@@ -6602,7 +6644,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ctxOf(copy).drawImage(p.selection, 0, 0);
       const [sx, sy] = toPainting(e.clientX, e.clientY);
       const sb = p.selectionBox();
-      moving = { x0: sx, y0: sy, dx: 0, dy: 0, copies: new Map(), root: p.active, parts: null, outside: new Map(), placed: [], sel: copy, ...(sb ? { gap: moveGapOf(p, sb, new Set()) } : {}) };
+      moving = { x0: sx, y0: sy, dx: 0, dy: 0, copies: new Map(), root: p.active, parts: null, outside: new Map(), placed: [], sel: copy, ...(sb ? { gap: moveGapOf(p, sb, new Set()), at0: { x: sb.x0, y: sb.y0 } } : {}) };
       return;
     }
     const f = p?.find(p.active);
@@ -6640,7 +6682,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (a clone of what moves goes with it)
     const follow = (list: readonly LayerMeta[]): void => list.forEach((n) => (n.kind === "clone" && n.source && own.has(n.source) && own.add(n.id), n.children && follow(n.children)));
     follow(p.nodes);
-    moving = { x0, y0, dx: 0, dy: 0, copies, ...(wholes ? { wholes } : {}), ...(shown ? { gap: moveGapOf(p, shown, own) } : {}), root: f.node.id, parts, outside, placed };
+    moving = { x0, y0, dx: 0, dy: 0, copies, ...(wholes ? { wholes } : {}), ...(shown ? { gap: moveGapOf(p, shown, own) } : {}), root: f.node.id, parts, outside, placed, ...(shown ? { at0: { x: shown.x0, y: shown.y0 } } : {}) };
   }
   function dragMove(e: PointerEvent): void {
     const p = painting, m = moving;
@@ -6651,6 +6693,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (dx === m.dx && dy === m.dy) return redrawOver();
     m.dx = dx;
     m.dy = dy;
+    // (Show Coordinates: where its top left is now, as the original's floating message)
+    if (prefs.moveCoords && m.at0) flash(`X: ${(m.at0.x + dx).toLocaleString()} px, Y: ${(m.at0.y + dy).toLocaleString()} px`);
     if (m.sel) {
       // (the selection shown where it goes, nothing kept yet)
       const c = makeCanvas(p.width, p.height);
@@ -7183,7 +7227,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         case "layerBlend":
           return LAYER_BLEND_OPTS.map(([m, n]) => ({ value: m, label: n, text: n }));
         case "action":
-          return PIE_ACTIONS.map((x) => ({ value: x.id, label: x.name, icon: x.icon }));
+          return PIE_ACTIONS.map((x) => ({ value: x.id, label: x.name, icon: x.icon, group: x.group, words: x.words }));
         case "colour":
           return [...new Set([...prefs.recent, prefs.colour, prefs.second, "#000000", "#ffffff"])].map((c) => ({ value: c, label: c, swatch: c }));
         case "opacity":
@@ -7220,13 +7264,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       else if (kind === "size") host.runCommand("size", { px: Number(v) });
       else if (kind === "action") {
         const x = PIE_ACTIONS.find((q) => q.id === v);
-        const n = activeNode();
         if (!x) return;
-        if (x.does === "alphaLock") n && host.runCommand("layerSet", { alphaLock: !n.alphaLock });
-        else if (x.does === "layerVisible") n && host.runCommand("layerSet", { visible: !n.visible });
-        else if (x.does === "layerInherit") n && host.runCommand("layerSet", { inherit: !n.inherit });
-        else if (x.does === "layerLock") n && host.runCommand("layerSet", { locked: !n.locked });
-        else host.runCommand(x.does[0], x.does[1] ?? {});
+        if (x.menu === "themes") return host.menu(atPointer(), "Themes", THEMES.map(([t, name, hint]): PaintMenuRow => ({ name, icon: "tabAppearance", hint, checked: host.theme() === t, does: ["theme", { theme: t }] })));
+        host.runCommand(x.does[0], x.does[1] ?? {});
         if (x.then) host.runCommand(x.then[0], x.then[1]);
       }
     },
@@ -7683,6 +7723,33 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
   /** The layer active before this one (; goes back to it). */
   let lastActive = "";
+  /** Toggle Zoom Fit To Page: the view before it fitted, and the fitted view (still that: back to the one before). */
+  let beforeFit: { cx: number; cy: number; zoom: number; fitted: string } | null = null;
+  /** The menu anchor where the pointer is (the stage's middle when it has not moved yet), for a menu or window the original opens there. */
+  function atPointer(): HTMLElement {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    const at = lastPointer.x || lastPointer.y ? lastPointer : stageMidOnPage();
+    at0.style.setProperty("--pt-at-x", `${at.x - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${at.y - r.top}px`);
+    return at0;
+  }
+  /** Force Palette Colours: a colour chosen in a colour window made the loaded palette's nearest swatch, as the original's. */
+  const forced = (hex: string): string => (prefs.forcePalette && palDoc ? closestSwatch(hex, swatchesOf(palDoc).map(({ s: w }) => w.hex)) : hex);
+  /** Painting with the pen's eraser end (Eraser Preset): each end keeps the brush used with it last, the eraser's at first the original's. */
+  let onEraserEnd = false;
+  const ERASER_BRUSH = "file:a)_Eraser_Circle.kpp";
+  function useDevice(eraserEnd: boolean): Done {
+    prefs.devices[onEraserEnd ? "eraser" : "pen"] = prefs.brush;
+    onEraserEnd = eraserEnd;
+    const want = prefs.devices[eraserEnd ? "eraser" : "pen"] || (eraserEnd ? ERASER_BRUSH : prefs.brush);
+    keep();
+    const id = brushById(want) ? want : prefs.brush;
+    if (id !== prefs.brush) act("brush", { id }, false);
+    return { ok: true, what: eraserEnd ? "Eraser preset" : "Brush preset" };
+  }
+  /** The file and brush toolbars shown or hidden (Hide File Toolbar, Hide Brushes and Stuff Toolbar). */
+  const showBars = (): void => layoutBar();
+
   const layerArg = (o: Record<string, unknown>): string => str(o["layer"]) ?? painting?.active ?? "";
   /** A shape selection tool's adjustments (Tool Options): anti-aliasing, grow or shrink, feather. */
   const shapeAdjust = (t: "rect" | "ellipse" | "polygonal" | "lasso" | "bezierSelect" | "magnetic"): { antiAlias: boolean; grow: number; feather: number; stopAtDarkest: boolean } => {
@@ -8102,11 +8169,208 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const i = ids.indexOf(prefs.brush), next = ids[(i + (by > 0 ? 1 : ids.length - 1) + ids.length) % ids.length] ?? ids[0];
         return next ? act("brush", { id: next }, allowPaint) : fail("There are no favourite brushes.");
       }
-      case "shade": {
-        const by = num(o["by"]) ?? 1;
-        const [r, g, b] = [1, 3, 5].map((i) => parseInt(prefs.colour.slice(i, i + 2), 16));
-        const k = by > 0 ? 0.1 : -0.1, f = (c: number): number => Math.round(clamp(k > 0 ? c + (255 - c) * k : c * (1 + k), 0, 255));
-        return act("colour", { hex: `#${[r!, g!, b!].map((c) => f(c).toString(16).padStart(2, "0")).join("")}` }, allowPaint);
+      case "shade":
+        // (Make Brush Colour Lighter and Darker: the original's step of the lightness)
+        return act("colourStep", { what: "lightness", by: num(o["by"]) ?? 1 }, allowPaint);
+      case "colourStep": {
+        const what = str(o["what"]), by = num(o["by"]) ?? 1;
+        if (what !== "lightness" && what !== "saturation" && what !== "hue" && what !== "red" && what !== "blue") return fail('"what" is lightness, saturation, hue, red or blue.');
+        return act("colour", { hex: colourStep(prefs.colour, what, by >= 0 ? 1 : -1) }, allowPaint);
+      }
+      case "brushStep": {
+        // (as the original's Increase and Decrease Flow, Fade and Scatter: a tenth a step, written into the brush's own settings, as its
+        // canvas resources write them into its preset; a brush with none of it is left as it is)
+        const what = str(o["what"]), by = (num(o["by"]) ?? 1) >= 0 ? 0.1 : -0.1, to = num(o["to"]);
+        if (what !== "flow" && what !== "fade" && what !== "scatter") return fail('"what" is flow, fade or scatter.');
+        const next = (now: number, hi: number): number => clamp(to ?? now + by, 0, hi);
+        const b = brush(), base = edited.get(b.id)?.brush ?? brushById(b.id);
+        if (!base) return fail("There is no brush in use.");
+        const params = settingsOf(base).params;
+        let set: Record<string, string> | null = null, shown = "";
+        if (what === "flow") {
+          const v = next(Number(params.get("FlowValue") ?? 1) || 0, 1);
+          set = { FlowValue: String(v) };
+          shown = `Flow: ${Math.round(v * 100)}%`;
+        } else if (what === "scatter") {
+          if (!params.has("PressureScatter")) return { ok: true, what: "This brush has no scatter." };
+          const v = next(Number(params.get("ScatterValue") ?? 0) || 0, 5);
+          set = { ScatterValue: String(v), PressureScatter: v !== 0 ? "true" : "false" };
+          shown = `Scatter: ${Math.round(v * 100)}%`;
+        } else {
+          const def = params.get("brush_definition");
+          if (!def) return { ok: true, what: "This brush has no tip to fade." };
+          const doc = new DOMParser().parseFromString(def, "application/xml"), mg = doc.getElementsByTagName("MaskGenerator")[0];
+          if (!mg) return { ok: true, what: "This brush's tip has no fade." };
+          const now = Math.max(Number(mg.getAttribute("hfade") ?? 1) || 0, Number(mg.getAttribute("vfade") ?? 1) || 0);
+          const v = next(now, 1);
+          // (the original sets only the attributes there: a tip without them keeps its own)
+          if (mg.hasAttribute("hfade")) mg.setAttribute("hfade", String(v));
+          if (mg.hasAttribute("vfade")) mg.setAttribute("vfade", String(v));
+          set = { brush_definition: new XMLSerializer().serializeToString(doc) };
+          shown = `Fade: ${Math.round(v * 100) / 100}`;
+        }
+        const r = act("brushSettings", { set, brush: b.id }, allowPaint);
+        if (r.ok) flash(shown);
+        return r.ok ? { ok: true, what: shown } : r;
+      }
+      case "instantPreview": {
+        prefs.instantPreview = typeof o["on"] === "boolean" ? o["on"] : prefs.instantPreview === false;
+        if (prefs.instantPreview === false) dropCopy();
+        keep();
+        flash(`Instant Preview ${prefs.instantPreview === false ? "off" : "on"}`);
+        return { ok: true, what: `Instant Preview ${prefs.instantPreview === false ? "off" : "on"}` };
+      }
+      case "brushOutline": {
+        // (as the original's Toggle Brush Outline: off, the shape it had kept; on again, that shape back)
+        const now = String(host.setting("outlineShape") ?? "preview");
+        const on = typeof o["on"] === "boolean" ? o["on"] : now === "none";
+        if (on && now === "none") host.keepSetting("outlineShape", prefs.lastOutline && prefs.lastOutline !== "none" ? prefs.lastOutline : "preview");
+        else if (!on && now !== "none") {
+          prefs.lastOutline = now;
+          keep();
+          host.keepSetting("outlineShape", "none");
+        }
+        redrawOver();
+        return { ok: true, what: `Brush outline ${on ? "on" : "off"}` };
+      }
+      case "selectDisplayMode": {
+        const m = str(o["mode"]);
+        if (m !== undefined && m !== "ants" && m !== "mask") return fail('"mode" is ants or mask.');
+        prefs.selMask = m ? m === "mask" : !prefs.selMask;
+        keep();
+        maskOverlay = null;
+        redrawOver();
+        return { ok: true, what: `Selection shown as ${prefs.selMask ? "a mask" : "marching ants"}` };
+      }
+      case "colourWindow": {
+        // (as the original's Choose Foreground and Background Colours and its Open Foreground and Background Colour Selector: the colour's
+        // window, at the pointer; with Force Palette Colours on, what it picks is the palette's nearest swatch)
+        const which = str(o["which"]) ?? "foreground";
+        if (which !== "foreground" && which !== "background" && which !== "both") return fail('"which" is foreground, background or both.');
+        const second = which === "background";
+        host.chooseColour(atPointer(), second ? "Background colour" : "Foreground colour", second ? prefs.second : prefs.colour, (hex) => host.runCommand("colour", { hex: forced(hex), ...(second ? { second: true } : {}) }));
+        return { ok: true, what: second ? "Background colour" : "Foreground colour" };
+      }
+      case "forcePalette": {
+        prefs.forcePalette = typeof o["on"] === "boolean" ? o["on"] : !prefs.forcePalette;
+        keep();
+        return { ok: true, what: `Force palette colours ${prefs.forcePalette ? "on" : "off"}` };
+      }
+      case "snapPopup": {
+        // (as the original's Show Snap Options Popup: what snaps, ticked, in a menu at the pointer; those for vector shapes it has not)
+        const n = needs();
+        if (n) return n;
+        host.menu(atPointer(), "Snap to", [
+          { name: "Grid", icon: "grid3x3", hint: "Snap To Grid", checked: !!p!.grid.snap, does: ["grid", { flip: "snap" }] },
+          { name: "Guides", icon: "guides", hint: "Snap To Guides", checked: !!p!.guides.snap, does: ["guides", { flip: "snap" }] },
+          { name: "Pixel", icon: "grid3x3", hint: "Snap Pixel", checked: prefs.snap.toPixel, does: ["snapTo", { flip: "pixel" }] },
+          { name: "Image Bounds", icon: "maximize", hint: "Snap Image Bounds", checked: prefs.snap.imageBounds, does: ["snapTo", { flip: "imageBounds" }] },
+          { name: "Image Center", icon: "crosshair", hint: "Snap Image Centre", checked: prefs.snap.imageCenter, does: ["snapTo", { flip: "imageCenter" }] },
+        ]);
+        return { ok: true, what: "Snap to" };
+      }
+      case "dockerBox": {
+        // (as the original's Docker Box: a panel chosen in a list, shown under the pointer; the one chosen last is checked)
+        const id = str(o["panel"]);
+        if (id) {
+          if (!PANELS.some((x) => x.id === id)) return fail(`"panel" is one of ${PANELS.map((x) => x.id).join(", ")}.`);
+          prefs.dockerBox = id;
+          keep();
+          const at = lastPointer.x || lastPointer.y ? lastPointer : stageMidOnPage();
+          quick.key(`dock.${id}`, true, at.x, at.y);
+          quick.key(`dock.${id}`, false, at.x, at.y);
+          return { ok: true, what: PANELS.find((x) => x.id === id)!.title };
+        }
+        host.menu(atPointer(), "Docker box", PANELS.filter((x) => x.id !== "tools" && x.id !== "touch").map((x): PaintMenuRow => ({ name: x.title, icon: "panelRight", hint: "Under the pointer", checked: prefs.dockerBox === x.id, does: ["dockerBox", { panel: x.id }] })));
+        return { ok: true, what: "Docker box" };
+      }
+      case "colourPopup": {
+        const what = str(o["what"]);
+        if (what !== "mypaint" && what !== "minimal" && what !== "history") return fail('"what" is mypaint, minimal or history.');
+        const at = lastPointer.x || lastPointer.y ? lastPointer : stageMidOnPage();
+        openColourPopup(root, what, at.x, at.y, prefs.colour, colourHistory(), (hex, second) => host.runCommand("colour", { hex, ...(second ? { second: true } : {}) }));
+        return { ok: true, what: what === "history" ? "Colour history" : what === "mypaint" ? "MyPaint shade selector" : "Minimal shade selector" };
+      }
+      case "brushSlider": {
+        // (as the original's Brush Option Slider 1 to 5: the slider the toolbar holds there, opacity, size or flow as it comes, in a menu at
+        // the pointer)
+        const i = Math.round(num(o["index"]) ?? 0);
+        if (i < 1 || i > 5) return fail('"index" is 1 to 5.');
+        const b = brush();
+        if (i === 1) host.menu(atPointer(), "Opacity", [{ name: "Opacity", icon: "blend", hint: "The brush's opacity", does: ["opacity", {}], range: { min: 0.01, max: 1, step: 0.01, value: opacityOf(b), option: "value" } }]);
+        else if (i === 2) host.menu(atPointer(), "Size", [{ name: "Size", icon: "penBrush", hint: "The brush's size, px", does: ["size", {}], range: { min: 1, max: Math.min(maxSize(), 1000), value: Math.round(sizeOf(b)), option: "px" } }]);
+        else {
+          const base = edited.get(b.id)?.brush ?? brushById(b.id);
+          const flow = Number(base ? (settingsOf(base).params.get("FlowValue") ?? 1) : 1) || 0;
+          host.menu(atPointer(), "Flow", [{ name: "Flow", icon: "droplets", hint: "The brush's flow", does: ["brushStep", { what: "flow" }], range: { min: 0, max: 1, step: 0.01, value: flow, option: "to" } }]);
+        }
+        return { ok: true, what: i === 1 ? "Opacity" : i === 2 ? "Size" : "Flow" };
+      }
+      case "layerRename": {
+        const n = needs();
+        if (n) return n;
+        const id = layerArg(o), node = p!.find(id)?.node;
+        if (!node) return fail("There is no such layer.");
+        const name = str(o["name"]);
+        if (name !== undefined) return act("layerSet", { layer: id, name }, allowPaint);
+        void host.askText("Rename layer", "Name", node.name).then((t) => t?.trim() && host.runCommand("layerRename", { layer: id, name: t.trim() }));
+        return { ok: true, what: "Rename layer" };
+      }
+      case "layerSolo": {
+        const n = needs();
+        if (n) return n;
+        const r = ops.soloLayer(p!, layerArg(o));
+        if (r.ok) {
+          unsaved = true;
+          refresh();
+          redraw();
+        }
+        return r;
+      }
+      case "groupSwitch": {
+        const n = needs();
+        if (n) return n;
+        const r = ops.switchGroup(p!, (num(o["by"]) ?? 1) >= 0 ? 1 : -1);
+        if (r.ok) {
+          unsaved = true;
+          if (isolated) isolateNow();
+          refresh();
+          redraw();
+        }
+        return r;
+      }
+      case "docStep": {
+        if (docs.length < 2 || !current) return ok;
+        const i = docs.indexOf(current), by = (num(o["by"]) ?? 1) >= 0 ? 1 : -1;
+        return act("docPick", { index: (i + by + docs.length) % docs.length }, allowPaint);
+      }
+      case "commandPalette":
+        host.findCommand();
+        return ok;
+      case "panelTitles":
+        host.panelTitles(typeof o["on"] === "boolean" ? o["on"] : undefined);
+        return ok;
+      case "barShow": {
+        const bar = str(o["bar"]);
+        if (bar !== "file" && bar !== "brush") return fail('"bar" is file or brush.');
+        const k = bar === "file" ? "fileBar" : "brushBar";
+        prefs.bars[k] = typeof o["on"] === "boolean" ? o["on"] : !prefs.bars[k];
+        keep();
+        showBars();
+        return { ok: true, what: `${bar === "file" ? "File" : "Brush"} toolbar ${prefs.bars[k] ? "shown" : "hidden"}` };
+      }
+      case "moveCoordinates": {
+        prefs.moveCoords = typeof o["on"] === "boolean" ? o["on"] : !prefs.moveCoords;
+        keep();
+        return { ok: true, what: `Move coordinates ${prefs.moveCoords ? "shown" : "hidden"}` };
+      }
+      case "eraserPreset": {
+        // (as the original's eraser preset: the pen and its eraser end each keep their own brush; Eraser Preset turns from one to the other,
+        // Select Eraser and Select Brush Preset pick one with the Freehand Brush tool)
+        const pick = str(o["pick"]);
+        if (pick !== undefined && pick !== "eraser" && pick !== "brush") return fail('"pick" is eraser or brush.');
+        if (pick) act("tool", { tool: "brush" }, allowPaint);
+        return useDevice(pick ? pick === "eraser" : !onEraserEnd);
       }
       case "resetColours": {
         prefs.colour = "#000000";
@@ -8153,7 +8417,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "cloneSource": {
         const n = needs();
         if (n) return n;
-        const x = num(o["x"]), y = num(o["y"]);
+        let x = num(o["x"]), y = num(o["y"]);
+        // (Set Copy From: where the pointer is)
+        if (x === undefined && y === undefined && o["here"] === true && (lastPointer.x || lastPointer.y)) [x, y] = toPainting(lastPointer.x, lastPointer.y);
         if (x === undefined || y === undefined) return fail('"x" and "y" are numbers.');
         // (as the original's: the layer it is picked on, unless Ctrl+Alt keeps the one picked before; the offset is taken at the next stroke)
         clone = { at: [x, y], layer: o["keepLayer"] === true && clone && p!.find(clone.layer) ? clone.layer : p!.active, offset: clone?.offset ?? [0, 0], stale: true };
@@ -8267,6 +8533,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         openSaveGroups(imageCtx, name.replace(/\.ora$/i, ""));
+        return { ok: true, what: "Asked" };
+      }
+      case "layersExport": {
+        // (only its window here: the files are saved by the host)
+        const n = needs();
+        if (n) return n;
+        openExportLayers(imageCtx, name.replace(/\.ora$/i, ""));
         return { ok: true, what: "Asked" };
       }
       case "clonesArray": {
@@ -8399,7 +8672,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "mirrorX":
       case "mirrorY": {
         const ax = a === "mirrorX" ? "x" : "y", up = ax === "x" ? "X" : "Y", lock = `lock${up}` as const, hide = `hide${up}` as const;
-        const set = ["at", "center", "lock", "hide"].some((k) => o[k] !== undefined);
+        const set = ["at", "center", "lock", "hide", "flip"].some((k) => o[k] !== undefined);
+        if (o["flip"] === "lock") mirrorCfg[lock] = !mirrorCfg[lock];
+        if (o["flip"] === "hide") mirrorCfg[hide] = !mirrorCfg[hide];
         if (typeof o["on"] === "boolean" || !set) mirrorCfg[ax] = typeof o["on"] === "boolean" ? o["on"] : !mirrorCfg[ax];
         if (typeof o["lock"] === "boolean") mirrorCfg[lock] = o["lock"];
         if (typeof o["hide"] === "boolean") mirrorCfg[hide] = o["hide"];
@@ -8450,6 +8725,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         openTabletSettings(imageCtx, { get: () => prefs.curve, keep: (points) => host.runCommand("curve", { points }), reset: () => host.runCommand("curve", { points: [] }) });
         return ok;
       case "brushPressure": {
+        if (o["what"] === "all") {
+          // (Use Pen Pressure: off, every brush paints at full pressure, as the original's)
+          prefs.usePressure = typeof o["on"] === "boolean" ? o["on"] : prefs.usePressure === false;
+          keep();
+          flash(`Pen pressure ${prefs.usePressure === false ? "off" : "on"}`);
+          return { ok: true, what: `Pen pressure ${prefs.usePressure === false ? "off" : "on"}` };
+        }
         const what = str(o["what"]);
         if (what !== "size" && what !== "opacity") return fail('"what" is size or opacity.');
         const b = brush(), now = what === "size" ? b.sizePressure : b.opacityPressure;
@@ -8972,10 +9254,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "layerStep": {
         const n = needs();
         if (n) return n;
-        const by = num(o["by"]) ?? 1, list = p!.all().map((x) => x.id), i = list.indexOf(p!.active);
-        // (the list is from the bottom up: the next layer is the one above)
-        const to = by === 0 ? lastActive : list[clamp(i + (by > 0 ? 1 : -1), 0, list.length - 1)];
-        if (!to || !list.includes(to) || to === p!.active) return ok;
+        const by = num(o["by"]) ?? 1;
+        // (as the original's: the next layer is the one above, into a group to its lowest layer, out of one to the group; Next Sibling
+        // Layer stays in its group; masks are stepped through as the layers they are on)
+        const to = by === 0 ? lastActive : ops.stepNode(p!, p!.active, by > 0 ? 1 : -1, o["sibling"] === true);
+        if (!to || !p!.find(to) || to === p!.active) return ok;
         return act("layerPick", { layer: to }, allowPaint);
       }
       case "layerPick": {
@@ -9032,9 +9315,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redraw();
         return ok;
       }
-      case "fit":
+      case "fit": {
+        // (Toggle Zoom Fit To Page: fitted already, the view goes back to where it was before it was fitted)
+        const fitPose = (): string => JSON.stringify([pose.cx, pose.cy, pose.zoom]);
+        if (o["toggle"] === true && beforeFit && fitPose() === beforeFit.fitted) {
+          pose = { ...pose, cx: beforeFit.cx, cy: beforeFit.cy, zoom: beforeFit.zoom };
+          beforeFit = null;
+          fitted = false;
+          redraw();
+          return ok;
+        }
+        const was = { cx: pose.cx, cy: pose.cy, zoom: pose.zoom };
         fit();
+        if (o["toggle"] === true) beforeFit = { ...was, fitted: fitPose() };
         return ok;
+      }
       case "viewReset":
         // (as the original's Reset Display: upright, not mirrored, the whole painting in view)
         pose.angle = 0;
@@ -9628,6 +9923,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       }
       case "assistantView": {
+        const f = str(o["flip"]);
+        if (f === "assistants" || f === "previews" || f === "references") assistView[f] = !assistView[f];
         if (typeof o["assistants"] === "boolean") assistView.assistants = o["assistants"];
         if (typeof o["previews"] === "boolean") assistView.previews = o["previews"];
         if (typeof o["references"] === "boolean") assistView.references = o["references"];

@@ -56,6 +56,9 @@ export interface QuickItem {
   text?: string;
   /** A brush's tags (a tag pie shows the brushes with its tag). */
   tags?: readonly string[];
+  /** The group it is listed under in a pie's list (an action's), and more words the list's search finds it by. */
+  group?: string;
+  words?: string;
 }
 
 export type QuickNumber = "size" | "opacity" | "zoom" | "angle" | "brushAngle";
@@ -147,7 +150,7 @@ export function defaultPies(): Pie[] {
   return [
     // (as the original plugin's fixed pies, in its order)
     p("pie.misc", "Pick misc tools", "tool", ["crop", "refImages", "gradient", "multibrush", "assistant"], { scale: 0.9 }),
-    p("pie.actions", "Activate action (red)", "action", ["eraser", "alphaLock", "mirror"], red),
+    p("pie.actions", "Activate action (red)", "action", ["mirrorX", "wrapAround", "eraser", "alphaLock", "mirror"], red),
     p("pie.actions2", "Activate action (green)", "action", ["record"], green),
     p("pie.actions3", "Activate action (blue)", "action", ["layerNew", "layerVisible", "layerInherit", "alphaLock", "layerLock"], blue),
     p("pie.blends", "Pick painting blending modes", "blend", ["normal", "overlay", "color", "multiply", "add", "screen", "darken", "lighten"], { deadzone: "top", lines: 1, signs: 3, dot: false }),
@@ -487,7 +490,7 @@ export function createQuick(h: QuickHost): Quick {
       return placeSettings(set);
     }
     setKey = key;
-    const all = h.catalogue(pie.kind).filter((i) => (!pie.tag || i.tags?.includes(pie.tag)) && (!find || i.label.toLowerCase().includes(find.toLowerCase())));
+    const all = h.catalogue(pie.kind).filter((i) => (!pie.tag || i.tags?.includes(pie.tag)) && (!find || `${i.label} ${i.words ?? ""} ${i.group ?? ""}`.toLowerCase().includes(find.toLowerCase())));
     const tags = pie.kind === "brush" ? [...new Set(h.catalogue("brush").flatMap((i) => i.tags ?? []))] : [];
     // (a cycling key's settings are its values alone, and the value its long press goes back to)
     const cyc = open.cycle;
@@ -497,7 +500,7 @@ export function createQuick(h: QuickHost): Quick {
       ${tab === "values"
         ? `${pie.kind === "brush" ? `<div class="pt-pie-tagrow"><select data-pie-tag aria-label="Tag">${tags.map((t) => `<option value="${esc(t)}"${t === (pie.tag ?? lastTag) ? " selected" : ""}>${esc(tagLabel(t))}</option>`).join("")}</select><button type="button" data-pie-mode aria-pressed="${!!pie.tag}" title="${pie.tag ? "The pie follows the tag: switch to picking its brushes by hand" : "Brushes picked by hand: switch to following a tag"}">${pie.tag ? "Tag mode" : "Manual mode"}</button></div>` : ""}
            <input type="search" class="pt-pie-find" data-pie-find placeholder="Search" aria-label="Search the values" value="${esc(find)}">
-           <div class="pt-pie-list">${all.map((it) => `<div class="pt-pie-tile is-small${pie.values.includes(it.value) ? " is-used" : ""}" data-pie-add="${esc(it.value)}" title="${esc(it.label)}" aria-label="${esc(it.label)}">${it.icon ? h.icon(it.icon) : it.swatch ? `<span class="pt-pie-swatch" style="--pt-swatch:${it.swatch}"></span>` : it.pic ? "" : `<span class="pt-pie-text">${esc((it.text ?? it.label).slice(0, 8))}</span>`}</div>`).join("")}</div>
+           <div class="pt-pie-list">${all.map((it, i) => `${it.group && it.group !== all[i - 1]?.group ? `<p class="pt-pie-group">${esc(it.group)}</p>` : ""}<div class="pt-pie-tile is-small${pie.values.includes(it.value) ? " is-used" : ""}" data-pie-add="${esc(it.value)}" title="${esc(it.label)}" aria-label="${esc(it.label)}">${it.icon ? h.icon(it.icon) : it.swatch ? `<span class="pt-pie-swatch" style="--pt-swatch:${it.swatch}"></span>` : it.pic ? "" : `<span class="pt-pie-text">${esc((it.text ?? it.label).slice(0, 8))}</span>`}</div>`).join("")}</div>
            ${cyc ? `<div data-pie-rows></div>` : ""}
            <p class="pt-hint">${pie.tag ? "The pie shows the brushes with this tag: drag them round it to change their order." : "Drag a value into the pie; drag one out of it to take it away."}</p>`
         : tab === "prefs"

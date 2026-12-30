@@ -396,6 +396,105 @@ export function pick(p: Painting, id: string): Done {
   return { ok: true };
 }
 
+// ---- stepping through the layers, soloing and switching groups, as the original's
+
+/** A node's own nodes in the original's tree: a layer's masks, then a group's layers, the lowest first. */
+const kidsOf = (n: LayerMeta): LayerMeta[] => [...(n.masks ?? []), ...(n.children ?? [])];
+
+/**
+ * The layer the original's Activate Next (dir 1) or Previous (-1) Layer goes to from `id`: the next one above, into a group or onto a
+ * layer with masks to its lowest one, out of a group to the group; the previous one below, into a group or a layer's masks to its top
+ * one, out of a group to the one below it. With `sibling` (Next and Previous Sibling Layer) only the next or previous in its own group.
+ * Masks are stepped through as the original's layers are. Null: none.
+ */
+export function stepNode(p: Painting, id: string, dir: 1 | -1, sibling: boolean): string | null {
+  const f = p.find(id);
+  if (!f) return null;
+  let next: LayerMeta | undefined | null;
+  if (dir > 0) {
+    next = f.list[f.index + 1];
+    if (!sibling) {
+      while (next && kidsOf(next).length) next = kidsOf(next)[0];
+      if (!next && f.parent) next = f.parent;
+    }
+  } else {
+    next = f.list[f.index - 1];
+    if (!sibling) {
+      const kids = kidsOf(f.node);
+      if (kids.length) next = kids[kids.length - 1];
+      if (!next && f.parent) {
+        const pf = p.find(f.parent.id);
+        next = pf ? pf.list[pf.index - 1] : null;
+      }
+    }
+  }
+  return next?.id ?? null;
+}
+
+/** By painting, the layers' visibility before a solo (the original's stasis) and the layer soloed last. */
+const solos = new WeakMap<Painting, { at: string; was: Map<string, boolean> }>();
+
+/**
+ * Toggle Layer Soloing, as the original's (Shift and a click on a layer's eye): the layer, the groups round it and what is in it shown,
+ * every other layer hidden, their visibility kept; again on the same layer, each back as it was; on another layer while one is soloed,
+ * that one soloed in its place (the kept visibility stays). One undo step.
+ */
+export function soloLayer(p: Painting, id: string): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  const all: LayerMeta[] = [];
+  const walkAll = (list: readonly LayerMeta[]): void => list.forEach((n) => (all.push(n), walkAll(kidsOf(n))));
+  walkAll(p.nodes);
+  const s = solos.get(p);
+  const how = !s || !s.was.has(id) ? "record" : s.at === id ? "restore" : "review";
+  const keep = new Set<string>([id]);
+  for (let at = f.parent; at; at = p.find(at.id)?.parent ?? null) keep.add(at.id);
+  const down = (n: LayerMeta): void => kidsOf(n).forEach((k) => (keep.add(k.id), down(k)));
+  down(f.node);
+  const was = how === "record" ? new Map<string, boolean>() : s!.was;
+  p.change(how === "restore" ? "Show layers" : "Solo layer", () => {
+    for (const n of all) {
+      if (how === "record") was.set(n.id, n.visible);
+      n.visible = how === "restore" ? (was.get(n.id) ?? n.visible) : keep.has(n.id);
+    }
+  });
+  if (how === "restore") solos.delete(p);
+  else solos.set(p, { at: id, was });
+  return { ok: true, what: how === "restore" ? "Layers shown as they were" : `“${f.node.name}” soloed` };
+}
+
+/**
+ * Move Into Next (1) or Previous (-1) Group, as the original's Layer Group Switcher: a layer at the top level is hidden and the next one
+ * (as Activate Next Layer goes) is picked and shown; a layer in a group hides its group, the next one after the group is picked and shown,
+ * and in it the layer at the same place, picked and shown too. One undo step.
+ */
+export function switchGroup(p: Painting, dir: 1 | -1): Done {
+  const active = p.find(p.active)?.node.kind === "mask" ? (p.ownerOf(p.active)?.id ?? p.active) : p.active;
+  const f = p.find(active);
+  if (!f) return no("Pick a layer first.");
+  let to = active;
+  p.change("Switch group", () => {
+    if (!f.parent) {
+      f.node.visible = false;
+      to = stepNode(p, active, dir, false) ?? active;
+      p.find(to)!.node.visible = true;
+    } else {
+      const index = f.index, parent = f.parent;
+      parent.visible = false;
+      to = stepNode(p, parent.id, dir, false) ?? parent.id;
+      const now = p.find(to)!.node;
+      now.visible = true;
+      const child = (now.kind === "group" ? now.children : now.masks)?.[index];
+      if (child) {
+        to = child.id;
+        child.visible = true;
+      }
+    }
+  });
+  p.active = to;
+  return { ok: true, what: p.find(to)?.node.name ?? "" };
+}
+
 // ---- fill and clear
 
 /**

@@ -268,6 +268,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         askText: (title, label, value) => promptDialog({ title, lines: [label], value, confirmLabel: "OK" }),
         panelHere: (id) => panelHere(id),
         findCommand: () => void commands.press("find.palette", {}, "key"),
+        panelTitles: (on) => void commands.press("painting.workspace", { titles: on ?? !dock?.titles }),
         panelTo: (id, left, top) => dock?.floatTo(id, left, top),
         panelWindow: (id) => (dock?.isBorrowed(id) ? dock.windowOf(id) : null),
         panelMark: (id, pin) => dock?.mark(id, pin),
@@ -1189,6 +1190,73 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     d.say(`${made.length === 1 ? "1 group" : `${made.length} groups`} saved to the library`);
     return { ok: true, made, what: made.length === 1 ? "1 group saved" : `${made.length} groups saved` };
   }
+  /**
+   * Export Layers, as the original's script: every layer a picture of its own, the top one first, named after the painting, its groups and
+   * itself (the original's folders: here the Library's paintings folder). A group is gone into (or, Group as layer, one picture); filter
+   * layers are left out unless asked, hidden ones only when asked; each is the painting's size unless cut to its pixels. A JPEG has no
+   * transparency: white behind it, as Export's. Masks are left out.
+   */
+  async function exportLayers(ap: PaintingApp, o: Record<string, unknown>): Promise<Result> {
+    const p = ap.painting;
+    if (!p) return { ok: false, error: "Open a painting first." };
+    const type = o["type"] === "png" ? "png" : "jpeg", filters = o["filters"] === true, ignoreHidden = o["ignoreInvisible"] === true, asOne = o["groupAsLayer"] === true;
+    const trim = o["trim"] === true, prefix = o["prefix"] === true, base = splitName(ap.name).stem;
+    type Node = { id: string; name: string; kind: string; visible: boolean; children?: Node[] };
+    const jobs: Array<{ id: string; name: string }> = [];
+    const walk = (list: readonly Node[], path: string): void => {
+      let k = 0;
+      for (const n of [...list].reverse()) {
+        const name = prefix ? `${k}-${n.name}` : n.name;
+        if (n.kind === "group" && !asOne) {
+          k++;
+          walk(n.children ?? [], `${path} - ${name}`);
+          continue;
+        }
+        if (!filters && n.kind === "filter") continue;
+        if (ignoreHidden && !n.visible) continue;
+        jobs.push({ id: n.id, name: `${path} - ${name}` });
+        k++;
+      }
+    };
+    walk(p.nodes as unknown as Node[], base);
+    if (!jobs.length) return { ok: false, error: "The painting has no layers to export." };
+    const made: string[] = [];
+    for (const j of jobs) {
+      let pic: HTMLCanvasElement | OffscreenCanvas = p.layerPicture(j.id) as HTMLCanvasElement | OffscreenCanvas;
+      if (trim) pic = trimmed(pic) ?? pic;
+      if (type === "jpeg") pic = onWhite(pic);
+      const kept = await keepPicture(ap, pic, j.name, "layer", type);
+      if (!kept) return { ok: false, error: "The picture could not be made here." };
+      made.push(kept.hash);
+    }
+    d.say(`${made.length === 1 ? "1 layer" : `${made.length} layers`} exported to the library`);
+    return { ok: true, made, what: made.length === 1 ? "1 layer exported" : `${made.length} layers exported` };
+  }
+  /** A picture cut to its pixels (null: it has none). */
+  function trimmed(pic: HTMLCanvasElement | OffscreenCanvas): HTMLCanvasElement | null {
+    const g = pic.getContext("2d") as CanvasRenderingContext2D | null;
+    if (!g) return null;
+    const { width: w, height: h } = pic, a = g.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3]) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y));
+    if (x1 < 0) return null;
+    const c = document.createElement("canvas");
+    c.width = x1 - x0 + 1;
+    c.height = y1 - y0 + 1;
+    c.getContext("2d")!.drawImage(pic, -x0, -y0);
+    return c;
+  }
+  /** A picture over white (a JPEG keeps no transparency). */
+  function onWhite(pic: HTMLCanvasElement | OffscreenCanvas): HTMLCanvasElement {
+    const c = document.createElement("canvas");
+    c.width = pic.width;
+    c.height = pic.height;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(pic, 0, 0);
+    return c;
+  }
   async function keepFile(a: PaintingApp, blob: Blob | null, name: string, what: string, folder = ""): Promise<Result> {
     if (!blob) return { ok: false, error: `The ${what} could not be made here.` };
     const { record } = await assets.importFileDetailed(new File([blob], name, { type: blob.type }), true);
@@ -1458,6 +1526,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (a === "pieDelete") return ap.quick.removePie(String(o["id"] ?? "")) ? { ok: true } : { ok: false, error: "Only a pie of your own is deleted." };
     // (Save Group Layers' window is the painting's own; it then comes back here without "ask")
     if (a === "groupsSave" && o["ask"] !== true) return saveGroups(ap, o);
+    if (a === "layersExport" && o["ask"] !== true) return exportLayers(ap, o);
     if (a === "docExport" && o["ask"] !== true) return exportPicture(ap, o);
     if (a === "layerToFile" && typeof o["file"] !== "string") {
       // (as the original's Convert to File Layer: the layer saved as "<painting>_<layer>.png", here into the library, then shown by a file layer)
