@@ -174,11 +174,14 @@ export function openColourPopup(root: HTMLElement, kind: ColourPopupKind, x: num
   const outside = (e: PointerEvent): void => void (!el.contains(e.target as Node) && close());
   // view-state: (Escape closes it)
   const esc = (e: KeyboardEvent): void => void (e.key === "Escape" && close());
+  // view-state: (a press outside closes the pop-up, as a menu's)
   root.ownerDocument.addEventListener("pointerdown", outside, true);
+  // view-state: (Escape closes the pop-up)
   root.ownerDocument.addEventListener("keydown", esc, true);
   // view-state: (the pointer in it keeps it; once it has been in and leaves, it goes a moment later, as the original's)
   el.addEventListener("pointerenter", () => ((entered = true), clearTimeout(timer)));
   el.addEventListener("pointerleave", () => void (entered && (timer = window.setTimeout(close, 200))));
+  // view-state: (a right button on a colour picks the second colour, not the browser's menu)
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   // commands: painting.colour (the colour pressed: the paint colour, or with the right button the second colour)
   el.addEventListener("pointerdown", (e) => {

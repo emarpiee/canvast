@@ -802,7 +802,7 @@ export const PAINTING_ACTIONS = {
   layerSolo: { title: "Toggle layer soloing", hint: "Only the layer and its group show, or back", kind: "edit", icon: "eye", words: "solo soloing visibility shift click eye", options: [LAYER] },
   groupSwitch: { title: "Switch group", hint: "Hide this group, show the next one", kind: "edit", icon: "group", words: "layer group switcher next previous into", options: [{ name: "by", type: "number", doc: "1: the next group (above), -1: the previous one (below)", required: true }] },
   colourStep: {
-    title: "Colour step", hint: "Lighter, more saturated, hue, redder or bluer", kind: "view", icon: "sunMoon", words: "colour lighter darker saturated desaturated hue clockwise red green blue yellow",
+    title: "Colour step", hint: "Lightness, saturation, hue, red or blue", kind: "view", icon: "sunMoon", words: "colour lighter darker saturated desaturated hue clockwise red green blue yellow",
     options: [{ name: "what", type: "choice", doc: "lightness, saturation, hue (1: clockwise), red (-1: green) or blue (-1: yellow)", choices: ["lightness", "saturation", "hue", "red", "blue"], required: true }, { name: "by", type: "number", doc: "1 or -1", required: true }],
   },
   brushStep: { title: "Brush value step", hint: "The brush's flow, fade or scatter, a step", kind: "view", icon: "slidersHorizontal", words: "increase decrease flow fade scatter", options: [{ name: "what", type: "choice", doc: "flow, fade (its tip's edge) or scatter", choices: ["flow", "fade", "scatter"], required: true }, { name: "by", type: "number", doc: "1: more, -1: less (a tenth each; default 1)" }, { name: "to", type: "number", doc: "the value itself in place of a step: 0 to 1 (scatter: 0 to 5)", min: 0, max: 5 }] },
