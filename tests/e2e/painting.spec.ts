@@ -7355,8 +7355,10 @@ test.describe("the original's missing actions", () => {
     await command(p, "painting.layerPick", { layer: group });
     await command(p, "painting.layerNew", { name: "Tone" });
     await command(p, "painting.layerKind", { kind: "filter", filter: { id: "desaturate", values: {} } });
+    // (the layer made a filter layer is a new node in its place: found by its kind once it is there)
+    await expect.poll(async () => (await state(p)).layers.some((l) => l.kind === "filter")).toBe(true);
     const s = await state(p);
-    return { paper: s.layers.find((l) => l.name === "Paper")!.id, inks, mask: s.layers.find((l) => l.id === inks)!.masks![0]!.id, hidden, group, inside, tone: s.active };
+    return { paper: s.layers.find((l) => l.name === "Paper")!.id, inks, mask: s.layers.find((l) => l.id === inks)!.masks![0]!.id, hidden, group, inside, tone: s.layers.find((l) => l.kind === "filter")!.id };
   }
 
   test("Rename Current Layer, Toggle Layer Soloing, Activate Next and Previous Layer, Move Into Next and Previous Group", async ({ app }) => {
@@ -7365,19 +7367,21 @@ test.describe("the original's missing actions", () => {
     const L = await mixed(p);
     expect((await named(p, "Paper")).id).toBe(L.paper);
     // Activate Next Layer: into a layer's masks and a group's layers from below, out to the layer or the group, as the original's
+    const nameOf = Object.fromEntries(Object.entries(L).map(([k, v]) => [v, k]));
     await command(p, "painting.layerPick", { layer: L.paper });
+    await expect.poll(async () => nameOf[(await state(p)).active]).toBe("paper");
     const up: string[] = [];
     for (let i = 0; i < 7; i++) {
       await command(p, "painting.layerStep", { by: 1 });
-      up.push((await state(p)).active);
+      up.push(nameOf[(await state(p)).active] ?? (await state(p)).active);
     }
-    expect(up).toEqual([L.mask, L.inks, L.hidden, L.inside, L.group, L.tone, L.tone]);
+    expect(up).toEqual(["mask", "inks", "hidden", "inside", "group", "tone", "tone"]);
     const down: string[] = [];
     for (let i = 0; i < 7; i++) {
       await command(p, "painting.layerStep", { by: -1 });
-      down.push((await state(p)).active);
+      down.push(nameOf[(await state(p)).active] ?? (await state(p)).active);
     }
-    expect(down).toEqual([L.group, L.inside, L.hidden, L.inks, L.mask, L.paper, L.paper]);
+    expect(down).toEqual(["group", "inside", "hidden", "inks", "mask", "paper", "paper"]);
     // Activate Next Sibling Layer: only in its own group
     await command(p, "painting.layerPick", { layer: L.inside });
     await command(p, "painting.layerStep", { by: 1, sibling: true });
@@ -7439,6 +7443,8 @@ test.describe("the original's missing actions", () => {
   test("flow, fade and scatter steps, the brush option sliders and Use Pen Pressure", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
     for (const what of ["flow", "fade", "scatter"]) {
       for (const by of [1, -1]) expect((await run(p, "painting.brushStep", { what, by })).ok, `${what} ${by}`).toBe(true);
     }
@@ -7446,8 +7452,9 @@ test.describe("the original's missing actions", () => {
     // each slider: a menu at the pointer with its one value
     for (const [index, name] of [[1, "Opacity"], [2, "Size"], [3, "Flow"], [4, "Flow"], [5, "Flow"]] as const) {
       expect((await run(p, "painting.brushSlider", { index })).what).toBe(name);
-      await expect(p.getByRole("menu")).toBeVisible();
+      await expect(p.locator(".pop-menu").first()).toBeVisible();
       await p.keyboard.press("Escape");
+      await expect(p.locator(".pop-menu")).toHaveCount(0);
     }
     expect((await run(p, "painting.brushPressure", { what: "all" })).ok).toBe(true);
   });
@@ -7484,12 +7491,12 @@ test.describe("the original's missing actions", () => {
     const mid = await screenOf(p, 400, 300);
     await p.mouse.move(mid.x, mid.y);
     expect((await run(p, "painting.snapPopup")).ok).toBe(true);
-    const menu = p.getByRole("menu");
+    const menu = p.locator(".pop-menu").first();
     await expect(menu).toBeVisible();
     for (const n of ["Grid", "Guides", "Pixel", "Image Bounds", "Image Center"]) await expect(menu.getByText(n, { exact: true })).toBeVisible();
     await p.keyboard.press("Escape");
     expect((await run(p, "painting.dockerBox")).what).toBe("Docker box");
-    await expect(p.getByRole("menu")).toBeVisible();
+    await expect(p.locator(".pop-menu").first()).toBeVisible();
     await p.keyboard.press("Escape");
     expect((await run(p, "painting.dockerBox", { panel: "layers" })).ok).toBe(true);
     for (const which of ["foreground", "background"]) {
@@ -7502,9 +7509,15 @@ test.describe("the original's missing actions", () => {
       await p.keyboard.press("Escape");
       await expect(p.locator(".pt-colour-pop")).toHaveCount(0);
     }
-    // a press in the minimal selector picks its colour
+    // a press in the minimal selector picks the colour under it, one in the colour history its colour
     await command(p, "painting.colour", { hex: "#3080c0" });
     await run(p, "painting.colourPopup", { what: "minimal" });
+    const strip = (await p.locator(".pt-colour-pop canvas").boundingBox())!;
+    await p.mouse.click(strip.x + 4, strip.y + strip.height / 2);
+    expect((await state(p)).colour.toLowerCase()).not.toBe("#3080c0");
+    await command(p, "painting.colour", { hex: "#3080c0" });
+    await command(p, "painting.colour", { hex: "#c03030" });
+    await run(p, "painting.colourPopup", { what: "history" });
     const cell = p.locator(".pt-colour-pop [data-hex]").first();
     const hex = await cell.getAttribute("data-hex");
     await cell.dispatchEvent("pointerdown", { button: 0 });
@@ -7528,8 +7541,10 @@ test.describe("the original's missing actions", () => {
     expect((await state(p)).brush).toBe("file:a)_Eraser_Circle.kpp");
     expect((await run(p, "painting.eraserPreset", { pick: "brush" })).ok).toBe(true);
     expect((await state(p)).brush).not.toBe("file:a)_Eraser_Circle.kpp");
-    // Next and Previous: the documents open, in turn
+    // Next and Previous: the documents open, in turn (the first one painted on, so a new one opens beside it)
+    await stroke(p, [[100, 100, 1], [200, 200, 1]]);
     await command(p, "painting.new", { width: 200, height: 200 });
+    expect((await state(p)).docs.length).toBe(2);
     expect((await state(p)).width).toBe(200);
     await command(p, "painting.docStep", { by: 1 });
     expect((await state(p)).width).toBe(800);
@@ -7650,6 +7665,7 @@ test.describe("the original's missing actions", () => {
     await win.locator('select[aria-label="On deadzone"]').selectOption("zero");
     await win.getByRole("button", { name: "OK" }).click();
     await command(p, "painting.viewAngle", { degrees: 30 });
+    await p.mouse.move(mid.x, mid.y);
     await command(p, "painting.quick", { id: "rot.canvas", down: true });
     await p.mouse.move(mid.x + 2, mid.y + 2);
     await command(p, "painting.quick", { id: "rot.canvas", down: false });

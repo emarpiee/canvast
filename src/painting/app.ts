@@ -7319,7 +7319,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
     },
     pick: (kind, v) => {
-      if (kind === "brush") host.runCommand("brush", { id: v });
+      if (kind === "brush") host.runCommand("brush", { id: v, keepTool: true }); // (a pie or a cycle: the brush tool only where the tool cannot paint, as the original's)
       else if (kind === "tool") host.runCommand("tool", { tool: v });
       else if (kind === "blend") host.runCommand("blend", { mode: v });
       else if (kind === "layerBlend") host.runCommand("layerBlendNew", { blend: v });
@@ -8201,7 +8201,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (Temporarily Save Tweaks To Presets off: the brush left goes back to its own settings, as the original's)
         if (!prefs.editorSwitches.tweaks && b.id !== prefs.brush && edited.delete(prefs.brush)) for (const k of [...previews.keys()]) if (k.startsWith(`${prefs.brush}|`)) previews.delete(k);
         prefs.brush = b.id;
-        if (!freehand(tool)) tool = "brush";
+        if (!freehand(tool) && o["keepTool"] !== true) tool = "brush";
         if (o["fromHistory"] !== true) usePreset(prefs.presetHistory, b.id, bubbling);
         presetHistory.draw();
         keep();

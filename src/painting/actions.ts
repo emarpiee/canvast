@@ -173,7 +173,7 @@ export const PAINTING_ACTIONS = {
   undo: { title: "Undo", hint: "The last stroke or change", kind: "edit", icon: "undo", keys: "Ctrl+Z" },
   redo: { title: "Redo", hint: "What was undone", kind: "edit", icon: "redo", keys: "Ctrl+Shift+Z" },
   // the brush
-  brush: { title: "Choose brush", hint: "One of the brushes", kind: "view", icon: "penBrush", options: [{ name: "id", type: "text", doc: "the brush's id", required: true }] },
+  brush: { title: "Choose brush", hint: "One of the brushes", kind: "view", icon: "penBrush", options: [{ name: "id", type: "text", doc: "the brush's id", required: true }, { name: "keepTool", type: "boolean", doc: "the tool in use kept (the quick keys': they pick the brush tool only where the tool cannot paint)" }] },
   size: { title: "Brush size", hint: "In the painting's px", kind: "view", icon: "rulerDimension", keys: "[ and ]", options: [{ name: "px", type: "number", doc: "1 to Settings › Painting's Maximum brush size (1000 at first)", min: 1, max: 10000, required: true }] },
   opacity: { title: "Brush opacity", hint: "How much a stroke covers", kind: "view", icon: "windowOpacity", options: [{ name: "value", type: "number", doc: "0 to 1", min: 0.01, max: 1, required: true }] },
   sizeStep: { title: "Size step", hint: "A step bigger or smaller", kind: "view", icon: "rulerDimension", keys: "[ and ]", options: [{ name: "by", type: "number", doc: "1: bigger, -1: smaller", required: true }] },
