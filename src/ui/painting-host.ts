@@ -1522,6 +1522,35 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const made = ap.quick.makePie(kind as Parameters<typeof ap.quick.makePie>[0], name);
       return typeof made === "string" ? { ok: false, error: made } : { ok: true, value: made.id, note: `“${made.name}” made: give it a key in Settings > Shortcuts.` };
     }
+    // (the keys of your own, as the original's templates: made, edited, renamed, deleted and listed by the keys' own code)
+    if (a === "keyList") return { ok: true, value: ap.quick.fixed.map((k) => ({ id: k.id, name: k.name, type: k.type, made: !!k.made })) };
+    if (a === "keyNew") {
+      let type = typeof o["type"] === "string" ? o["type"] : null, kind = typeof o["kind"] === "string" ? o["kind"] : null, name = typeof o["name"] === "string" ? o["name"] : undefined;
+      if (o["ask"] === true && ctx.caller !== "agent") {
+        const { KEY_TYPES, PIE_KINDS, QUICK_TOGGLES, TRACK_KINDS } = await import("../painting");
+        type = await chooseDialog({ title: "New quick key", lines: ["What the key does while it is held."], choices: KEY_TYPES.map(([v, l, help]) => ({ value: v, label: l, help })), confirmLabel: "Next" });
+        if (!type) return { ok: true, unseen: true };
+        const kinds: ReadonlyArray<readonly [string, string]> = type === "held" ? [...QUICK_TOGGLES, ...PIE_KINDS] : type === "cycle" ? PIE_KINDS : type === "tracker" ? TRACK_KINDS : [["angle", "Canvas rotation"], ["brushAngle", "Brush rotation"]];
+        kind = await chooseDialog({ title: "New quick key", lines: ["What it changes."], choices: kinds.map(([v, l]) => ({ value: v, label: l, help: "" })), confirmLabel: "Next" });
+        if (!kind) return { ok: true, unseen: true };
+        const n = await promptDialog({ title: "New quick key", lines: ["Its name, as Settings > Shortcuts shows it."], value: "", confirmLabel: "Make" });
+        if (n === null) return { ok: true, unseen: true };
+        name = n;
+      }
+      if (!type || !kind) return { ok: false, error: '"type" is held, cycle, tracker or rotation, with its "kind".' };
+      const made = ap.quick.makeKey(type as Parameters<typeof ap.quick.makeKey>[0], kind, name);
+      if (typeof made === "string") return { ok: false, error: made };
+      // (its settings open in the painting view, where the key works)
+      if (o["ask"] === true && ctx.caller !== "agent") {
+        d.enterView();
+        ap.quick.editKey(made.id);
+      }
+      return { ok: true, value: made.id, note: `“${made.name}” made: give it a key in Settings > Shortcuts.` };
+    }
+    if (a === "keyEdit" && ctx.caller !== "agent") d.enterView();
+    if (a === "keyEdit") return ap.quick.editKey(String(o["id"] ?? "")) ? { ok: true } : { ok: false, error: "Only a key of your own has settings here." };
+    if (a === "keyRename") return ap.quick.renameKey(String(o["id"] ?? ""), String(o["name"] ?? "")) ? { ok: true } : { ok: false, error: "Only a key of your own is renamed, with a name." };
+    if (a === "keyDelete") return ap.quick.removeKey(String(o["id"] ?? "")) ? { ok: true } : { ok: false, error: "Only a key of your own is deleted." };
     if (a === "pieRename") return ap.quick.renamePie(String(o["id"] ?? ""), String(o["name"] ?? "")) ? { ok: true } : { ok: false, error: "Only a pie of your own is renamed, with a name." };
     if (a === "pieDelete") return ap.quick.removePie(String(o["id"] ?? "")) ? { ok: true } : { ok: false, error: "Only a pie of your own is deleted." };
     // (Save Group Layers' window is the painting's own; it then comes back here without "ask")
@@ -2210,7 +2239,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!on()) return [];
     return [...ACTION_IDS.map((a): Command => {
       const s = PAINTING_ACTIONS[a];
-      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" || a === "brushTagDelete" || a === "sessionDelete" || a === "resourceActive" || a === "pieDelete" ? "confirm" : RISK[s.kind];
+      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" || a === "brushTagDelete" || a === "sessionDelete" || a === "resourceActive" || a === "pieDelete" || a === "keyDelete" ? "confirm" : RISK[s.kind];
       return {
         id: `painting.${a}`, title: s.title, group: "Painting", kind: "painting", hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk,
         ...(a === "pickColour" ? pickKeys() : "keys" in s && s.keys ? { keys: s.keys } : {}),

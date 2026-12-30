@@ -4,7 +4,7 @@
  * other keys, the host's keymap sends them on as this one. Keys with no key of their own (`none`) listen for one nobody presses.
  */
 import type { PaintingAction } from "./actions";
-import { FIXED, defaultPies, readPies } from "./quick";
+import { FIXED, defaultPies, readOwnKeys, readPies } from "./quick";
 import { FILTERS, FILTER_IDS, asks } from "./filters";
 
 export type PanelId = "touch" | "tools" | "brushes" | "colour" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides" | "overview" | "compositions" | "histogram" | "channels" | "palette" | "snapshot" | "mixer" | "artistic" | "gamut" | "brushHud" | "taskSets";
@@ -232,6 +232,8 @@ export function keyList(stored: string): PaintKey[] {
   for (const f of FIXED) list.push(quickKey(f.id, f.name, KEY_GROUPS.quick, left[i++]!, true));
   for (const p of PANELS) list.push(quickKey(`dock.${p.id}`, `${p.title} under the pointer`, KEY_GROUPS.under, left[i++]!, true));
   list.push(quickKey("dock.pin", "Pin or unpin the panel under the pointer", KEY_GROUPS.under, "Ctrl+`", false));
+  // (the keys the person made, after every other: a spare key each until they give it one)
+  for (const k of readOwnKeys(stored)) list.push(quickKey(k.id, k.name, KEY_GROUPS.quick, left[i++] ?? "", true));
   return list;
 }
 

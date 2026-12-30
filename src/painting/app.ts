@@ -22,7 +22,7 @@ import { GlView, channelShow, checkLook } from "./gl-view";
 import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
 import { type Done } from "./ops";
 import { dabHelpers, dabPool } from "./dab-pool";
-import { createQuick, type Quick, type QuickItem } from "./quick";
+import { createQuick, type Quick, type QuickItem, type QuickToggle } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, LABEL_COLOURS, type LayersLook, type PaintMenuRow } from "./layers-panel";
 import type { Pixels } from "./fill";
 import { FILTERS, FILTER_IDS, GENERATOR_DEFS, GENERATOR_IDS, applyFilter, asks, cleanValues, filterIdOf, setFilterResources, type FilterRun } from "./filters";
@@ -340,7 +340,8 @@ interface Prefs {
   /** How a timelapse is exported (the original's Recorder export), its kind and the Library folder it goes to ("": the paintings' folder). */
   film: FilmOptions & { format: "gif" | "video"; folder: string };
   /** Each brush's blending mode and tip turn, when not the default. */
-  blends: Record<string, BlendMode>;
+  /** Each brush's blending mode picked: one of the brush bar's, or any of the layer's modes (a pie of the original's 129). */
+  blends: Record<string, string>;
   angles: Record<string, number>;
   /** The brush chosen before this one (/ goes back to it). */
   last: string;
@@ -512,7 +513,7 @@ function readPrefs(raw: string): Prefs {
       recRes: o.recRes === 1 || o.recRes === 2 ? o.recRes : 0,
       recQuality: typeof o.recQuality === "number" && o.recQuality >= 1 && o.recQuality <= 100 ? Math.round(o.recQuality) : 80,
       film: cleanFilmPrefs(o.film),
-      blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => knownBrush(k) && (BLEND_MODES as readonly string[]).includes(v as string))) as Record<string, BlendMode>,
+      blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => knownBrush(k) && v !== "erase" && knownLayerBlend(v))) as Record<string, string>,
       angles: nums(o.angles, 0, 360),
       last: typeof o.last === "string" && knownBrush(o.last) ? o.last : DEFAULT_PREFS.last,
       tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
@@ -3180,7 +3181,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     for (const x of [...root.querySelectorAll<HTMLElement>("[data-tool]"), ...panels.tools.querySelectorAll<HTMLElement>("[data-tool]")]) x.setAttribute("aria-pressed", String(x.dataset["tool"] === tool));
     syncFamilies();
     const bb = root.querySelector<HTMLSelectElement>("[data-brush-blend]");
-    if (bb) bb.value = blendOf(b);
+    if (bb) {
+      // (a layer mode picked from a pie shows too: an option of its own while it is picked)
+      const m = strokeBlendOf(b);
+      bb.querySelector("[data-extra]")?.remove();
+      if (![...bb.options].some((x) => x.value === m)) {
+        const extra = Object.assign(document.createElement("option"), { value: m, textContent: layerBlendName(m) });
+        extra.dataset["extra"] = "";
+        bb.append(extra);
+      }
+      bb.value = m;
+    }
     root.querySelector("[data-eraser]")?.setAttribute("aria-pressed", String(eraser));
     root.querySelector('[data-act="mirrorX"]')?.setAttribute("aria-pressed", String(mirrorCfg.x));
     root.querySelector('[data-act="mirrorY"]')?.setAttribute("aria-pressed", String(mirrorCfg.y));
@@ -7205,12 +7216,38 @@ export function createPainting(host: PaintingHost): PaintingApp {
   holdErase.addEventListener("pointerup", () => host.runCommand("eraser", { on: false }));
 
   // ---- quick keys: the pies, cycling keys, trackers, held keys, the rotation dial and the panels under the pointer
-  const blendOf = (b: Brush): BlendMode => prefs.blends[b.id] ?? ((BLEND_MODES as readonly string[]).includes(b.blend) && b.blend !== "erase" ? (b.blend as BlendMode) : "normal");
+  /** The brush bar's mode of the brush (fills, gradients and shapes paint by it): a layer mode beyond its list counts as Normal there. */
+  const blendOf = (b: Brush): BlendMode => {
+    const m = prefs.blends[b.id] ?? b.blend;
+    return (BLEND_MODES as readonly string[]).includes(m) && m !== "erase" ? (m as BlendMode) : "normal";
+  };
   /** The mode a stroke of the brush paints by: the one picked for it, else its own, any of the original's (an Adjust preset's Colour Dodge
    *  or Linear Burn too, which the brush bar's list has not), as the original paints a preset. */
   const strokeBlendOf = (b: Brush): string => prefs.blends[b.id] ?? (b.blend !== "erase" && knownLayerBlend(b.blend) ? b.blend : "normal");
   const angleOf = (b: Brush): number => prefs.angles[b.id] ?? 0;
   const activeNode = (): LayerMeta | undefined => painting?.all().find((n) => n.id === painting?.active);
+  /** The brush's flow, 0 to 1, as its settings hold it. */
+  const flowNow = (): number => {
+    const b = brush(), base = edited.get(b.id)?.brush ?? brushById(b.id);
+    const v = base ? Number(settingsOf(base).params.get("FlowValue") ?? 1) : 1;
+    return Number.isFinite(v) ? clamp(v, 0, 1) : 1;
+  };
+  /** The active layer's opacity before a tracker changed it (the change is one undo step once the key is let go). */
+  let trackFrom: number | null = null;
+  /** A toggle's state, as its command reads it. */
+  const toggleOn = (t: QuickToggle): boolean => {
+    switch (t) {
+      case "eraser": return eraser;
+      case "alphaLock": return !!activeNode()?.alphaLock;
+      case "mirror": return pose.mirror;
+      case "isolate": return !!isolated && !isolated.group;
+      case "references": case "assistants": case "previews": return assistView[t];
+      case "grid": return !!painting?.grid.show;
+      case "snapGrid": return !!painting?.grid.snap;
+      case "rulers": return prefs.rulers.show;
+      case "snapAssistants": return assistSnap[tool === "multibrush" ? "multibrush" : "brush"].on;
+    }
+  };
   const quick = createQuick({
     root,
     icon: I,
@@ -7223,7 +7260,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         case "tool":
           return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
         case "blend":
-          return BLEND_MODES.filter((m) => m !== "erase").map((m) => ({ value: m, label: BLEND_NAMES[m], text: BLEND_NAMES[m] }));
+          // (every mode of the original's, as its pie: the layer's list, grouped as there)
+          return LAYER_BLEND_OPTS.filter(([m]) => m !== "erase").map(([m, n, g]) => ({ value: m, label: n, text: n, group: g }));
         case "layerBlend":
           return LAYER_BLEND_OPTS.map(([m, n]) => ({ value: m, label: n, text: n }));
         case "action":
@@ -7234,6 +7272,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5].map((v) => ({ value: String(v), label: `${v}%`, text: `${v}%` }));
         case "size":
           return [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 120, 160, 200, 300, 500, 1000, 2000, 5000, 10000].filter((v) => v <= maxSize()).map((v) => ({ value: String(v), label: `${v} px`, text: String(v) }));
+        case "flow":
+        case "layerOpacity":
+          return [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5].map((v) => ({ value: String(v), label: `${v}%`, text: `${v}%` }));
+        case "layerMode":
+          return LAYER_BLEND_OPTS.map(([m, n, g]) => ({ value: m, label: n, text: n, group: g }));
+        case "layer":
+          return (painting?.all() ?? []).map((n) => ({ value: n.id, label: n.name, text: n.name }));
+        case "zoom":
+          return [10, 25, 33, 50, 67, 100, 150, 200, 300, 400, 800, 1600].map((v) => ({ value: String(v), label: `${v}%`, text: `${v}%` }));
+        case "rotation":
+        case "brushAngle":
+          return [0, 45, 90, 135, 180, 225, 270, 315].map((v) => ({ value: String(v), label: `${v}°`, text: `${v}°` }));
       }
     },
     current: (kind) => {
@@ -7243,13 +7293,27 @@ export function createPainting(host: PaintingHost): PaintingApp {
         case "tool":
           return tool;
         case "blend":
-          return blendOf(brush());
+          return strokeBlendOf(brush());
         case "colour":
           return prefs.colour;
         case "opacity":
           return String(Math.round(opacityOf(brush()) * 100));
         case "size":
           return String(Math.round(sizeOf(brush())));
+        case "flow":
+          return String(Math.round(flowNow() * 100));
+        case "layerOpacity":
+          return activeNode() ? String(Math.round(activeNode()!.opacity * 100)) : "";
+        case "layerMode":
+          return activeNode()?.blend ?? "";
+        case "layer":
+          return painting?.active ?? "";
+        case "zoom":
+          return String(Math.round(pose.zoom * 100));
+        case "rotation":
+          return String(Math.round(pose.angle));
+        case "brushAngle":
+          return String(Math.round(angleOf(brush())));
         default:
           return "";
       }
@@ -7262,6 +7326,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       else if (kind === "colour") host.runCommand("colour", { hex: v });
       else if (kind === "opacity") host.runCommand("opacity", { value: Number(v) / 100 });
       else if (kind === "size") host.runCommand("size", { px: Number(v) });
+      else if (kind === "flow") host.runCommand("brushStep", { what: "flow", to: Number(v) / 100 });
+      else if (kind === "layerOpacity") host.runCommand("layerSet", { opacity: Number(v) / 100 });
+      else if (kind === "layerMode") host.runCommand("layerSet", { blend: v });
+      else if (kind === "layer") host.runCommand("layerPick", { layer: v });
+      else if (kind === "zoom") host.runCommand("viewZoom", { percent: Number(v) });
+      else if (kind === "rotation") host.runCommand("viewAngle", { degrees: ((Number(v) % 360) + 360) % 360 });
+      else if (kind === "brushAngle") host.runCommand("brushAngle", { degrees: Number(v) });
       else if (kind === "action") {
         const x = PIE_ACTIONS.find((q) => q.id === v);
         if (!x) return;
@@ -7270,7 +7341,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (x.then) host.runCommand(x.then[0], x.then[1]);
       }
     },
-    get: (n) => (n === "size" ? sizeOf(brush()) : n === "opacity" ? opacityOf(brush()) : n === "zoom" ? pose.zoom : n === "angle" ? pose.angle : angleOf(brush())),
+    get: (n) => (n === "size" ? sizeOf(brush()) : n === "opacity" ? opacityOf(brush()) : n === "zoom" ? pose.zoom : n === "angle" ? pose.angle : n === "flow" ? flowNow() : n === "layerOpacity" ? (activeNode()?.opacity ?? 1) : angleOf(brush())),
     set: (n, v, done) => {
       if (n === "size") {
         if (done) host.runCommand("size", { px: v });
@@ -7285,6 +7356,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
           prefs.opacities[prefs.brush] = clamp(v, 0.01, 1);
           syncValues();
         }
+      } else if (n === "flow") host.runCommand("brushStep", { what: "flow", to: clamp(v, 0, 1) });
+      else if (n === "layerOpacity") {
+        // (live while the key is held; one undo step once it is let go)
+        const node = activeNode();
+        if (!node || !painting) return;
+        if (done) {
+          const now = node.opacity;
+          node.opacity = trackFrom ?? now;
+          trackFrom = null;
+          host.runCommand("layerSet", { opacity: clamp(now, 0, 1) });
+        } else {
+          trackFrom ??= node.opacity;
+          node.opacity = clamp(v, 0, 1);
+          painting.recompose(null);
+        }
       } else if (n === "zoom") zoomAt(v / pose.zoom, lastPointer.x, lastPointer.y);
       else if (n === "angle") {
         pose.angle = ((v % 360) + 360) % 360;
@@ -7295,16 +7381,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
     undo: (steps) => {
       for (let i = 0; i < Math.abs(steps); i++) host.runCommand(steps > 0 ? "undo" : "redo");
     },
-    // (every layer and group, bottom first, but not those inside a folded group)
-    layers: () => {
+    // (every node bottom first, as the original's: a group's layers and a layer's masks under it, but not those of one folded, unless the
+    // active one is among them)
+    layers: (pick = "all") => {
       const out: string[] = [];
       const go = (list: readonly LayerMeta[]): void => {
         for (const n of list) {
+          const kids = [...(n.masks ?? []), ...(n.children ?? [])];
+          if (kids.length && (layersPanel.isOpen(n.id) || kids.some((c) => c.id === painting?.active))) go(kids);
           out.push(n.id);
-          if (n.children && (layersPanel.isOpen(n.id) || n.children.some((c) => c.id === painting?.active))) go(n.children);
         }
       };
       if (painting) go(painting.nodes);
+      // (the original's strategies: only the shown ones, or those shown or hidden as the active one is; the active one always)
+      const act = activeNode(), all = painting?.all() ?? [];
+      if (pick === "visible") return out.filter((id) => id === act?.id || all.find((n) => n.id === id)?.visible);
+      if (pick === "current" && act) return out.filter((id) => all.find((n) => n.id === id)?.visible === act.visible);
       return out;
     },
     activeLayer: () => painting?.active ?? "",
@@ -7317,6 +7409,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     flag: (f) => (f === "eraser" ? eraser : !!activeNode()?.alphaLock),
     setFlag: (f, on) => (f === "eraser" ? host.runCommand("eraser", { on }) : host.runCommand("layerSet", { alphaLock: on })),
+    toggle: (t) => toggleOn(t),
+    setToggle: (t, on) => {
+      if (toggleOn(t) === on) return;
+      if (t === "eraser") host.runCommand("eraser", { on });
+      else if (t === "alphaLock") host.runCommand("layerSet", { alphaLock: on });
+      else if (t === "mirror") host.runCommand("mirror", {});
+      else if (t === "isolate") host.runCommand("isolate", { on });
+      else if (t === "references" || t === "assistants" || t === "previews") host.runCommand("assistantView", { [t]: on });
+      else if (t === "grid" || t === "snapGrid") host.runCommand("grid", { [t === "grid" ? "show" : "snap"]: on });
+      else if (t === "rulers") host.runCommand("rulers", { show: on });
+      else if (t === "snapAssistants") host.runCommand("assistantSnap", { on });
+    },
     preview: (what, on) => {
       const p = painting;
       if (!p) return;
@@ -8141,13 +8245,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       }
       case "blend": {
-        const m = str(o["mode"]) as BlendMode | undefined;
-        if (!m || !BLEND_MODES.includes(m)) return fail(`"mode" is one of ${BLEND_MODES.join(", ")}.`);
+        const m = str(o["mode"]);
+        if (!m || m === "erase" || !knownLayerBlend(m)) return fail(`"mode" is one of ${BLEND_MODES.filter((x) => x !== "erase").join(", ")}, or any mode of the layer's Blending Mode list.`);
         if (m === "normal") delete prefs.blends[prefs.brush];
         else prefs.blends[prefs.brush] = m;
         keep();
         syncValues();
-        flash(`Blending: ${BLEND_NAMES[m]}`);
+        flash(`Blending: ${(BLEND_MODES as readonly string[]).includes(m) ? BLEND_NAMES[m as BlendMode] : layerBlendName(m)}`);
         return ok;
       }
       case "blendStep": {

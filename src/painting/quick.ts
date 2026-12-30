@@ -15,9 +15,28 @@
 import { tagLabel } from "./brushes";
 import type { PaintSetting, SettingRowsOptions } from "./tool-options";
 
-export type PieKind = "brush" | "tool" | "blend" | "layerBlend" | "action" | "colour" | "opacity" | "size";
-/** The kinds of pie, by name, for a new one (each its own catalogue of values, as the original plugin's pies). */
-export const PIE_KINDS: ReadonlyArray<[PieKind, string]> = [["brush", "Brush presets"], ["tool", "Tools"], ["blend", "Blending modes"], ["layerBlend", "New layer with blending"], ["action", "Actions"], ["colour", "Colours"], ["opacity", "Opacity"], ["size", "Brush size"]];
+export type PieKind = "brush" | "tool" | "blend" | "layerBlend" | "action" | "colour" | "opacity" | "size" | "flow" | "layerOpacity" | "layerMode" | "layer" | "zoom" | "rotation" | "brushAngle";
+/** The kinds of pie, by name, for a new one (each its own catalogue of values, as the original plugin's controllers). */
+export const PIE_KINDS: ReadonlyArray<[PieKind, string]> = [["brush", "Brush presets"], ["tool", "Tools"], ["blend", "Blending modes"], ["layerBlend", "New layer with blending"], ["action", "Actions"], ["colour", "Colours"], ["opacity", "Opacity"], ["size", "Brush size"], ["flow", "Brush flow"], ["layerOpacity", "Layer opacity"], ["layerMode", "Layer blending"], ["layer", "Active layer"], ["zoom", "Canvas zoom"], ["rotation", "Canvas rotation"], ["brushAngle", "Brush rotation"]];
+/** Which layers a layer pie or a layer tracker goes through, as the original's: all, only the shown ones, or those shown or hidden as the active one is. */
+export type LayerPick = "all" | "visible" | "current";
+export const LAYER_PICKS: ReadonlyArray<[LayerPick, string]> = [["all", "All"], ["visible", "Visible"], ["current", "Current visibility"]];
+/** What a held key or a key's step can switch, as the original's toggles (soft proofing and onion skins are not here). */
+export type QuickToggle = "eraser" | "alphaLock" | "mirror" | "isolate" | "references" | "assistants" | "previews" | "grid" | "rulers" | "snapAssistants" | "snapGrid";
+export const QUICK_TOGGLES: ReadonlyArray<[QuickToggle, string]> = [["eraser", "Eraser"], ["alphaLock", "Preserve alpha"], ["mirror", "Mirror canvas"], ["isolate", "Isolate layer"], ["references", "View reference images"], ["assistants", "View assistants"], ["previews", "View assistant previews"], ["grid", "View grid"], ["rulers", "View ruler"], ["snapAssistants", "Snap to assistants"], ["snapGrid", "Snap to grid"]];
+/**
+ * What a key of your own does as well, as the original's instructions: a toggle on or off when pressed, or on or off while held; the
+ * brush tool where the tool in use cannot paint; one undo when pressed; the active layer, or the layers above it, hidden while held.
+ */
+export type KeyStep = `${"on" | "off" | "tempOn" | "tempOff"}:${QuickToggle}` | "paintable" | "undo" | "hideActive" | "hideAbove";
+/** The kinds of keys of your own, as the original's templates. */
+export type KeyType = "held" | "cycle" | "tracker" | "rotation";
+export const KEY_TYPES: ReadonlyArray<[KeyType, string, string]> = [
+  ["held", "Held key", "On while held; a short press switches it"],
+  ["cycle", "Cycling key", "The next value each press; a long press goes back"],
+  ["tracker", "Cursor tracker", "A value follows the pointer while held"],
+  ["rotation", "Rotation dial", "An angle picked round the pointer"],
+];
 type Deadzone = "nothing" | "top" | "previous";
 
 export interface Pie {
@@ -44,6 +63,8 @@ export interface Pie {
   local?: boolean;
   /** A pie the person made (it can be renamed and deleted). */
   made?: boolean;
+  /** A layer pie's layers. */
+  strategy?: LayerPick;
 }
 
 /** One value a pie can hold, as it shows. */
@@ -61,7 +82,7 @@ export interface QuickItem {
   words?: string;
 }
 
-export type QuickNumber = "size" | "opacity" | "zoom" | "angle" | "brushAngle";
+export type QuickNumber = "size" | "opacity" | "zoom" | "angle" | "brushAngle" | "flow" | "layerOpacity";
 
 export interface QuickHost {
   /** Where the pies and dials are shown (positioned; their places are in its own px). */
@@ -76,13 +97,16 @@ export interface QuickHost {
   set(n: QuickNumber, v: number, done: boolean): void;
   /** Undo `steps` (redo when negative). */
   undo(steps: number): void;
-  /** The paint layers, top first, and the active one. */
-  layers(): string[];
+  /** Every node to scroll through, bottom first (masks and what is in an open group included), as `pick` says, and the active one. */
+  layers(pick?: LayerPick): string[];
   activeLayer(): string;
   pickLayer(id: string): void;
   isolate(on: boolean): void;
   flag(f: "eraser" | "alphaLock"): boolean;
   setFlag(f: "eraser" | "alphaLock", on: boolean): void;
+  /** A toggle's state, and it switched on or off. */
+  toggle(t: QuickToggle): boolean;
+  setToggle(t: QuickToggle, on: boolean): void;
   preview(what: "active" | "above", on: boolean): void;
   /** The app's colour popover at `anchor`, showing `value`; `pick` is told each colour chosen. */
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
@@ -111,14 +135,67 @@ export interface QuickHost {
 /** The tools that paint with the brush, as the original counts them: picking a brush or a blend mode in another switches to the brush tool. */
 const PAINTABLE: ReadonlySet<string> = new Set(["brush", "line", "oval", "dyna", "rectangle", "multibrush", "polyline"]);
 
+/** What a key of your own has besides (a fixed key has none): it was made by the person, its steps, and a layer tracker's layers. */
+interface Own { made?: true; steps?: KeyStep[]; strategy?: LayerPick }
 /** A quick key that is not a pie: what it is and what it changes. */
-type Fixed =
-  | { id: string; name: string; type: "cycle"; what: "opacity" | "tool" | "brush"; values: string[]; first: string; tag?: string }
+export type Fixed = Own & (
+  | { id: string; name: string; type: "cycle"; what: PieKind; values: string[]; first: string; tag?: string }
   | { id: string; name: string; type: "tracker"; x?: Axis; y?: Axis; press?: "undo" | "isolate" }
   | { id: string; name: string; type: "temporary"; flag: "eraser" | "alphaLock" | "move" }
   | { id: string; name: string; type: "preview"; what: "active" | "above" }
   | { id: string; name: string; type: "rotation"; what: "angle" | "brushAngle"; ccw: boolean; offset: number; divisions: number }
-  | { id: string; name: string; type: "under"; panel: string };
+  | { id: string; name: string; type: "under"; panel: string }
+  /** A held key of your own: `high` while held (a toggle on), `low` after (empty: the value before the key). */
+  | { id: string; name: string; type: "held"; what: PieKind | "toggle"; toggle?: QuickToggle; high: string; low: string });
+/** The kinds a tracker of your own can follow, each as the fixed trackers' axes. */
+export const TRACK_KINDS: ReadonlyArray<[Axis["what"], string]> = [["size", "Brush size"], ["opacity", "Opacity"], ["flow", "Brush flow"], ["layerOpacity", "Layer opacity"], ["zoom", "Canvas zoom"], ["angle", "Canvas rotation"], ["brushAngle", "Brush rotation"], ["undo", "Undo stack"], ["layers", "Active layer"]];
+const AXES: Record<Axis["what"], Axis> = {
+  size: { what: "size", min: 1, max: Infinity, exponent: 2, scale: 2 },
+  opacity: { what: "opacity", min: 10, max: 100, scale: 10 },
+  flow: { what: "flow", min: 1, max: 100, scale: 10 },
+  layerOpacity: { what: "layerOpacity", min: 0, max: 100, scale: 10 },
+  zoom: { what: "zoom", min: 0, max: Infinity, exponent: 3, scale: 0.7 },
+  angle: { what: "angle", min: -Infinity, max: Infinity, scale: 10 },
+  brushAngle: { what: "brushAngle", min: -Infinity, max: Infinity, scale: 10 },
+  undo: { what: "undo", min: -Infinity, max: Infinity, deadzone: 100 },
+  layers: { what: "layers", min: 0, max: 0 },
+};
+/** A held key's value after it is let go, as the original's controllers' defaults ("": the value before the key). */
+const LOW: Partial<Record<PieKind, string>> = { opacity: "100", flow: "100", layerOpacity: "100", zoom: "100", rotation: "0", brushAngle: "0", blend: "normal", layerMode: "normal", tool: "brush" };
+const STEP_RE = /^(?:(?:on|off|tempOn|tempOff):(?:eraser|alphaLock|mirror|isolate|references|assistants|previews|grid|rulers|snapAssistants|snapGrid)|paintable|undo|hideActive|hideAbove)$/;
+
+/** The keys the person made (each kept as the fixed keys are described), checked. */
+export function readOwnKeys(raw: string): Fixed[] {
+  const out: Fixed[] = [];
+  try {
+    const list = (JSON.parse(raw || "{}") as { keys?: unknown }).keys;
+    if (!Array.isArray(list)) return out;
+    const kinds = new Set(PIE_KINDS.map(([k]) => k)), toggles = new Set(QUICK_TOGGLES.map(([t]) => t)), tracks = new Set(TRACK_KINDS.map(([t]) => t));
+    for (const o of list as Array<Record<string, unknown>>) {
+      if (!o || typeof o.id !== "string" || !/^key\.made\d+$/.test(o.id) || out.some((k) => k.id === o.id) || out.length >= 24) continue;
+      const base = { id: o.id, name: typeof o.name === "string" && o.name.trim() ? o.name.slice(0, 60) : o.id, made: true as const, steps: (Array.isArray(o.steps) ? o.steps : []).filter((x): x is KeyStep => typeof x === "string" && STEP_RE.test(x)).slice(0, 24), ...(o.strategy === "visible" || o.strategy === "current" ? { strategy: o.strategy as LayerPick } : {}) };
+      const str = (v: unknown): string => (typeof v === "string" ? v.slice(0, 200) : "");
+      if (o.type === "held") {
+        const what = o.what === "toggle" || kinds.has(o.what as PieKind) ? (o.what as PieKind | "toggle") : "toggle";
+        out.push({ ...base, type: "held", what, ...(what === "toggle" ? { toggle: toggles.has(o.toggle as QuickToggle) ? (o.toggle as QuickToggle) : "eraser" } : {}), high: str(o.high), low: str(o.low) });
+      } else if (o.type === "cycle" && kinds.has(o.what as PieKind)) {
+        out.push({ ...base, type: "cycle", what: o.what as PieKind, values: (Array.isArray(o.values) ? o.values : []).filter((v): v is string => typeof v === "string").slice(0, 24), first: str(o.first) });
+      } else if (o.type === "tracker") {
+        const ax = (v: unknown): Axis | undefined => (typeof v === "string" && tracks.has(v as Axis["what"]) ? { ...AXES[v as Axis["what"]] } : undefined);
+        const x = ax(o.x), y = ax(o.y);
+        out.push({ ...base, type: "tracker", ...(x ? { x } : {}), ...(y ? { y } : {}), ...(!x && !y ? { x: { ...AXES.size } } : {}) });
+      } else if (o.type === "rotation") {
+        const what = o.what === "brushAngle" ? "brushAngle" : "angle";
+        out.push({ ...base, type: "rotation", what, ccw: what === "brushAngle", offset: what === "brushAngle" ? 90 : 0, divisions: 24 });
+      }
+    }
+  } catch {
+    // (none kept)
+  }
+  return out;
+}
+/** A key of your own as it is kept (its axes by their kind alone). */
+const keptKey = (k: Fixed): Record<string, unknown> => (k.type === "tracker" ? { ...k, x: k.x?.what, y: k.y?.what } : { ...k });
 
 /**
  * What a cursor tracker changes along one axis. The pointer's move is read in px; `50 / (sensitivity × scale)` px change the value by one
@@ -202,7 +279,7 @@ function toHex(c: string | undefined): string | undefined {
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-const KINDS: readonly PieKind[] = ["brush", "tool", "blend", "layerBlend", "action", "colour", "opacity", "size"];
+const KINDS: readonly PieKind[] = PIE_KINDS.map(([k]) => k);
 
 /** The pies kept, checked (a broken or old list gives the defaults back for what is missing). */
 export function readPies(raw: string, defaults: Pie[]): Pie[] {
@@ -238,6 +315,7 @@ export function readPies(raw: string, defaults: Pie[]): Pie[] {
         ...("tag" in o ? (typeof o.tag === "string" && o.tag ? { tag: OLD_PIE_TAGS[o.tag] ?? o.tag.slice(0, 40) } : {}) : d?.tag ? { tag: d.tag } : {}),
         ...((typeof o.local === "boolean" ? o.local : d?.local) ? { local: true } : {}),
         ...(o.made === true ? { made: true } : {}),
+        ...(o.strategy === "visible" || o.strategy === "current" ? { strategy: o.strategy } : {}),
       });
     }
   }
@@ -300,11 +378,11 @@ export interface DialConfig {
   offset: number;
 }
 const dialDefaults = (f: Extract<Fixed, { type: "rotation" }>): DialConfig => ({ hidden: false, deadzone: "keep", inverse: false, divisions: f.divisions, deadScale: 1, innerScale: 1, active: "", outline: 75, ccw: f.ccw, offset: f.offset });
-function readDials(raw: string): Record<string, DialConfig> {
+function readDials(raw: string, keys: readonly Fixed[] = FIXED): Record<string, DialConfig> {
   const out: Record<string, DialConfig> = {};
   try {
     const d = (JSON.parse(raw || "{}") as { dials?: Record<string, Partial<Record<keyof DialConfig, unknown>>> }).dials;
-    for (const f of FIXED) {
+    for (const f of keys) {
       const o = d?.[f.id];
       if (f.type !== "rotation" || !o) continue;
       const c = dialDefaults(f), n = (v: unknown, lo: number, hi: number, def: number): number => (typeof v === "number" && Number.isFinite(v) ? clamp(v, lo, hi) : def);
@@ -328,11 +406,11 @@ function readDials(raw: string): Record<string, DialConfig> {
 }
 
 /** The cycling keys as the person set them. */
-function readCycles(raw: string): Record<string, Cycle> {
+function readCycles(raw: string, keys: readonly Fixed[] = FIXED): Record<string, Cycle> {
   const out: Record<string, Cycle> = {};
   try {
     const c = (JSON.parse(raw || "{}") as { cycles?: Record<string, { values?: unknown; first?: unknown; tag?: unknown }> }).cycles;
-    for (const f of FIXED) {
+    for (const f of keys) {
       const o = c?.[f.id];
       if (f.type === "cycle" && o && Array.isArray(o.values) && typeof o.first === "string") {
         out[f.id] = { values: o.values.filter((v): v is string => typeof v === "string").slice(0, 24), first: o.first };
@@ -347,12 +425,18 @@ function readCycles(raw: string): Record<string, Cycle> {
 
 export interface Quick {
   readonly pies: readonly Pie[];
-  readonly fixed: readonly Fixed[];
   /** A pie of the person's own: a copy of a pie, or an empty one of a kind; its error in words. */
   makePie(from: Pie | PieKind, name?: string): Pie | string;
   /** A pie of the person's own deleted, or renamed; false for a fixed pie or an unknown one. */
   removePie(id: string): boolean;
   renamePie(id: string, name: string): boolean;
+  /** Every key that is not a pie: the fixed ones, then the person's own. */
+  readonly fixed: readonly Fixed[];
+  /** A key of your own (up to 24): its type and what it changes, or its error in words; renamed, deleted, or its settings opened. */
+  makeKey(type: KeyType, kind: string, name?: string): Fixed | string;
+  removeKey(id: string): boolean;
+  renameKey(id: string, name: string): boolean;
+  editKey(id: string): boolean;
   /** A quick key was pressed (`down`) or let go, with the pointer at x, y (client px). Answers whether it was one. */
   key(id: string, down: boolean, x: number, y: number): boolean;
   /** A panel floated under a button (its right edge at the point), or put back when it already floats, as its key does. */
@@ -371,15 +455,17 @@ export function createQuick(h: QuickHost): Quick {
   const defaults = defaultPies();
   let pies = readPies(h.stored(), defaults);
   /** The cycling keys' values and their value after a long press, as the person set them (the defaults otherwise). */
-  const cycles = readCycles(h.stored());
+  /** The keys: the fixed ones, then the person's own. */
+  let keys: Fixed[] = [...FIXED, ...readOwnKeys(h.stored())];
+  const cycles = readCycles(h.stored(), keys);
   /** Each pie's own default, where the person set one (Set as default). */
   const ownDefaults = readOwnDefaults(h.stored());
   /** The value each pie picked before the last, for "the one before" (kept from one session to the next, as the original's). */
   const previous = readPrevious(h.stored());
   /** The rotation dials' settings, as the person set them. */
-  const dials = readDials(h.stored());
+  const dials = readDials(h.stored(), keys);
   const dialOf = (f: Extract<Fixed, { type: "rotation" }>): DialConfig => dials[f.id] ?? dialDefaults(f);
-  const keep = (): void => h.keep(JSON.stringify({ v: 1, pies, cycles, defaults: ownDefaults, previous: Object.fromEntries(previous), dials }));
+  const keep = (): void => h.keep(JSON.stringify({ v: 1, pies, cycles, defaults: ownDefaults, previous: Object.fromEntries(previous), dials, keys: keys.filter((k) => k.made).map(keptKey) }));
   /** A cycling key's values as they cycle: a brush one that follows a tag goes through the brushes with it, in the order kept. */
   const cycleOf = (f: Extract<Fixed, { type: "cycle" }>): Cycle => {
     const c: Cycle = cycles[f.id] ?? { values: f.values.slice(), first: f.first, ...(f.tag ? { tag: f.tag } : {}) };
@@ -540,6 +626,7 @@ export function createQuick(h: QuickHost): Quick {
 
   /** A pie as it shows: a tag pie's values are the brushes with its tag (in the order kept), a local one's are the painting's. */
   function shownPie(pie: Pie): Pie {
+    if (pie.kind === "layer") return { ...pie, values: h.layers(pie.strategy ?? "all").slice().reverse().slice(0, 24) }; // (the layers as they are now, top first)
     if (pie.local) return { ...pie, values: (h.localValues()[pie.id] ?? []).slice(0, 24) };
     if (pie.tag) {
       const tagged = h.catalogue("brush").filter((i) => i.tags?.includes(pie.tag!)).map((i) => i.value);
@@ -702,6 +789,7 @@ export function createQuick(h: QuickHost): Quick {
       { k: "lines", t: "range", label: "Text lines", min: 1, max: 4, step: 1, def: 2, usual: [1, 4] },
       { k: "signs", t: "range", label: "Letters a line", min: 1, max: 20, step: 1, def: 8, usual: [1, 20] },
       { k: "dot", t: "toggle", label: "Cut with dot", def: false },
+      ...(pie.kind === "layer" ? [{ k: "strategy", t: "choice", label: "Layers", opts: LAYER_PICKS, def: "all", dropdown: true, tip: "Which layers the pie shows" } as PaintSetting] : []),
     ];
   }
   function pieGet(pie: Pie, k: string, cyc: { first: string; def: { values: readonly string[] } } | null | undefined): number | string | boolean {
@@ -712,6 +800,7 @@ export function createQuick(h: QuickHost): Quick {
     if (k === "opacity") return pie.opacity ?? num("pieOpacity", 75);
     if (k === "override") return !!pie.override;
     if (k === "dot") return !!pie.dot;
+    if (k === "strategy") return pie.strategy ?? "all";
     return (pie as unknown as Record<string, number | string>)[k] ?? 0;
   }
   // (a row changed: the pie follows, as its controls did)
@@ -728,6 +817,11 @@ export function createQuick(h: QuickHost): Quick {
     else if (k === "opacity") pie.opacity = Number(v);
     else if (k === "lines") pie.lines = clamp(Math.round(Number(v)), 1, 4);
     else if (k === "signs") pie.signs = clamp(Math.round(Number(v)), 1, 20);
+    else if (k === "strategy") {
+      if (v === "visible" || v === "current") pie.strategy = v;
+      else delete pie.strategy;
+      if (open?.pie === pie) pie.values = shownPie(pie).values;
+    }
     if (!cyc) drawPie();
   }
   function editOn(): void {
@@ -782,7 +876,7 @@ export function createQuick(h: QuickHost): Quick {
     if (!tile) return;
     const from = tile.dataset["pieI"] !== undefined ? Number(tile.dataset["pieI"]) : -1;
     const value = from >= 0 ? open.pie.values[from]! : tile.dataset["pieAdd"]!;
-    if (from < 0 && (open.pie.values.includes(value) || open.pie.tag)) return; // (a tag pie's brushes come from the tag)
+    if (from < 0 && (open.pie.values.includes(value) || open.pie.tag || open.pie.kind === "layer")) return; // (a tag pie's brushes come from the tag)
     const ghost = tile.cloneNode(true) as HTMLElement;
     ghost.classList.add("pt-pie-ghost");
     const b = tile.getBoundingClientRect(), [gx, gy] = rootXY(b.left, b.top);
@@ -826,7 +920,7 @@ export function createQuick(h: QuickHost): Quick {
     d.ghost.remove();
     if (!d.moved) return;
     const vals = open.pie.values, at = slotAt(e.clientX, e.clientY);
-    if (open.pie.tag && at < 0) return drawPie(); // (only moved round: none taken away)
+    if ((open.pie.tag || open.pie.kind === "layer") && at < 0) return drawPie(); // (only moved round: none taken away)
     if (d.from >= 0) vals.splice(d.from, 1);
     if (at >= 0) vals.splice(Math.min(at, vals.length), 0, d.value);
     drawPie();
@@ -936,6 +1030,141 @@ export function createQuick(h: QuickHost): Quick {
     return true;
   }
 
+  // ---- keys of your own, as the original's templates: a held key, a cycling key, a cursor tracker or a rotation dial, each with steps
+  function makeKey(type: KeyType, kind: string, name?: string): Fixed | string {
+    let i = 1;
+    while (keys.some((k) => k.id === `key.made${i}`)) i++;
+    if (i > 24) return "There are already 24 keys of your own.";
+    const id = `key.made${i}`, nm = name?.trim().slice(0, 60) || `My key ${i}`;
+    const kinds = PIE_KINDS.map(([k]) => k as string);
+    let made: Fixed;
+    if (type === "held") {
+      if (kind === "toggle" || QUICK_TOGGLES.some(([t]) => t === kind)) made = { id, name: nm, made: true, steps: [], type: "held", what: "toggle", toggle: kind === "toggle" ? "eraser" : (kind as QuickToggle), high: "", low: "" };
+      else if (kinds.includes(kind)) {
+        const k = kind as PieKind, first = h.catalogue(k)[0]?.value ?? "";
+        made = { id, name: nm, made: true, steps: [], type: "held", what: k, high: first, low: LOW[k] ?? "" };
+      } else return `"kind" is toggle, one of the toggles (${QUICK_TOGGLES.map(([t]) => t).join(", ")}) or a pie's kind.`;
+    } else if (type === "cycle") {
+      if (!kinds.includes(kind)) return `"kind" is a pie's kind: ${kinds.join(", ")}.`;
+      made = { id, name: nm, made: true, steps: [], type: "cycle", what: kind as PieKind, values: [], first: LOW[kind as PieKind] ?? "" };
+    } else if (type === "tracker") {
+      const a = TRACK_KINDS.find(([t]) => t === kind)?.[0];
+      if (!a) return `"kind" is one of ${TRACK_KINDS.map(([t]) => t).join(", ")}.`;
+      made = { id, name: nm, made: true, steps: [], type: "tracker", x: { ...AXES[a] } };
+    } else if (type === "rotation") {
+      if (kind !== "angle" && kind !== "brushAngle") return '"kind" is angle (the canvas) or brushAngle.';
+      made = { id, name: nm, made: true, steps: [], type: "rotation", what: kind, ccw: kind === "brushAngle", offset: kind === "brushAngle" ? 90 : 0, divisions: 24 };
+    } else return '"type" is held, cycle, tracker or rotation.';
+    keys.push(made);
+    keep();
+    h.piesChanged();
+    return made;
+  }
+  function removeKey(id: string): boolean {
+    const k = keys.find((x) => x.id === id);
+    if (!k?.made) return false;
+    keys = keys.filter((x) => x !== k);
+    delete cycles[id];
+    delete dials[id];
+    keep();
+    h.piesChanged();
+    return true;
+  }
+  function renameKey(id: string, name: string): boolean {
+    const k = keys.find((x) => x.id === id);
+    if (!k?.made || !name.trim()) return false;
+    k.name = name.trim().slice(0, 60);
+    keep();
+    h.piesChanged();
+    return true;
+  }
+  /** A key of your own's settings in a window: what it changes and its steps; a cycle's values and a dial's own settings from its buttons. */
+  let keySet: HTMLElement | null = null;
+  function editKey(id: string): boolean {
+    const k = keys.find((x) => x.id === id);
+    if (!k?.made) return false;
+    closeAll();
+    keySet?.remove();
+    const draft = JSON.parse(JSON.stringify(keptKey(k))) as Record<string, unknown>;
+    const steps = new Set<string>((k.steps ?? []) as string[]);
+    const el = document.createElement("div");
+    el.className = "pt-pie-set pt-dial-set";
+    el.dataset["testid"] = "painting-key-window";
+    const more = k.type === "cycle" ? `<button type="button" data-key-values>Edit values</button>` : k.type === "rotation" ? `<button type="button" data-key-dial>Dial settings</button>` : "";
+    el.innerHTML = `<p class="pt-pie-name">${esc(k.name)}</p><div data-key-rows></div><div class="pt-pie-btns">${more}<button type="button" data-key-cancel>Cancel</button><button type="button" data-key-ok>OK</button></div>`;
+    h.root.append(el);
+    keySet = el;
+    const opts = (kind: PieKind): Array<readonly [string, string]> => h.catalogue(kind).slice(0, 400).map((i) => [i.value, i.label] as const);
+    const rows: PaintSetting[] = [];
+    if (k.type === "held") {
+      if (k.what === "toggle") rows.push({ k: "toggle", t: "choice", label: "Toggle", opts: QUICK_TOGGLES, def: "eraser", dropdown: true, tip: "On while the key is held" });
+      else {
+        rows.push({ k: "high", t: "choice", label: "While held", opts: opts(k.what), def: opts(k.what)[0]?.[0] ?? "", dropdown: true });
+        rows.push({ k: "low", t: "choice", label: "After", opts: [["", "The value before"], ...opts(k.what)], def: LOW[k.what] ?? "", dropdown: true, tip: "What letting go goes back to" });
+      }
+    } else if (k.type === "tracker") {
+      const none: Array<readonly [string, string]> = [["", "Nothing"], ...TRACK_KINDS];
+      rows.push({ k: "x", t: "choice", label: "Across", opts: none, def: "size", dropdown: true }, { k: "y", t: "choice", label: "Up and down", opts: none, def: "", dropdown: true });
+    }
+    if (k.type === "tracker") rows.push({ k: "strategy", t: "choice", label: "Layers", opts: LAYER_PICKS, def: "all", dropdown: true, tip: "Which layers a layer key goes through" });
+    for (const [t, n] of QUICK_TOGGLES) rows.push({ k: `step:${t}`, t: "choice", label: n, opts: [["", "Leave it"], ["on", "On when pressed"], ["off", "Off when pressed"], ["tempOn", "On while held"], ["tempOff", "Off while held"]], def: "", dropdown: true, section: "Steps" });
+    rows.push(
+      { k: "paintable", t: "toggle", label: "Brush on non-paint tools", def: false, section: "Steps", tip: "The brush tool where the tool cannot paint" },
+      { k: "undo", t: "toggle", label: "Undo when pressed", def: false, section: "Steps" },
+      { k: "hideActive", t: "toggle", label: "Hide active layer", def: false, section: "Steps", tip: "While held" },
+      { k: "hideAbove", t: "toggle", label: "Hide layers above", def: false, section: "Steps", tip: "While held" },
+    );
+    const stepOf = (t: string): string => [...steps].find((x) => x.endsWith(`:${t}`))?.split(":")[0] ?? "";
+    const r = h.rows(el.querySelector<HTMLElement>("[data-key-rows]")!, {
+      sections: () => [{ title: k.name, items: rows }],
+      noHeads: true,
+      get: (key) => (key.startsWith("step:") ? stepOf(key.slice(5)) : key === "paintable" || key === "undo" || key === "hideActive" || key === "hideAbove" ? steps.has(key) : key === "strategy" ? String(draft["strategy"] ?? "all") : String(draft[key] ?? "")),
+      set: (key, v) => {
+        if (key.startsWith("step:")) {
+          const t = key.slice(5);
+          for (const x of [...steps]) if (x.endsWith(`:${t}`)) steps.delete(x);
+          if (v) steps.add(`${String(v)}:${t}`);
+        } else if (key === "paintable" || key === "undo" || key === "hideActive" || key === "hideAbove") {
+          if (v === true) steps.add(key);
+          else steps.delete(key);
+        } else draft[key] = v;
+      },
+      reset: () => undefined,
+    });
+    r.build();
+    const save = (): void => {
+      const i = keys.findIndex((x) => x.id === id);
+      const kept = readOwnKeys(JSON.stringify({ keys: [{ ...draft, steps: [...steps] }] }))[0];
+      if (i >= 0 && kept) keys[i] = kept;
+      keep();
+    };
+    // view-state: (the key's window: OK keeps its settings, Cancel leaves them; a cycle's values and a dial's settings open from here)
+    el.addEventListener("click", (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-key-ok]")) {
+        save();
+        closeKeySet();
+        h.say(`“${k.name}” kept.`);
+      } else if (t.closest("[data-key-cancel]")) closeKeySet();
+      else if (t.closest("[data-key-values]")) {
+        save();
+        closeKeySet();
+        const f = keys.find((x) => x.id === id);
+        if (f?.type === "cycle") editCycle(f);
+      } else if (t.closest("[data-key-dial]")) {
+        save();
+        closeKeySet();
+        const f = keys.find((x) => x.id === id);
+        if (f?.type === "rotation") editDial(f);
+      }
+    });
+    return true;
+  }
+  function closeKeySet(): void {
+    keySet?.remove();
+    keySet = null;
+  }
+
   // ---- cursor trackers
   // With two axes, the first move of more than 25 px picks the one that moved more; that axis alone changes then. The value follows the
   // pointer from where it was once the dead zone is passed (`Axis`). Undo counts its own steps from 0: going left undoes, right redoes.
@@ -952,7 +1181,7 @@ export function createQuick(h: QuickHost): Quick {
   const valueNow = (t: Track, a: Axis): number => {
     if (a.what === "undo") return undoAt;
     if (a.what === "layers") return Math.max(0, t.layers.indexOf(h.activeLayer()));
-    if (a.what === "opacity") return Math.round(h.get("opacity") * 100);
+    if (a.what === "opacity" || a.what === "flow" || a.what === "layerOpacity") return Math.round(h.get(a.what) * 100);
     if (a.what === "zoom") return Math.round(h.get("zoom") * 100);
     if (a.what === "size") return Math.round(h.get("size"));
     return h.get(a.what);
@@ -971,10 +1200,10 @@ export function createQuick(h: QuickHost): Quick {
       }
     } else {
       const v = fromUnits(a, u);
-      if (a.what === "opacity") h.set("opacity", Math.round(v) / 100, false);
+      if (a.what === "opacity" || a.what === "flow" || a.what === "layerOpacity") h.set(a.what, Math.round(v) / 100, false);
       else if (a.what === "zoom") h.set("zoom", Math.max(1, Math.round(v)) / 100, false);
       else if (a.what === "size") h.set("size", Math.max(1, Math.round(v)), false);
-      else h.set(a.what, a.what === "angle" ? ((v % 360) + 360) % 360 : v, false);
+      else h.set(a.what, a.what === "angle" || a.what === "brushAngle" ? ((v % 360) + 360) % 360 : v, false);
     }
   }
   function track(x: number, y: number): void {
@@ -1177,7 +1406,7 @@ export function createQuick(h: QuickHost): Quick {
         dialSet.c = dialDefaults(f);
         r.sync();
       } else if (t.closest("[data-dial-ok]")) {
-        dials[f.id] = readDials(JSON.stringify({ dials: { [f.id]: dialSet.c } }))[f.id]!;
+        dials[f.id] = readDials(JSON.stringify({ dials: { [f.id]: dialSet.c } }), keys)[f.id]!;
         keep();
         closeDialSet();
         h.say(`“${f.name}” settings kept.`);
@@ -1308,7 +1537,7 @@ export function createQuick(h: QuickHost): Quick {
   }
 
   // ---- held keys
-  const holds = new Map<string, { at: number; was?: boolean }>();
+  const holds = new Map<string, { at: number; was?: boolean; before?: string }>();
   function closeAll(): void {
     closePie();
     closeDial(false);
@@ -1316,7 +1545,7 @@ export function createQuick(h: QuickHost): Quick {
   }
   function endTracking(): void {
     if (tracking?.def.press === "isolate") h.isolate(false);
-    if (tracking) for (const n of ["size", "opacity", "zoom", "angle"] as QuickNumber[]) if (tracking.start[n] !== undefined && h.get(n) !== tracking.start[n]) h.set(n, h.get(n), true);
+    if (tracking) for (const n of ["size", "opacity", "zoom", "angle", "brushAngle", "flow", "layerOpacity"] as QuickNumber[]) if (tracking.start[n] !== undefined && h.get(n) !== tracking.start[n]) h.set(n, h.get(n), true);
     tracking = null;
   }
 
@@ -1350,17 +1579,24 @@ export function createQuick(h: QuickHost): Quick {
       }
       return true;
     }
-    const f = FIXED.find((q) => q.id === id);
+    const f = keys.find((q) => q.id === id);
     if (!f) return false;
     if (down) {
       if (holds.has(id)) return true;
       holds.set(id, { at: Date.now() });
+      runSteps(f, true);
       if (f.type === "cycle") {
         // the next value, or the first when the one in use is not among them; held a moment, a button to change them shows
         const { values } = cycleOf(f);
-        if (f.what !== "tool") paintable();
-        const cur = f.what === "opacity" ? String(Math.round(h.get("opacity") * 100)) : h.current(f.what === "tool" ? "tool" : "brush");
-        if (values.length) applyCycle(f, values[(values.indexOf(cur) + 1) % values.length]!);
+        if (f.id === "cycle.opacity") paintable(); // (the original's opacity cycle alone switches to the brush; a key of your own by its steps)
+        const cur = f.what === "opacity" ? String(Math.round(h.get("opacity") * 100)) : h.current(f.what);
+        // (an action has no value to read: the next after the one this key ran last)
+        const at = values.includes(cur) ? values.indexOf(cur) : (cycleAt.get(id) ?? -1);
+        if (values.length) {
+          const i = (at + 1) % values.length;
+          cycleAt.set(id, i);
+          applyCycle(f, values[i]!);
+        }
         cycleButton = { id, timer: setTimeout(() => showCycleButton(f), 500) };
       } else if (f.type === "temporary") {
         // on: the brush tool where the tool in use cannot paint, and the other of eraser and preserve alpha off
@@ -1371,12 +1607,19 @@ export function createQuick(h: QuickHost): Quick {
           h.setFlag(f.flag === "eraser" ? "alphaLock" : "eraser", false);
         }
         if (!was) setTemporary(f.flag, true);
+      } else if (f.type === "held") {
+        // (the original's temporary key: the high value while held; a short press from it goes back to the low one)
+        const hold = holds.get(id)!;
+        hold.was = heldHigh(f);
+        if (f.what !== "toggle" && f.low === "") hold.before = h.current(f.what);
+        if (!hold.was) heldSet(f, true);
       } else if (f.type === "preview") h.preview(f.what, true);
       else if (f.type === "tracker") {
         closeAll();
         const start: Partial<Record<QuickNumber, number>> = {};
         for (const a of [f.x, f.y]) if (a && a.what !== "undo" && a.what !== "layers") start[a.what] = h.get(a.what);
-        tracking = { def: f, x, y, start, axis: null, vertical: false, from: 0, origin: null, first: 0, layers: h.layers() };
+        undoAt = 0;
+        tracking = { def: f, x, y, start, axis: null, vertical: false, from: 0, origin: null, first: 0, layers: h.layers(f.strategy ?? "all") };
         if (!(f.x && f.y)) startAxis(tracking, (f.x ?? f.y)!, !f.x, x, y);
         if (f.press === "undo") h.undo(1);
         if (f.press === "isolate") h.isolate(true);
@@ -1387,6 +1630,11 @@ export function createQuick(h: QuickHost): Quick {
     const hold = holds.get(id);
     holds.delete(id);
     const long = !!hold && Date.now() - hold.at > pressTime();
+    if (hold) runSteps(f, false);
+    if (f.type === "held" && hold) {
+      if (long || hold.was) heldSet(f, false, hold.before);
+      return true;
+    }
     if (f.type === "cycle") hideCycleButton();
     if (f.type === "cycle" && long) applyCycle(f, cycleOf(f).first);
     // (a short press leaves it on, or turns it off when it was on; a long one always ends off)
@@ -1444,7 +1692,31 @@ export function createQuick(h: QuickHost): Quick {
   }
   function applyCycle(f: Extract<Fixed, { type: "cycle" }>, v: string): void {
     if (f.what === "opacity") h.set("opacity", Number(v) / 100, true);
-    else h.pick(f.what === "tool" ? "tool" : "brush", v);
+    else h.pick(f.what, v);
+  }
+  /** Where each cycling key of actions is (an action has no value to read back). */
+  const cycleAt = new Map<string, number>();
+  /** A held key's state is its high value (a toggle on). */
+  function heldHigh(f: Extract<Fixed, { type: "held" }>): boolean {
+    return f.what === "toggle" ? h.toggle(f.toggle ?? "eraser") : h.current(f.what) === f.high;
+  }
+  function heldSet(f: Extract<Fixed, { type: "held" }>, high: boolean, before?: string): void {
+    if (f.what === "toggle") return h.setToggle(f.toggle ?? "eraser", high);
+    const v = high ? f.high : f.low || before || "";
+    if (v) h.pick(f.what, v);
+  }
+  /** A key's own steps, as the original's instructions: when pressed (`down`) and when let go. */
+  function runSteps(f: Fixed, down: boolean): void {
+    for (const st of f.steps ?? []) {
+      if (st === "paintable") down && paintable();
+      else if (st === "undo") down && h.undo(1);
+      else if (st === "hideActive" || st === "hideAbove") h.preview(st === "hideActive" ? "active" : "above", down);
+      else {
+        const [how, t] = st.split(":") as [string, QuickToggle];
+        if (how === "on" || how === "off") down && h.setToggle(t, how === "on");
+        else h.setToggle(t, (how === "tempOn") === down);
+      }
+    }
   }
   // view-state: (keys held when the window loses the focus are let go: nothing stays switched on)
   window.addEventListener("blur", () => {
@@ -1459,7 +1731,13 @@ export function createQuick(h: QuickHost): Quick {
     get pies() {
       return pies;
     },
-    fixed: FIXED,
+    get fixed() {
+      return keys;
+    },
+    makeKey,
+    removeKey,
+    renameKey,
+    editKey,
     key,
     makePie,
     removePie,

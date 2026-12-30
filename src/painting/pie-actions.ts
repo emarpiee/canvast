@@ -189,7 +189,7 @@ const GROUPS: ReadonlyArray<readonly [group: string, rows: readonly Row[]]> = [
 ];
 
 /** Commands never put in a pie: the pie key itself, and what only answers a caller. */
-const NOT_IN_PIES: ReadonlySet<string> = new Set(["quick", "pieList", "pieNew", "pieRename", "pieDelete"]);
+const NOT_IN_PIES: ReadonlySet<string> = new Set(["quick", "pieList", "pieNew", "pieRename", "pieDelete", "keyNew", "keyList", "keyEdit", "keyRename", "keyDelete"]);
 
 /** Every action a pie of actions can hold, the original's groups first, then the rest of the painting's commands. */
 export function pieActions(): PieActionDef[] {

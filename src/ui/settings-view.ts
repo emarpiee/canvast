@@ -51,6 +51,41 @@ function madePies(raw: unknown): number {
     return 0;
   }
 }
+/** How many quick keys of your own there are (held, cycling, tracking or dial keys). */
+function madeKeys(raw: unknown): number {
+  try {
+    return ((JSON.parse(String(raw ?? "")) as { keys?: unknown[] }).keys ?? []).length;
+  } catch {
+    return 0;
+  }
+}
+/** Every quick key that is not a pie, the fixed ones and your own (yours edited, renamed or deleted here). */
+function showKeys(): void {
+  let list: Array<{ id: string; name: string; type: string; made: boolean }> = [];
+  const TYPES: Record<string, string> = { held: "Held key", cycle: "Cycling key", tracker: "Cursor tracker", rotation: "Rotation dial", temporary: "Held key", preview: "Preview", under: "Panel" };
+  const load = (refresh: () => void): void => void runCommand("painting.keyList").then((r) => {
+    if (r.ok && Array.isArray(r.value)) (list = r.value as typeof list), refresh();
+  });
+  const d = listDialog({
+    title: "Quick keys",
+    testid: "keys-dialog",
+    lines: ["The fixed keys first, then yours. Give a key a shortcut in Settings > Shortcuts; yours are set up with Edit."],
+    body: () => list.map((k) => plainRowHtml({ label: esc(k.name), help: `${esc(TYPES[k.type] ?? k.type)}${k.made ? " · yours" : " · fixed"}`, control: k.made ? `<button type="button" class="set-reset" data-key-edit="${esc(k.id)}" aria-label="Edit ${esc(k.name)}" title="Edit">${ICONS.settings}</button><button type="button" class="set-reset" data-key-rename="${esc(k.id)}" aria-label="Rename ${esc(k.name)}" title="Rename">${ICONS.textCursorInput}</button><button type="button" class="set-reset" data-key-del="${esc(k.id)}" aria-label="Delete ${esc(k.name)}" title="Delete">${ICONS.trash2}</button>` : "" })).join(""),
+    onClick: (target, refresh) => {
+      const ed = target.closest<HTMLElement>("[data-key-edit]"), ren = target.closest<HTMLElement>("[data-key-rename]"), del = target.closest<HTMLElement>("[data-key-del]");
+      const k = list.find((x) => x.id === (ed?.dataset["keyEdit"] ?? ren?.dataset["keyRename"] ?? del?.dataset["keyDel"]));
+      if (!k) return;
+      if (ed) void runCommand("painting.keyEdit", { id: k.id });
+      if (ren) void promptDialog({ title: "Rename quick key", lines: ["Its name, as Settings > Shortcuts shows it."], value: k.name, confirmLabel: "Rename" }).then((n) => {
+        if (n?.trim()) void runCommand("painting.keyRename", { id: k.id, name: n }).then(() => load(refresh));
+      });
+      if (del) void confirmDialog({ title: `Delete “${k.name}”?`, lines: ["The key and its shortcut go; the fixed keys stay."], confirmLabel: "Delete", danger: true }).then((yes) => {
+        if (yes) void runCommand("painting.keyDelete", { id: k.id }).then(() => load(refresh));
+      });
+    },
+  });
+  load(d.refresh);
+}
 /** Every pie, the fixed ones and your own (yours renamed or deleted here), in a list of its own: a list that grows is never on the page. */
 function showPies(): void {
   let list: Array<{ id: string; name: string; kindName: string; made: boolean }> = [];
@@ -744,7 +779,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
           : t.id === "notes" && backup?.repairNoteLinks
           ? `<div class="set-card"><h3>Links in notes</h3>${plainRowHtml({ label: "Repair note links", help: "Links to pictures and files that find nothing, written again to the item they meant.", control: `<button type="button" class="set-reset" data-repair-links data-testid="repair-note-links">Repair</button>` })}<p class="set-help" data-repair-note role="status" hidden></p></div>`
           : t.id === "painting"
-          ? `<div class="set-card" data-pies-card><h3>Pies</h3>${plainRowHtml({ label: "Your pies", help: `<span data-pies-n></span> of your own, beside the fixed ones; a key for each in Shortcuts.`, control: `<button type="button" class="set-reset" data-pies-new data-testid="pies-new">New pie</button><button type="button" class="set-reset" data-pies-show data-testid="pies-show">Show all</button>` })}</div>`
+          ? `<div class="set-card" data-pies-card><h3>Pies</h3>${plainRowHtml({ label: "Your pies", help: `<span data-pies-n></span> of your own, beside the fixed ones; a key for each in Shortcuts.`, control: `<button type="button" class="set-reset" data-pies-new data-testid="pies-new">New pie</button><button type="button" class="set-reset" data-pies-show data-testid="pies-show">Show all</button>` })}${plainRowHtml({ label: "Your quick keys", help: `<span data-keys-n></span> of your own: held, cycling, tracking or dial keys, as the original's templates.`, control: `<button type="button" class="set-reset" data-keys-new data-testid="keys-new">New key</button><button type="button" class="set-reset" data-keys-show data-testid="keys-show">Show all</button>` })}</div>`
           : t.id === "develop"
           ? `<div class="set-info set-card" data-develop><dl><dt>Version</dt><dd>${esc(document.documentElement.dataset["version"] ?? "")}</dd><dt>Build</dt><dd>${DESKTOP ? "The desktop app runs the same single file as the browser build." : "One file: this page. There is no separate debug build."}</dd></dl>
              <p class="set-note" data-dev-note role="status" hidden>Reload to apply the change. <button type="button" class="set-done" data-reload>Reload now</button></p></div>`
@@ -1226,6 +1261,8 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     // Painting › Pies: how many of your own (the list opens in a dialog)
     const piesEl = root.querySelector<HTMLElement>("[data-pies-n]");
     if (piesEl) piesEl.textContent = plural(madePies(settings.get("painting.quick")), "pie");
+    const keysEl = root.querySelector<HTMLElement>("[data-keys-n]");
+    if (keysEl) keysEl.textContent = plural(madeKeys(settings.get("painting.quick")), "key");
     const showEl = root.querySelector<HTMLButtonElement>("[data-concealed-show]");
     if (showEl) showEl.disabled = !nConcealed || !backup?.concealedFolders;
     for (const r of all) {
@@ -1332,6 +1369,10 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     if (t.closest<HTMLButtonElement>("[data-repair-links]")) pressCommand("notes.repairLinks");
     // commands: painting.pieNew (a pie of your own: its kind and name asked)
     if (t.closest<HTMLButtonElement>("[data-pies-new]")) pressCommand("painting.pieNew", { ask: true });
+    // commands: painting.keyNew (a quick key of your own: its type, what it changes and its name asked)
+    if (t.closest<HTMLButtonElement>("[data-keys-new]")) pressCommand("painting.keyNew", { ask: true });
+    // view-state: (every quick key listed; editing, renaming and deleting one runs its command)
+    if (t.closest<HTMLButtonElement>("[data-keys-show]")) showKeys();
     // view-state: (every pie listed; renaming and deleting one runs its command)
     if (t.closest<HTMLButtonElement>("[data-pies-show]")) showPies();
     if (t.closest<HTMLElement>("[data-switch-workspace]")) pressCommand("workspace.switch");
