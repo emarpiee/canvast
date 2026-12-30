@@ -108,9 +108,12 @@ export interface QuickHost {
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
 }
 
+/** The tools that paint with the brush, as the original counts them: picking a brush or a blend mode in another switches to the brush tool. */
+const PAINTABLE: ReadonlySet<string> = new Set(["brush", "line", "oval", "dyna", "rectangle", "multibrush", "polyline"]);
+
 /** A quick key that is not a pie: what it is and what it changes. */
 type Fixed =
-  | { id: string; name: string; type: "cycle"; what: "opacity" | "tool" | "brush"; values: string[]; first: string }
+  | { id: string; name: string; type: "cycle"; what: "opacity" | "tool" | "brush"; values: string[]; first: string; tag?: string }
   | { id: string; name: string; type: "tracker"; x?: Axis; y?: Axis; press?: "undo" | "isolate" }
   | { id: string; name: string; type: "temporary"; flag: "eraser" | "alphaLock" | "move" }
   | { id: string; name: string; type: "preview"; what: "active" | "above" }
@@ -167,8 +170,8 @@ export function defaultPies(): Pie[] {
 /** The quick keys that are not pies. */
 export const FIXED: readonly Fixed[] = [
   { id: "cycle.opacity", name: "Cycle painting opacity", type: "cycle", what: "opacity", values: NUMS([70, 50, 30, 100]), first: "100" },
-  { id: "cycle.selection", name: "Cycle selection tools", type: "cycle", what: "tool", values: ["lasso", "rect", "ellipse"], first: "brush" },
-  { id: "cycle.brushes", name: "Cycle brush presets", type: "cycle", what: "brush", values: ["file:b)_Basic-2_Opacity.kpp", "file:b)_Airbrush_Soft.kpp", "file:c)_Pencil-2.kpp"], first: "file:b)_Basic-5_Size_default.kpp" },
+  { id: "cycle.selection", name: "Cycle selection tools", type: "cycle", what: "tool", values: ["lasso", "rect", "contiguous"], first: "brush" },
+  { id: "cycle.brushes", name: "Cycle brush presets", type: "cycle", what: "brush", values: [], tag: "Erasers", first: "file:e)_Marker_Details.kpp" },
   { id: "track.undo", name: "Scroll undo stack", type: "tracker", press: "undo", x: { what: "undo", min: -Infinity, max: Infinity, deadzone: 100 } },
   { id: "track.layers", name: "Scroll isolated layers", type: "tracker", press: "isolate", y: { what: "layers", min: 0, max: 0 } },
   { id: "track.sizeOpacity", name: "Scroll brush size or opacity", type: "tracker", x: { what: "size", min: 1, max: Infinity, exponent: 2, scale: 2 }, y: { what: "opacity", min: 10, max: 100, scale: 10 } },
@@ -243,14 +246,98 @@ export function readPies(raw: string, defaults: Pie[]): Pie[] {
   return out;
 }
 
-/** The cycling keys as the person set them. */
-function readCycles(raw: string): Record<string, { values: string[]; first: string }> {
-  const out: Record<string, { values: string[]; first: string }> = {};
+/** A cycling key's values (a brush one may follow a tag: its brushes, in the order kept), and its value after a long press. */
+interface Cycle { values: string[]; first: string; tag?: string }
+/** A pie's values as the person set them as its own default (Reset values goes back to them), with the tag it followed. */
+interface OwnDefault { values: string[]; tag?: string }
+
+/** The pies' own defaults, as the person set them. */
+function readOwnDefaults(raw: string): Record<string, OwnDefault> {
+  const out: Record<string, OwnDefault> = {};
   try {
-    const c = (JSON.parse(raw || "{}") as { cycles?: Record<string, { values?: unknown; first?: unknown }> }).cycles;
+    const d = (JSON.parse(raw || "{}") as { defaults?: Record<string, { values?: unknown; tag?: unknown }> }).defaults;
+    for (const [id, o] of Object.entries(d ?? {})) {
+      if (!o || !Array.isArray(o.values) || Object.keys(out).length >= 64) continue;
+      out[id] = { values: o.values.filter((v): v is string => typeof v === "string").slice(0, 24) };
+      if (typeof o.tag === "string" && o.tag) out[id]!.tag = o.tag.slice(0, 40);
+    }
+  } catch {
+    // (none kept)
+  }
+  return out;
+}
+/** The value each pie picked before the last, kept from one session to the next. */
+function readPrevious(raw: string): Map<string, string> {
+  const out = new Map<string, string>();
+  try {
+    const p = (JSON.parse(raw || "{}") as { previous?: Record<string, unknown> }).previous;
+    for (const [id, v] of Object.entries(p ?? {})) if (typeof v === "string" && out.size < 64) out.set(id, v.slice(0, 200));
+  } catch {
+    // (none kept)
+  }
+  return out;
+}
+
+/** A rotation dial's settings, as the original's (Settings: Rotate canvas…). */
+export interface DialConfig {
+  /** No dial shown: the value changes all the same (a button at the top left opens these settings). */
+  hidden: boolean;
+  /** In the middle: keep the change, go back to the value before the key, or 0. */
+  deadzone: "keep" | "discard" | "zero";
+  /** The exact zone first, the steps outside it. */
+  inverse: boolean;
+  /** Steps in the zone of steps (1 to 360). */
+  divisions: number;
+  /** The middle's size (0: none) and the zone of steps' (0: none), on top of the screen's. */
+  deadScale: number;
+  innerScale: number;
+  /** The colour of the angle picked ("": the theme's). */
+  active: string;
+  /** 0 to 100 (%): the outlines. */
+  outline: number;
+  ccw: boolean;
+  /** Where 0° is, clockwise from the top (0 to 360). */
+  offset: number;
+}
+const dialDefaults = (f: Extract<Fixed, { type: "rotation" }>): DialConfig => ({ hidden: false, deadzone: "keep", inverse: false, divisions: f.divisions, deadScale: 1, innerScale: 1, active: "", outline: 75, ccw: f.ccw, offset: f.offset });
+function readDials(raw: string): Record<string, DialConfig> {
+  const out: Record<string, DialConfig> = {};
+  try {
+    const d = (JSON.parse(raw || "{}") as { dials?: Record<string, Partial<Record<keyof DialConfig, unknown>>> }).dials;
+    for (const f of FIXED) {
+      const o = d?.[f.id];
+      if (f.type !== "rotation" || !o) continue;
+      const c = dialDefaults(f), n = (v: unknown, lo: number, hi: number, def: number): number => (typeof v === "number" && Number.isFinite(v) ? clamp(v, lo, hi) : def);
+      out[f.id] = {
+        hidden: o.hidden === true,
+        deadzone: o.deadzone === "discard" || o.deadzone === "zero" ? o.deadzone : "keep",
+        inverse: o.inverse === true,
+        divisions: Math.round(n(o.divisions, 1, 360, c.divisions)),
+        deadScale: n(o.deadScale, 0, 4, 1),
+        innerScale: n(o.innerScale, 0, 4, 1),
+        active: typeof o.active === "string" && /^#[0-9a-f]{6}$/i.test(o.active) ? o.active : "",
+        outline: Math.round(n(o.outline, 0, 100, 75)),
+        ccw: typeof o.ccw === "boolean" ? o.ccw : c.ccw,
+        offset: Math.round(n(o.offset, 0, 360, c.offset)),
+      };
+    }
+  } catch {
+    // (none kept: the defaults)
+  }
+  return out;
+}
+
+/** The cycling keys as the person set them. */
+function readCycles(raw: string): Record<string, Cycle> {
+  const out: Record<string, Cycle> = {};
+  try {
+    const c = (JSON.parse(raw || "{}") as { cycles?: Record<string, { values?: unknown; first?: unknown; tag?: unknown }> }).cycles;
     for (const f of FIXED) {
       const o = c?.[f.id];
-      if (f.type === "cycle" && o && Array.isArray(o.values) && typeof o.first === "string") out[f.id] = { values: o.values.filter((v): v is string => typeof v === "string").slice(0, 24), first: o.first };
+      if (f.type === "cycle" && o && Array.isArray(o.values) && typeof o.first === "string") {
+        out[f.id] = { values: o.values.filter((v): v is string => typeof v === "string").slice(0, 24), first: o.first };
+        if (f.what === "brush" && typeof o.tag === "string" && o.tag) out[f.id]!.tag = o.tag.slice(0, 40);
+      }
     }
   } catch {
     // (none kept: the defaults)
@@ -285,16 +372,28 @@ export function createQuick(h: QuickHost): Quick {
   let pies = readPies(h.stored(), defaults);
   /** The cycling keys' values and their value after a long press, as the person set them (the defaults otherwise). */
   const cycles = readCycles(h.stored());
-  const keep = (): void => h.keep(JSON.stringify({ v: 1, pies, cycles }));
-  const cycleOf = (f: Extract<Fixed, { type: "cycle" }>): { values: string[]; first: string } => cycles[f.id] ?? { values: f.values.slice(), first: f.first };
+  /** Each pie's own default, where the person set one (Set as default). */
+  const ownDefaults = readOwnDefaults(h.stored());
+  /** The value each pie picked before the last, for "the one before" (kept from one session to the next, as the original's). */
+  const previous = readPrevious(h.stored());
+  /** The rotation dials' settings, as the person set them. */
+  const dials = readDials(h.stored());
+  const dialOf = (f: Extract<Fixed, { type: "rotation" }>): DialConfig => dials[f.id] ?? dialDefaults(f);
+  const keep = (): void => h.keep(JSON.stringify({ v: 1, pies, cycles, defaults: ownDefaults, previous: Object.fromEntries(previous), dials }));
+  /** A cycling key's values as they cycle: a brush one that follows a tag goes through the brushes with it, in the order kept. */
+  const cycleOf = (f: Extract<Fixed, { type: "cycle" }>): Cycle => {
+    const c: Cycle = cycles[f.id] ?? { values: f.values.slice(), first: f.first, ...(f.tag ? { tag: f.tag } : {}) };
+    if (!c.tag) return c;
+    const tagged = h.catalogue("brush").filter((i) => i.tags?.includes(c.tag!)).map((i) => i.value);
+    const order = c.values.filter((v) => tagged.includes(v));
+    return { ...c, values: [...order, ...tagged.filter((v) => !order.includes(v))].slice(0, 24) };
+  };
   const num = (n: string, d: number): number => {
     const v = h.setting(n);
     return typeof v === "number" && Number.isFinite(v) ? v : d;
   };
   const base = (): number => Math.max(0.6, Math.max(screen.width || 1920, screen.height || 1080) / 2560);
   const pressTime = (): number => num("quickPress", 0.3) * 1000;
-  /** The value each pie picked last, for "the value picked before". */
-  const previous = new Map<string, string>();
 
   // ---- the pie on the screen
   let open: {
@@ -310,6 +409,8 @@ export function createQuick(h: QuickHost): Quick {
     hover: number;
     edit: boolean;
     items: QuickItem[];
+    /** Its sizes as drawn last (the highlights' animation draws with them). */
+    g?: ReturnType<typeof geometry>;
     /** A cycling key's values, edited as a pie, and its value after a long press. */
     cycle?: { def: Extract<Fixed, { type: "cycle" }>; first: string };
   } | null = null;
@@ -343,12 +444,13 @@ export function createQuick(h: QuickHost): Quick {
     const g = geometry(pie), n = pie.values.length, W = g.W, span = n ? 360 / n : 360;
     open.R = g.R;
     open.W = W;
+    open.g = g;
     open.dead = g.dead;
     open.items = pie.values.map((v) => itemOf(pie, v));
     const el = open.el;
     // (its own colours when it overrides the theme; otherwise the global ones, or the theme's)
     const bg = (pie.override && pie.bg) || String(h.setting("pieBackground") ?? "");
-    const active = (pie.override && pie.active) || String(h.setting("pieActive") ?? "");
+    const active = (pie.override && pie.active) || (h.setting("pieActiveOverride") === false ? "" : String(h.setting("pieActive") ?? ""));
     el.style.setProperty("--pie-opacity", String((pie.opacity ?? num("pieOpacity", 75)) / 100));
     if (active) el.style.setProperty("--pie-active", active);
     else el.style.removeProperty("--pie-active");
@@ -356,6 +458,7 @@ export function createQuick(h: QuickHost): Quick {
     else el.style.removeProperty("--pie-bg");
     el.style.width = el.style.height = `${W * 2}px`;
     el.style.setProperty("--pie-border", `${g.border}px`);
+    el.style.setProperty("--pie-text-scale", String(num("pieTextScale", 1)));
     const cur = h.current(pie.kind);
     const hov = open.hover;
     const inner = g.R - g.area;
@@ -363,8 +466,7 @@ export function createQuick(h: QuickHost): Quick {
         <circle class="pt-pie-base" cx="${W}" cy="${W}" r="${g.R - g.area / 2}" stroke-width="${g.area + g.border / 2}"></circle>
         <circle class="pt-pie-edge" cx="${W}" cy="${W}" r="${inner}" stroke-width="${g.border}"></circle>
         <circle class="pt-pie-deco" cx="${W}" cy="${W}" r="${inner + g.border * 2}" stroke-width="${g.border * 4}"></circle>
-        ${hov >= 0 && n ? `<path class="pt-pie-on" d="${wedge(W, W, inner, g.R + g.area * 0.15, hov * span, span)}"></path>
-          <path class="pt-pie-on-edge" d="${wedge(W, W, g.R + g.area * 0.15 - g.border, g.R + g.area * 0.15, hov * span, span)}"></path>` : ""}
+        <g class="pt-pie-ons">${glowHtml()}</g>
         ${open.edit ? "" : `<circle class="pt-pie-dead-a" cx="${W}" cy="${W}" r="${g.dead}"></circle><circle class="pt-pie-dead-b" cx="${W}" cy="${W}" r="${g.dead - 1}"></circle>`}
       </svg>
       ${open.items.map((it, i) => {
@@ -388,6 +490,54 @@ export function createQuick(h: QuickHost): Quick {
     if (open.edit) drawSettings();
   }
 
+  // ---- the highlight under the pointer grows in and fades out over Pie label animation, each value on its own, as the original's
+  // labels: 15% of the ring thicker and from the darker highlight to the highlight once fully on; redrawn at most FPS limit times a second
+  const glow = new Map<number, { v: number; from: number; t0: number; up: boolean }>();
+  let glowTimer = 0;
+  /** Ms between two redraws: FPS limit's (0: no limit). */
+  const sleep = (): number => {
+    const f = num("pieFps", 60);
+    return f > 0 ? Math.round(1000 / f) : 1;
+  };
+  function glowTo(i: number, up: boolean): void {
+    if (i < 0) return;
+    const a = glow.get(i) ?? { v: 0, from: 0, t0: 0, up };
+    Object.assign(a, { from: a.v, t0: performance.now(), up });
+    glow.set(i, a);
+    if (!glowTimer) glowTick();
+  }
+  function glowTick(): void {
+    glowTimer = 0;
+    if (!open) return glow.clear();
+    const d = num("pieLabelAnimation", 0.2) * 1000;
+    let running = false;
+    for (const [i, a] of glow) {
+      const k = d ? (performance.now() - a.t0) / d : Infinity;
+      a.v = a.up ? Math.min(1, a.from + k) : Math.max(0, a.from - k);
+      if (a.up ? a.v < 1 : a.v > 0) running = true;
+      else if (!a.up) glow.delete(i);
+    }
+    const ons = open.el.querySelector(".pt-pie-ons");
+    if (ons) ons.innerHTML = glowHtml();
+    if (running) glowTimer = window.setTimeout(glowTick, sleep());
+  }
+  function glowStop(): void {
+    clearTimeout(glowTimer);
+    glowTimer = 0;
+    glow.clear();
+  }
+  function glowHtml(): string {
+    if (!open?.g || open.edit) return "";
+    const g = open.g, n = open.pie.values.length, W = g.W, span = n ? 360 / n : 360, inner = g.R - g.area;
+    let out = "";
+    for (const [i, a] of glow) {
+      if (a.v <= 0 || i >= n) continue;
+      const out1 = g.R + Math.round(0.15 * a.v * g.area);
+      out += `<path class="pt-pie-on" style="--on:${a.v.toFixed(3)}" d="${wedge(W, W, inner, out1, i * span, span)}"></path><path class="pt-pie-on-edge" d="${wedge(W, W, out1 - g.border, out1, i * span, span)}"></path>`;
+    }
+    return out;
+  }
+
   /** A pie as it shows: a tag pie's values are the brushes with its tag (in the order kept), a local one's are the painting's. */
   function shownPie(pie: Pie): Pie {
     if (pie.local) return { ...pie, values: (h.localValues()[pie.id] ?? []).slice(0, 24) };
@@ -402,7 +552,7 @@ export function createQuick(h: QuickHost): Quick {
   function keepPie(): void {
     if (!open) return;
     if (open.cycle) {
-      cycles[open.cycle.def.id] = { values: open.pie.values.slice(), first: open.cycle.first };
+      cycles[open.cycle.def.id] = { values: open.pie.values.slice(), first: open.cycle.first, ...(open.pie.tag ? { tag: open.pie.tag } : {}) };
       return keep();
     }
     const { pie, real } = open;
@@ -443,12 +593,15 @@ export function createQuick(h: QuickHost): Quick {
       i = Math.round(deg / (360 / n)) % n;
     }
     if (i !== open.hover) {
+      glowTo(open.hover, false);
       open.hover = i;
+      glowTo(i, true);
       drawPie();
     }
   }
   /** Let go of the key: the value under the pointer, or what the dead zone does. Edit mode keeps the pie. */
   function pickNow(): void {
+    followPointer(); // (a move not followed yet: the value where the pointer is now)
     if (!open || open.edit) return;
     const { pie, hover } = open;
     let v: string | undefined;
@@ -458,11 +611,15 @@ export function createQuick(h: QuickHost): Quick {
     const now = h.current(pie.kind);
     closePie();
     if (v === undefined) return;
-    if (now && now !== v) previous.set(pie.id, now);
+    if (now && now !== v) {
+      previous.set(pie.id, now);
+      keep();
+    }
     if (pie.kind === "brush" || pie.kind === "blend") paintable(); // (picked to paint with: the brush tool where the tool in use cannot paint)
     h.pick(pie.kind, v);
   }
   function closePie(): void {
+    glowStop();
     open?.el.remove();
     open = null;
   }
@@ -484,7 +641,7 @@ export function createQuick(h: QuickHost): Quick {
       open.el.append(set);
     }
     // (its preferences and where it is kept, shown already: only their values follow, so a slider being dragged keeps its place)
-    const key = `${pie.id}|${tab}|${!!open.cycle}|${pie.made}|${pie.override}`;
+    const key = `${pie.id}|${tab}|${!!open.cycle}|${pie.made}|${pie.override}|${sameDefault(pie)}|${!!ownDefaults[pie.id]}`;
     if (tab !== "values" && key === setKey && pieRowsNow && set.firstChild) {
       pieRowsNow.sync();
       return placeSettings(set);
@@ -506,7 +663,7 @@ export function createQuick(h: QuickHost): Quick {
         : tab === "prefs"
         ? `${pie.made ? `<div class="adj-row pt-pie-name-row"><label class="adj-label" for="pt-pie-name">Name</label><input type="text" id="pt-pie-name" class="prompt-input" data-pie-name maxlength="60" autocomplete="off" spellcheck="false" value="${esc(pie.name)}"></div>` : `<p class="pt-pie-name">${esc(pie.name)}</p>`}
            <div data-pie-rows></div>
-           <div class="pt-pie-btns"><button type="button" data-pie-reset${pie.made ? " disabled" : ""}>Reset values</button><button type="button" data-pie-new>New pie</button>${pie.made ? `<button type="button" data-pie-delete>Delete pie</button>` : ""}</div>`
+           <div class="pt-pie-btns"><button type="button" data-pie-reset${pie.made && !ownDefaults[pie.id] ? " disabled" : ""}>Reset values</button><button type="button" data-pie-default${sameDefault(pie) ? " disabled" : ""}>Set as default</button><button type="button" data-pie-new>New pie</button>${pie.made ? `<button type="button" data-pie-delete>Delete pie</button>` : ""}</div>`
         : `<p class="pt-hint">Where this pie's values are kept.</p><div data-pie-rows></div>`}`;
     // (its preferences, where it is kept and a cycling key's long press: the app's own rows)
     const rowsEl = set.querySelector<HTMLElement>("[data-pie-rows]");
@@ -514,6 +671,13 @@ export function createQuick(h: QuickHost): Quick {
     pieRowsNow?.build();
     if (tab === "values") all.forEach((it) => it.pic && set!.querySelector(`[data-pie-add="${CSS.escape(it.value)}"]`)?.append(Object.assign(it.pic(), { className: "pt-pie-pic" })));
     placeSettings(set);
+  }
+  /** Whether a pie's values (and the tag it follows) are its default already: Set as default would change nothing. */
+  function sameDefault(pie: Pie): boolean {
+    const d = ownDefaults[pie.id] ?? defaults.find((x) => x.id === pie.id);
+    if (!d) return false;
+    if (pie.tag || d.tag) return (pie.tag ?? "") === (d.tag ?? "");
+    return d.values.length === pie.values.length && d.values.every((v, i) => pie.values[i] === v);
   }
   /** The settings beside the pie: on its right where there is room, else on its left. */
   function placeSettings(set: HTMLElement): void {
@@ -573,6 +737,7 @@ export function createQuick(h: QuickHost): Quick {
     held = null;
     open.edit = true;
     open.hover = -1;
+    glowStop();
     open.el.classList.add("is-edit");
     drawPie();
   }
@@ -627,6 +792,18 @@ export function createQuick(h: QuickHost): Quick {
     drag = { value, from, ghost, moved: false, x0: e.clientX, y0: e.clientY };
     e.preventDefault();
   });
+  let pointerAt: { x: number; y: number } | null = null, moveTimer = 0;
+  /** The pie, a tracker or a dial follows the pointer's last place. */
+  function followPointer(): void {
+    clearTimeout(moveTimer);
+    moveTimer = 0;
+    const p = pointerAt;
+    pointerAt = null;
+    if (!p) return;
+    hoverAt(p.x, p.y);
+    if (tracking) track(p.x, p.y);
+    if (dial) turnDial(p.x, p.y);
+  }
   // view-state: (a value dragged in edit mode follows the pointer)
   document.addEventListener("pointermove", (e) => {
     if (drag) {
@@ -637,9 +814,9 @@ export function createQuick(h: QuickHost): Quick {
       Object.assign(drag.ghost.style, { left: `${gx - w / 2}px`, top: `${gy - w / 2}px` });
       return;
     }
-    hoverAt(e.clientX, e.clientY);
-    if (tracking) track(e.clientX, e.clientY);
-    if (dial) turnDial(e.clientX, e.clientY);
+    // (at most FPS limit times a second, as the original's: the last place counts)
+    pointerAt = { x: e.clientX, y: e.clientY };
+    if (!moveTimer) moveTimer = window.setTimeout(followPointer, sleep());
   });
   // view-state: (a dragged value dropped: into its place, or out of the pie)
   document.addEventListener("pointerup", (e) => {
@@ -696,8 +873,20 @@ export function createQuick(h: QuickHost): Quick {
       }
       drawPie();
     } else if (t.closest("[data-pie-reset]")) {
-      const d = defaults.find((x) => x.id === pie.id);
-      if (d) pie.values = d.values.slice();
+      // (its own default where one was set, else the app's; with the tag the default followed)
+      const own = ownDefaults[pie.id], d = own ?? defaults.find((x) => x.id === pie.id) ?? (open.cycle ? { values: open.cycle.def.values.slice(), tag: open.cycle.def.tag } : undefined);
+      if (d) {
+        pie.values = d.values.slice();
+        if (pie.kind === "brush" && d.tag) pie.tag = d.tag;
+        else delete pie.tag;
+        if (pie.tag) pie.values = shownPie({ ...pie, local: false }).values;
+      }
+      drawPie();
+    } else if (t.closest("[data-pie-default]")) {
+      // (the values as they are now, and the tag it follows, are what Reset values goes back to)
+      ownDefaults[pie.id] = { values: pie.values.slice(), ...(pie.tag ? { tag: pie.tag } : {}) };
+      keep();
+      h.say(`“${pie.name}”: these values are its default now.`);
       drawPie();
     } else if (t.closest("[data-pie-new]")) {
       const made = makePie(pie);
@@ -818,38 +1007,186 @@ export function createQuick(h: QuickHost): Quick {
   }
 
   // ---- the rotation dial
-  let dial: { def: Extract<Fixed, { type: "rotation" }>; x: number; y: number; el: HTMLElement; start: number; R: number; dead: number; inner: number; value: number } | null = null;
+  // The original's rotation selector: a middle (the dead zone), a zone of steps (Divisions) and, past it, the exact angle in whole
+  // degrees; with Inverse zones the exact zone comes first. The value is sign × (angle − offset); in the middle it is kept, goes back
+  // to the value before the key, or is 0. A step picked grows in over Pie label animation, the one before fades out.
+  let dial: { def: Extract<Fixed, { type: "rotation" }>; c: DialConfig; x: number; y: number; el: HTMLElement; start: number; dead: number; inner: number; border: number; pad: number; value: number; zone: "dead" | "steps" | "exact"; angle: number; glow: Map<number, { v: number; from: number; t0: number; up: boolean }>; timer: number; gear?: HTMLElement } | null = null;
+  /** A dial's sizes, as the original's: the middle 100 px and the zone of steps 75 px more on a 2560 px screen, each by its scale. */
+  function dialSizes(c: DialConfig): { dead: number; inner: number; border: number; pad: number } {
+    const b = base(), dead = Math.round(100 * c.deadScale * b);
+    return { dead, inner: Math.round(dead + 75 * c.innerScale * b), border: Math.max(1, Math.round(2 * b)), pad: Math.round(15 * b) };
+  }
   function drawDial(): void {
     if (!dial) return;
-    const { R, dead, inner, el, def } = dial, W = R + 4;
-    const toScreen = (v: number): number => (def.ccw ? def.offset - v : v + def.offset);
-    const ticks = Array.from({ length: def.divisions }, (_, i) => {
-      const a = (((i * 360) / def.divisions - 90) * Math.PI) / 180, r0 = inner - 6, r1 = inner;
-      return `<line class="pt-dial-tick" x1="${W + r0 * Math.cos(a)}" y1="${W + r0 * Math.sin(a)}" x2="${W + r1 * Math.cos(a)}" y2="${W + r1 * Math.sin(a)}"></line>`;
-    }).join("");
-    const a = ((toScreen(dial.value) - 90) * Math.PI) / 180;
+    const { dead, inner, el, c, pad, border } = dial, W = inner + pad;
+    const step = Math.floor(360 / c.divisions), deco = Math.floor((inner - dead) / 4), thick = inner - dead + 2;
+    // (an indicator at `angle` on the screen, `span` wide, `v` of the way in)
+    // (a ring `t` thick inside radius `out`, `span` degrees round `angle`)
+    const ring = (out: number, t: number, angle: number, span: number): string => wedge(W, W, Math.max(0, out - t), Math.max(0, out), angle, span);
+    // (an indicator at `angle`, `span` wide, `v` of the way in: two outlines, its base, its darker band and its top border, as the original's)
+    const pieAt = (angle: number, span: number, v: number): string => {
+      const grow = Math.round((1 - v) * pad), out = inner + grow;
+      return `<g style="--on:${v.toFixed(3)}" class="pt-dial-on">
+        <path class="pt-dial-on-a" d="${ring(out - 2, thick + grow - 2, angle, span + 4)}"></path>
+        <path class="pt-dial-on-b" d="${ring(out, thick + grow, angle, span + 2)}"></path>
+        <path class="pt-dial-on-base" d="${ring(out, thick + grow + 2, angle, span)}"></path>
+        <path class="pt-dial-on-deco" d="${ring(out, deco, angle, span)}"></path>
+        <path class="pt-dial-on-top" d="${ring(out + 1, border, angle, span)}"></path></g>`;
+    };
+    let ons = "";
+    for (const [a, g] of dial.glow) if (g.v > 0) ons += pieAt(a, step, g.v);
+    if (dial.zone === "exact") ons += pieAt(dial.angle, 10, 1);
     el.style.width = el.style.height = `${W * 2}px`;
+    el.style.setProperty("--dial-outline", String(c.outline / 100));
+    if (c.active) el.style.setProperty("--dial-active", c.active);
+    else el.style.removeProperty("--dial-active");
     el.innerHTML = `<svg viewBox="0 0 ${W * 2} ${W * 2}" aria-hidden="true">
-      <circle class="pt-dial-base" cx="${W}" cy="${W}" r="${R}"></circle>
-      <circle class="pt-dial-zone" cx="${W}" cy="${W}" r="${inner}"></circle>
-      <circle class="pt-dial-dead" cx="${W}" cy="${W}" r="${dead}"></circle>
-      ${ticks}
-      <line class="pt-dial-hand" x1="${W + dead * Math.cos(a)}" y1="${W + dead * Math.sin(a)}" x2="${W + R * Math.cos(a)}" y2="${W + R * Math.sin(a)}"></line>
+      ${dead ? `<circle class="pt-dial-ring-a" cx="${W}" cy="${W}" r="${dead - 1}"></circle><circle class="pt-dial-ring-b" cx="${W}" cy="${W}" r="${dead - 3}"></circle>` : ""}
+      ${inner !== dead ? `<circle class="pt-dial-ring-b" cx="${W}" cy="${W}" r="${inner - 1}"></circle><circle class="pt-dial-ring-a" cx="${W}" cy="${W}" r="${inner - 3}"></circle>` : ""}
+      ${ons}
       <text class="pt-dial-value" x="${W}" y="${W}" text-anchor="middle" dominant-baseline="central">${Math.round(dial.value)}°</text>
     </svg>`;
+    if (dial.gear) el.append(dial.gear);
   }
+  /** The value at a screen angle: sign × (angle − offset), as the original's. */
+  const dialValue = (c: DialConfig, angle: number): number => (((c.ccw ? -1 : 1) * (angle - c.offset)) % 360 + 360) % 360;
   function turnDial(x: number, y: number): void {
-    const d = dial!, dx = x - d.x, dy = y - d.y, dist = Math.hypot(dx, dy);
-    if (dist < d.dead) return; // (in the middle the value stays as it was changed)
-    const screenDeg = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
-    let v = d.def.ccw ? d.def.offset - screenDeg : screenDeg - d.def.offset;
-    v = ((v % 360) + 360) % 360;
-    // between the middle and the ring: in steps; past the ring: exactly where the pointer is
-    if (dist < d.inner) v = (Math.round(v / (360 / d.def.divisions)) * (360 / d.def.divisions)) % 360;
-    if (Math.abs(v - d.value) < 0.01) return;
-    d.value = v;
-    h.set(d.def.what, v, false);
+    const d = dial!, c = d.c, dx = x - d.x, dy = y - d.y, dist = Math.hypot(dx, dy);
+    const zone = dist < d.dead ? "dead" : dist < d.inner ? (c.inverse ? "exact" : "steps") : c.inverse ? "steps" : "exact";
+    let angle = Math.round(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360) % 360;
+    const step = Math.floor(360 / c.divisions);
+    if (zone === "steps") angle = (Math.floor((angle + Math.floor(step / 2)) / step) * step) % 360;
+    d.zone = zone;
+    if (zone !== "dead" && angle !== d.angle) {
+      // (the step picked grows in, the one before fades out)
+      const now = performance.now();
+      const fade = d.glow.get(d.angle);
+      if (fade) Object.assign(fade, { from: fade.v, t0: now, up: false });
+      if (zone === "steps") {
+        const g = d.glow.get(angle) ?? { v: 0, from: 0, t0: now, up: true };
+        Object.assign(g, { from: g.v, t0: now, up: true });
+        d.glow.set(angle, g);
+      }
+      d.angle = angle;
+      if (!d.timer) dialTick();
+    }
+    let v = d.value;
+    if (zone !== "dead") v = dialValue(c, angle);
+    else if (c.deadzone === "discard") v = d.start;
+    else if (c.deadzone === "zero") v = 0;
+    if (Math.abs(v - d.value) >= 0.01) {
+      d.value = v;
+      h.set(d.def.what, v, false);
+    }
     drawDial();
+  }
+  function dialTick(): void {
+    if (!dial) return;
+    dial.timer = 0;
+    const dur = num("pieLabelAnimation", 0.2) * 1000;
+    let running = false;
+    for (const [a, g] of dial.glow) {
+      const k = dur ? (performance.now() - g.t0) / dur : Infinity;
+      g.v = g.up ? Math.min(1, g.from + k) : Math.max(0, g.from - k);
+      if (g.up ? g.v < 1 : g.v > 0) running = true;
+      else if (!g.up) dial.glow.delete(a);
+    }
+    drawDial();
+    if (running) dial.timer = window.setTimeout(dialTick, sleep());
+  }
+  function openDial(f: Extract<Fixed, { type: "rotation" }>, x: number, y: number): void {
+    closeAll();
+    const c = dialOf(f), el = document.createElement("div");
+    el.className = "pt-dial";
+    el.dataset["testid"] = "painting-dial";
+    el.hidden = c.hidden;
+    h.root.append(el);
+    const v = h.get(f.what);
+    dial = { def: f, c, x, y, el, start: v, ...dialSizes(c), value: v, zone: "dead", angle: -1, glow: new Map(), timer: 0 };
+    // (its settings: a button at its bottom right, or at the top left of the painting when it is hidden, as the original's)
+    const gear = document.createElement("button");
+    gear.type = "button";
+    gear.className = c.hidden ? "pt-cycle-gear" : "pt-dial-gear";
+    gear.dataset["testid"] = "painting-dial-settings";
+    gear.title = `Settings of “${f.name}”`;
+    gear.setAttribute("aria-label", gear.title);
+    gear.innerHTML = h.icon("settings");
+    // commands: (opens the dial's own settings: nothing changes until they are kept)
+    gear.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      editDial(f);
+    });
+    if (c.hidden) h.root.append(gear);
+    else dial.gear = gear;
+    drawDial();
+    const [rx, ry] = rootXY(x, y), W = dial.inner + dial.pad;
+    el.style.left = `${rx - W}px`;
+    el.style.top = `${ry - W}px`;
+  }
+  function closeDial(keepValue: boolean): void {
+    if (!dial) return;
+    if (keepValue) h.set(dial.def.what, dial.value, true);
+    clearTimeout(dial.timer);
+    dial.el.remove();
+    dial.gear?.remove();
+    if (dial.c.hidden) h.root.querySelector("[data-testid=painting-dial-settings]")?.remove();
+    dial = null;
+  }
+  /** A dial's settings in a window of their own, as the original's: OK keeps them, Reset puts the defaults back. */
+  let dialSet: { el: HTMLElement; f: Extract<Fixed, { type: "rotation" }>; c: DialConfig } | null = null;
+  function editDial(f: Extract<Fixed, { type: "rotation" }>): void {
+    const c = { ...dialOf(f) };
+    closeDial(true);
+    dialSet?.el.remove();
+    const el = document.createElement("div");
+    el.className = "pt-pie-set pt-dial-set";
+    el.dataset["testid"] = "painting-dial-window";
+    el.innerHTML = `<p class="pt-pie-name">Settings: ${esc(f.name)}</p><div data-dial-rows></div><div class="pt-pie-btns"><button type="button" data-dial-reset>Reset</button><button type="button" data-dial-cancel>Cancel</button><button type="button" data-dial-ok>OK</button></div>`;
+    h.root.append(el);
+    dialSet = { el, f, c };
+    const rows: PaintSetting[] = [
+      { k: "hidden", t: "toggle", label: "Hide widget", def: false, tip: "The value changes with no dial shown" },
+      { k: "deadzone", t: "choice", label: "On deadzone", opts: [["keep", "Keep change"], ["discard", "Discard change"], ["zero", "Set to zero"]], def: "keep", dropdown: true, section: "Behaviour", tip: "What the middle does" },
+      { k: "inverse", t: "toggle", label: "Inverse zones", def: false, section: "Behaviour", tip: "The exact zone before the zone of steps" },
+      { k: "divisions", t: "range", label: "Divisions", min: 1, max: 360, step: 1, def: f.divisions, usual: [1, 360], field: true, section: "Behaviour", tip: "Steps in the zone of steps" },
+      { k: "deadScale", t: "range", label: "Deadzone scale", min: 0, max: 4, step: 0.05, def: 1, usual: [0, 4], section: "Size", tip: "0 turns it off" },
+      { k: "innerScale", t: "range", label: "Inner zone scale", min: 0, max: 4, step: 0.05, def: 1, usual: [0, 4], section: "Size", tip: "0 turns it off" },
+      { k: "active", t: "colour", label: "Active colour", def: "", section: "Style", tip: "The angle picked; empty: the theme's" },
+      { k: "outline", t: "range", label: "Outline opacity", min: 0, max: 100, step: 1, def: 75, usual: [0, 100], section: "Style" },
+      { k: "ccw", t: "toggle", label: "Counterclockwise", def: f.ccw, section: "Values" },
+      { k: "offset", t: "range", label: "Offset", min: 0, max: 360, step: 1, def: f.offset, usual: [0, 360], field: true, section: "Values", tip: "Where 0° is, clockwise from the top" },
+    ];
+    const at = el.querySelector<HTMLElement>("[data-dial-rows]")!;
+    const r = h.rows(at, {
+      sections: () => [{ title: f.name, items: rows }],
+      noHeads: true,
+      get: (k) => (dialSet!.c as unknown as Record<string, number | string | boolean>)[k] ?? "",
+      set: (k, v) => {
+        const cc = dialSet!.c as unknown as Record<string, number | string | boolean>;
+        cc[k] = typeof cc[k] === "number" ? Number(v) : v;
+      },
+      reset: (keys) => keys.forEach((st) => ((dialSet!.c as unknown as Record<string, unknown>)[st.k] = st.def)),
+    });
+    r.build();
+    // view-state: (the window's buttons: OK keeps the settings, Cancel leaves them, Reset puts the defaults in the rows)
+    el.addEventListener("click", (e) => {
+      const t = e.target as HTMLElement;
+      if (!dialSet) return;
+      if (t.closest("[data-dial-reset]")) {
+        dialSet.c = dialDefaults(f);
+        r.sync();
+      } else if (t.closest("[data-dial-ok]")) {
+        dials[f.id] = readDials(JSON.stringify({ dials: { [f.id]: dialSet.c } }))[f.id]!;
+        keep();
+        closeDialSet();
+        h.say(`“${f.name}” settings kept.`);
+      } else if (t.closest("[data-dial-cancel]")) closeDialSet();
+    });
+  }
+  function closeDialSet(): void {
+    dialSet?.el.remove();
+    dialSet = null;
   }
 
   // ---- panels under the pointer
@@ -974,10 +1311,7 @@ export function createQuick(h: QuickHost): Quick {
   const holds = new Map<string, { at: number; was?: boolean }>();
   function closeAll(): void {
     closePie();
-    if (dial) {
-      dial.el.remove();
-      dial = null;
-    }
+    closeDial(false);
     if (tracking) endTracking();
   }
   function endTracking(): void {
@@ -1046,22 +1380,10 @@ export function createQuick(h: QuickHost): Quick {
         if (!(f.x && f.y)) startAxis(tracking, (f.x ?? f.y)!, !f.x, x, y);
         if (f.press === "undo") h.undo(1);
         if (f.press === "isolate") h.isolate(true);
-      } else if (f.type === "rotation") {
-        closeAll();
-        const el = document.createElement("div");
-        el.className = "pt-dial";
-        el.dataset["testid"] = "painting-dial";
-        h.root.append(el);
-        const b = base(), R = Math.round(165 * b * num("pieScale", 1));
-        const v = h.get(f.what);
-        dial = { def: f, x, y, el, start: v, R, dead: Math.round(40 * b * num("pieDeadzoneScale", 1)), inner: Math.round(R * 0.62), value: v };
-        drawDial();
-        const [rx, ry] = rootXY(x, y);
-        el.style.left = `${rx - R - 4}px`;
-        el.style.top = `${ry - R - 4}px`;
-      }
+      } else if (f.type === "rotation") openDial(f, x, y);
       return true;
     }
+    followPointer(); // (a move not followed yet counts before the key is let go)
     const hold = holds.get(id);
     holds.delete(id);
     const long = !!hold && Date.now() - hold.at > pressTime();
@@ -1071,11 +1393,7 @@ export function createQuick(h: QuickHost): Quick {
     else if (f.type === "temporary" && (long || hold?.was)) setTemporary(f.flag, false);
     else if (f.type === "preview") h.preview(f.what, false);
     else if (f.type === "tracker" && tracking?.def.id === id) endTracking();
-    else if (f.type === "rotation" && dial?.def.id === id) {
-      h.set(f.what, dial.value, true);
-      dial.el.remove();
-      dial = null;
-    }
+    else if (f.type === "rotation" && dial?.def.id === id) closeDial(true);
     return true;
   }
   // ---- a cycling key's own settings: held for a moment, a button shows at the top left of the painting; pressed, its values open as a
@@ -1109,16 +1427,16 @@ export function createQuick(h: QuickHost): Quick {
   function editCycle(f: Extract<Fixed, { type: "cycle" }>): void {
     const c = cycleOf(f);
     const kind: PieKind = f.what === "opacity" ? "opacity" : f.what;
-    const pie: Pie = { id: f.id, name: f.name, kind, values: c.values.slice(), deadzone: "nothing", scale: 1, iconScale: 1, lines: 2, signs: 8, dot: true };
+    const pie: Pie = { id: f.id, name: f.name, kind, values: c.values.slice(), deadzone: "nothing", scale: 1, iconScale: 1, lines: 2, signs: 8, dot: true, ...(c.tag ? { tag: c.tag } : {}) };
     closeAll();
     const r = h.root.getBoundingClientRect();
     openPie(pie, pie, r.left + r.width / 2, r.top + r.height / 2);
     open!.cycle = { def: f, first: c.first };
     editOn();
   }
-  /** The brush tool, where the tool in use cannot paint. */
+  /** The brush tool, where the tool in use cannot paint (the original's paintable tools: freehand, line, ellipse, dynamic, rectangle, multi and polyline). */
   function paintable(): void {
-    if (h.current("tool") !== "brush") h.pick("tool", "brush");
+    if (!PAINTABLE.has(h.current("tool"))) h.pick("tool", "brush");
   }
   function setTemporary(flag: Extract<Fixed, { type: "temporary" }>["flag"], on: boolean): void {
     if (flag === "move") h.pick("tool", on ? "move" : "brush");

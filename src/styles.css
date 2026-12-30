@@ -4304,7 +4304,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-pie-base { fill: none; stroke: color-mix(in oklch, var(--pie-bg) calc(var(--pie-opacity, 0.75) * 100%), transparent); }
 .pt-pie-edge { fill: none; stroke: var(--pie-line); }
 .pt-pie-deco { fill: none; stroke: color-mix(in oklch, var(--pie-bg), var(--black) 4%); opacity: 0.24; }
-.pt-pie-on { fill: var(--pie-active); }
+.pt-pie-on { fill: color-mix(in oklch, var(--pie-active) calc(var(--on, 1) * 100%), color-mix(in oklch, var(--pie-active), var(--black) 20%)); } /* (from the darker highlight to the highlight as it animates on, as the original's) */
 .pt-pie-on-edge { fill: color-mix(in oklch, var(--pie-active), var(--black) 20%); }
 .pt-pie-dead-a, .pt-pie-dead-b { fill: none; stroke-width: 1; opacity: 0.47; }
 .pt-pie-dead-a { stroke: var(--hud-success); }
@@ -4314,7 +4314,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-pie-tile > svg { width: 55%; height: 55%; }
 .pt-pie-pic { display: block; width: 100%; height: 100%; border-radius: var(--r-pill); background: var(--white); object-fit: cover; } /* (a brush shows as its stroke on paper, as a preset's picture does) */
 .pt-pie-swatch { width: 72%; height: 72%; border-radius: var(--r-pill); background: var(--pt-swatch); }
-.pt-pie-text { font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.pt-pie-text { font-size: calc(var(--text-xs) * var(--pie-text-scale, 1)); font-weight: var(--weight-semibold); }
 .pt-pie-gear, .pt-pie-accept { position: absolute; display: grid; place-items: center; padding: 0; border-radius: var(--r-pill); border: var(--pie-border, 2px) solid var(--pie-line); background: color-mix(in oklch, var(--pie-bg) calc(var(--pie-opacity, 0.75) * 100%), transparent); color: var(--pie-fg); cursor: pointer; pointer-events: auto; }
 .pt-pie-gear:hover, .pt-pie-accept:hover { background: var(--pie-active); color: var(--hud-accent-fg); }
 .pt-pie-gear > svg, .pt-pie-accept > svg { width: 55%; height: 55%; }
@@ -4337,12 +4337,22 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-colour-pop-canvas { display: block; cursor: crosshair; }
 .pt-colour-pop-cells { display: grid; grid-template-columns: repeat(10, var(--sp-6)); gap: var(--s-1); }
 .pt-colour-pop-cell { width: var(--sp-6); height: var(--sp-6); padding: 0; border: var(--line-w) solid var(--edge-rest); border-radius: var(--r-sm); background: var(--pt-swatch); cursor: pointer; }
-.pt-dial { position: absolute; z-index: var(--z-pop); pointer-events: none; }
+/* the original's rotation selector: its middle and its zone of steps as two outlines each, the angle picked as a decorated part of the ring */
+.pt-dial { position: absolute; z-index: var(--z-pop); pointer-events: none; --dial-active: var(--hud-accent); --dial-outline: 0.75; }
 .pt-dial > svg { width: 100%; height: 100%; overflow: visible; }
-.pt-dial-base { fill: color-mix(in oklch, var(--paper) 45%, transparent); stroke: color-mix(in oklch, var(--hud-fg) 75%, transparent); stroke-width: 2; }
-.pt-dial-zone, .pt-dial-dead { fill: none; stroke: color-mix(in oklch, var(--hud-fg) 40%, transparent); stroke-width: 1; }
-.pt-dial-tick { stroke: var(--hud-fg); stroke-width: 1.5; }
-.pt-dial-hand { stroke: var(--hud-accent); stroke-width: 4; stroke-linecap: round; }
+.pt-dial-ring-a, .pt-dial-ring-b { fill: none; stroke-width: 2; opacity: var(--dial-outline); }
+.pt-dial-ring-a { stroke: var(--hud-danger); }
+.pt-dial-ring-b { stroke: var(--hud-success); }
+.pt-dial-on { opacity: var(--on, 1); }
+.pt-dial-on-a { fill: color-mix(in oklch, var(--hud-danger) calc(var(--dial-outline) * 100%), transparent); }
+.pt-dial-on-b { fill: color-mix(in oklch, var(--hud-success) calc(var(--dial-outline) * 100%), transparent); }
+.pt-dial-on-base { fill: var(--dial-active); }
+.pt-dial-on-deco { fill: color-mix(in oklch, var(--dial-active), var(--black) 8%); }
+.pt-dial-on-top { fill: color-mix(in oklch, var(--dial-active), var(--black) 30%); }
+.pt-dial-gear { position: absolute; right: 0; bottom: 0; width: var(--ctl); height: var(--ctl); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--paper); color: var(--hud-fg); cursor: pointer; pointer-events: auto; }
+.pt-dial-gear:hover { background: var(--hud-accent); color: var(--hud-accent-fg); }
+.pt-dial-gear > svg { width: 55%; height: 55%; }
+.pt-dial-set { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: var(--z-pop); }
 .pt-dial-value { fill: var(--hud-fg); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .pt-selbar { position: absolute; z-index: 3; display: flex; align-items: center; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-sm); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); }
 .pt-selbar[hidden] { display: none; }

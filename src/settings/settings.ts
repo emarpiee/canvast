@@ -339,6 +339,14 @@ export const SETTINGS = {
   /** Seconds the pies take to fade in. */
   "painting.pieAnimation": { scope: "workspace", default: 0.2, validate: range(0, 1), effect: "immediate" } as Def<number>,
   "painting.pieOpacity": { scope: "workspace", default: 75, validate: range(10, 100), effect: "immediate" } as Def<number>,
+  /** Seconds a value's highlight takes to grow in or fade out. */
+  "painting.pieLabelAnimation": { scope: "workspace", default: 0.2, validate: range(0, 1), effect: "immediate" } as Def<number>,
+  /** The most times a second the pies, trackers and dials are drawn again (0: no limit). */
+  "painting.pieFps": { scope: "workspace", default: 60, validate: range(0, 200), effect: "immediate" } as Def<number>,
+  /** The size of the pies' words, on top of each pie's own. */
+  "painting.pieTextScale": { scope: "workspace", default: 1, validate: range(0.25, 4), effect: "immediate" } as Def<number>,
+  /** The pies' highlight is Pie highlight (off: the theme's). */
+  "painting.pieActiveOverride": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.pieActive": { scope: "workspace", default: "#6496e6", validate: colour, effect: "immediate" } as Def<string>,
   /** The pies' colour; empty: the theme's. */
   "painting.pieBackground": { scope: "workspace", default: "", validate: (v: unknown) => (v === "" ? "" : colour(v)), effect: "immediate" } as Def<string>,

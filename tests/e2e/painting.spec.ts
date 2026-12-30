@@ -4923,11 +4923,11 @@ test.describe("the Painting view", () => {
     await p.mouse.move(mid.x + 120, mid.y, { steps: 6 });
     await q("track.sizeOpacity", false);
     expect((await state(p)).size).toBeGreaterThan(s0 * 1.5);
-    // the rotation dial: steps of 15 degrees inside its ring
+    // the rotation dial: steps of 15 degrees between its middle (100 px on a 2560 px screen, 60 px here) and its ring (75 px more)
     await p.mouse.move(mid.x, mid.y);
     await q("rot.canvas", true);
     await expect(p.getByTestId("painting-dial")).toBeVisible();
-    await p.mouse.move(mid.x + 45, mid.y + 1, { steps: 4 });
+    await p.mouse.move(mid.x + 80, mid.y + 1, { steps: 4 });
     await q("rot.canvas", false);
     await expect(p.getByTestId("painting-dial")).toBeHidden();
     expect((await state(p)).pose.angle).toBe(90);
