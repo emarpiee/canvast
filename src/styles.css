@@ -4320,6 +4320,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-pie-gear > svg, .pt-pie-accept > svg { width: 55%; height: 55%; }
 .pt-pie.is-edit .pt-pie-tile { pointer-events: auto; cursor: grab; }
 .pt-pie-set { position: absolute; top: 50%; transform: translateY(-50%); display: grid; gap: var(--s-2); width: calc(var(--ctl) * 11); max-height: calc(var(--ctl) * 16); overflow: auto; padding: var(--s-4); background: var(--paper); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); pointer-events: auto; }
+/* (its tabs: one row the width of the panel, each name on one line, kept at the top while the list under them scrolls) */
+.pt-pie-set > .seg { position: sticky; top: calc(-1 * var(--s-4)); z-index: 1; display: flex; width: 100%; box-sizing: border-box; background: linear-gradient(var(--hud-hover), var(--hud-hover)), var(--paper); box-shadow: 0 calc(-1 * var(--s-4)) 0 var(--paper); }
+.pt-pie-set > .seg button { flex: 1 1 auto; min-width: 0; padding: 0 var(--s-2); white-space: nowrap; }
 .pt-pie-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--ctl) * 1.6), 1fr)); gap: var(--s-2); }
 .pt-pie-group { grid-column: 1 / -1; margin: var(--s-2) 0 0; font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--hud-muted); } /* (an action list's groups, as the original's) */
 .pt-pie-tile.is-small { position: relative; width: calc(var(--ctl) * 1.6); height: calc(var(--ctl) * 1.6); pointer-events: auto; cursor: grab; }

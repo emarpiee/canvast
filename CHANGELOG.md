@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.596 — The pie's edit panel's tabs on one row (2026-12-31)
+
+- **Fixed:** in the painting tool, the tabs of a pie's edit panel (Action values, Preferences, Save location) wrapped onto two lines and ran past their row; they now share one row the panel's width, each name on one line at every density, and stay at the top of the panel while its list scrolls ([Quick keys](MANUAL.md#quick-keys))
+
+### For developers
+
+- src/styles.css: `.pt-pie-set > .seg` (a full-width, sticky row; its buttons share it and keep their names on one line); tests/e2e/painting.spec.ts "the pie's edit panel" measures the row, each tab, the search and the list at dense, compact and comfortable
+
 ## 1.4.595 — Every action of the original's pies, and its quick keys' settings (2026-12-31)
 
 - **Added:** in the painting tool, an action pie's list holds every action of the original plugin's action pies the painting has, under the original's names and groups, and every other command of the painting after them; among them the colour steps (lighter, darker, saturation, hue, redder, greener, bluer, yellower), flow, fade and scatter steps, Brush Option Sliders 1 to 5, Use Pen Pressure, Instant Preview, Toggle Brush Outline, Toggle Selection Display Mode, Rename Current Layer, Toggle Layer Soloing, Move Into Next and Previous Group, Show Snap Options Popup, Docker Box, the MyPaint and Minimal shade selectors, the colour history at the pointer, Force Palette Colours, Eraser Preset, Set Copy From, Show Coordinates, Export Layers, Next and Previous document, Search Actions, Show Docker Titlebars and the toolbars hidden or shown ([Quick keys](MANUAL.md#quick-keys))

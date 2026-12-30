@@ -7683,3 +7683,57 @@ test.describe("the original's missing actions", () => {
     expect((await state(p)).pose.angle).toBe(0);
   });
 });
+
+test.describe("the pie's edit panel", () => {
+  test("its tabs fit one row, each name on one line, at every density; the row stays at the top while the list scrolls; the search and the list fit the panel", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    for (const density of ["dense", "compact", "comfortable"] as const) {
+      await p.evaluate((d) => window.__canvastDebug.setSetting("ui.density", d), density);
+      await command(p, "painting.quick", { id: "pie.actions", down: true });
+      const pie = p.getByTestId("painting-pie");
+      await pie.getByRole("button", { name: "Edit the pie" }).click();
+      await command(p, "painting.quick", { id: "pie.actions", down: false });
+      const set = p.getByTestId("painting-pie-settings");
+      await expect(set).toBeVisible();
+      const look = (): Promise<{ row: { w: number; scroll: number; top: number; bottom: number }; tabs: Array<{ name: string; h: number; scroll: number; w: number; top: number }>; panel: { left: number; right: number; top: number }; find: { left: number; right: number }; list: { right: number; scroll: number; w: number } }> => set.evaluate((el) => {
+        const r = (e: Element) => e.getBoundingClientRect();
+        const row = el.querySelector<HTMLElement>(".seg")!, find = el.querySelector<HTMLElement>("[data-pie-find]"), list = el.querySelector<HTMLElement>(".pt-pie-list");
+        return {
+          row: { w: row.clientWidth, scroll: row.scrollWidth, top: r(row).top, bottom: r(row).bottom },
+          tabs: [...row.querySelectorAll<HTMLElement>("button")].map((b) => ({ name: b.textContent ?? "", h: r(b).height, scroll: b.scrollWidth, w: b.clientWidth, top: r(b).top })),
+          panel: { left: r(el).left, right: r(el).right, top: r(el).top },
+          find: find ? { left: r(find).left, right: r(find).right } : { left: 0, right: 0 },
+          list: list ? { right: r(list).right, scroll: list.scrollWidth, w: list.clientWidth } : { right: 0, scroll: 0, w: 0 },
+        };
+      });
+      for (const tab of ["Action values", "Preferences", "Save location"]) {
+        await set.getByRole("tab", { name: tab }).click();
+        const l = await look();
+        expect(l.row.scroll, `${density}, ${tab}: the row fits`).toBeLessThanOrEqual(l.row.w + 1);
+        const field = await p.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ctl")));
+        for (const t of l.tabs) {
+          // (one line: no taller than a field, its text not cut, all three in one row)
+          expect(t.h, `${density}: “${t.name}” on one line`).toBeLessThanOrEqual(field + 1);
+          expect(t.scroll, `${density}: “${t.name}” not cut`).toBeLessThanOrEqual(t.w + 1);
+          expect(Math.abs(t.top - l.tabs[0]!.top), `${density}: one row`).toBeLessThanOrEqual(1);
+        }
+        if (tab === "Action values") {
+          expect(l.find.left).toBeGreaterThanOrEqual(l.panel.left);
+          expect(l.find.right).toBeLessThanOrEqual(l.panel.right);
+          expect(l.list.scroll, `${density}: the list fits across`).toBeLessThanOrEqual(l.list.w + 1);
+          // (scrolled down the list, the tabs stay at the top of the panel)
+          await set.evaluate((el) => (el.scrollTop = el.scrollHeight));
+          const after = await look();
+          expect(after.row.top).toBeGreaterThanOrEqual(after.panel.top - 1);
+          expect(after.row.top).toBeLessThanOrEqual(after.panel.top + 30);
+          await set.evaluate((el) => (el.scrollTop = 0));
+        }
+      }
+      await pie.getByRole("button", { name: "Keep the changes" }).click();
+      await expect(pie).toBeHidden();
+    }
+  });
+});
