@@ -7375,7 +7375,8 @@ test.describe("the original's missing actions", () => {
       await command(p, "painting.layerStep", { by: 1 });
       up.push(nameOf[(await state(p)).active] ?? (await state(p)).active);
     }
-    expect(up).toEqual(["mask", "inks", "hidden", "inside", "group", "tone", "tone"]);
+    const stack = JSON.stringify((await state(p)).layers.map((l) => [nameOf[l.id] ?? l.id, l.name, l.kind, l.parent ? (nameOf[l.parent] ?? l.parent) : null]));
+    expect(up, stack).toEqual(["mask", "inks", "hidden", "inside", "group", "tone", "tone"]);
     const down: string[] = [];
     for (let i = 0; i < 7; i++) {
       await command(p, "painting.layerStep", { by: -1 });
@@ -7453,8 +7454,8 @@ test.describe("the original's missing actions", () => {
     for (const [index, name] of [[1, "Opacity"], [2, "Size"], [3, "Flow"], [4, "Flow"], [5, "Flow"]] as const) {
       expect((await run(p, "painting.brushSlider", { index })).what).toBe(name);
       await expect(p.locator(".pop-menu").first()).toBeVisible();
-      await p.keyboard.press("Escape");
-      await expect(p.locator(".pop-menu")).toHaveCount(0);
+      // (Escape closes the menu, the slider's field first when it has the focus)
+      await expect.poll(async () => (await p.locator(".pop-menu").count()) && (await p.keyboard.press("Escape"), p.locator(".pop-menu").count())).toBe(0);
     }
     expect((await run(p, "painting.brushPressure", { what: "all" })).ok).toBe(true);
   });
