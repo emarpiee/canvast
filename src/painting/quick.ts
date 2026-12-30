@@ -908,7 +908,12 @@ export function createQuick(h: QuickHost): Quick {
       Object.assign(drag.ghost.style, { left: `${gx - w / 2}px`, top: `${gy - w / 2}px` });
       return;
     }
-    // (at most FPS limit times a second, as the original's: the last place counts)
+    // (a tracker's axis is picked by the first move past 25 px, each move counted; the rest at most FPS limit times a second, as the
+    // original's: the last place counts)
+    if (tracking && !tracking.axis && tracking.def.x && tracking.def.y) {
+      const dx = Math.abs(e.clientX - tracking.x), dy = Math.abs(e.clientY - tracking.y);
+      if (dx > 25 || dy > 25) startAxis(tracking, dx > dy ? tracking.def.x : tracking.def.y, !(dx > dy), e.clientX, e.clientY);
+    }
     pointerAt = { x: e.clientX, y: e.clientY };
     if (!moveTimer) moveTimer = window.setTimeout(followPointer, sleep());
   });
