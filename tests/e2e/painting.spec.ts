@@ -5006,14 +5006,14 @@ test.describe("the Painting view", () => {
     const tf = async (): Promise<Tf> => ((await state(p)) as unknown as { transform: Tf }).transform;
     await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 400, y0: 400, x1: 460, y1: 460 });
     const tc0 = (await tf())!.args.tc;
-    await dragBy(430, 430, -138, -195);
+    await dragBy(415, 445, -138, -195); // (off the dot in its middle, which moves the point it turns round)
     await expect.poll(async () => Math.round(((await tf())!.args.tc[0] - tc0[0]) * 100) / 100, `Free: moved 140 across, to 260 (${JSON.stringify(await tf())})`).toBe(-140);
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("Escape");
     await expect.poll(async () => Math.round(((await tf())?.args.tc[0] ?? tc0[0]) - tc0[0]), "Escape takes it back").toBe(0);
     // Perspective mode: the same drag, by its own move
     await command(p, "painting.transformOptions", { mode: "perspective" });
-    await dragBy(430, 430, -138, -195);
+    await dragBy(415, 445, -138, -195); // (off the dot in its middle, which moves the point it turns round)
     await expect.poll(async () => Math.round(((await tf())?.persp[2] ?? 0) * 100) / 100, `Perspective: moved 140 across, to 260 (${JSON.stringify(await tf())})`).toBe(-140);
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("Escape");
