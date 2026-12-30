@@ -676,7 +676,7 @@ export const PAINTING_ACTIONS = {
   viewReset: { title: "Reset display", hint: "Upright, not mirrored, all in view", kind: "view", icon: "straighten" },
   fit: { title: "Fit to window", hint: "The whole painting in view", kind: "view", icon: "maximize", keys: "0", options: [{ name: "toggle", type: "boolean", doc: "back to the zoom before when it is fitted already (Toggle Zoom Fit To Page)" }] },
   viewAngle: { title: "View angle", hint: "The view turned to an angle, or flipped", kind: "view", icon: "rotateCcw", options: [{ name: "degrees", type: "number", doc: "-360 to 360, clockwise", min: -360, max: 360 }, { name: "flip", type: "choice", doc: "horizontal, vertical or both: the angle flipped", choices: ["horizontal", "vertical", "both"] }] },
-  viewZoom: { title: "View zoom", hint: "A zoom level, or the painting fitted", kind: "view", icon: "search", options: [{ name: "percent", type: "number", doc: "1 to 3200", min: 1, max: 3200 }, { name: "fit", type: "choice", doc: "page, width or height", choices: ["page", "width", "height"] }] },
+  viewZoom: { title: "View zoom", hint: "A zoom level, or the painting fitted", kind: "view", icon: "search", options: [{ name: "percent", type: "number", doc: "1 to 3200", min: 1, max: 3200 }, { name: "fit", type: "choice", doc: "page, width or height", choices: ["page", "width", "height"] }, { name: "ask", type: "boolean", doc: "the percent asked in a window, as the original's zoom box" }] },
   actualSize: { title: "Actual pixels", hint: "100 %: one pixel each", kind: "view", icon: "imageUpscale", keys: "1" },
   zoomIn: { title: "Zoom in", hint: "Closer", kind: "view", icon: "plus", keys: "+" },
   zoomOut: { title: "Zoom out", hint: "Further", kind: "view", icon: "minus", keys: "-" },

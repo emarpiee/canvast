@@ -7309,7 +7309,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         case "layer":
           return painting?.active ?? "";
         case "zoom":
-          return String(Math.round(pose.zoom * 100));
+          return String(Math.round((pose.zoom / zoomUnit()) * 100));
         case "rotation":
           return String(Math.round(pose.angle));
         case "brushAngle":
@@ -9394,6 +9394,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "viewZoom": {
         const f = str(o["fit"]), v = num(o["percent"]);
+        if (o["ask"] === true && v === undefined && !f) {
+          // (the original's Zoom: its zoom box, here a field with the zoom as it is)
+          void host.askText("Zoom", "Percent", String(Math.round((pose.zoom / zoomUnit()) * 100))).then((t) => {
+            const n = Number(t?.replace("%", "").trim());
+            if (Number.isFinite(n) && n > 0) host.runCommand("viewZoom", { percent: n });
+          });
+          return { ok: true, what: "Zoom" };
+        }
         if (f === "page" || f === "width" || f === "height") fit(f);
         else if (v !== undefined) zoomAt((clamp(v, 1, 9000) / 100) * zoomUnit() / pose.zoom);
         else return fail('Give "percent" or "fit".');

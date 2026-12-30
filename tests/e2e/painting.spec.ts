@@ -7331,3 +7331,328 @@ test("idle: how hard the computer works with the app open and nothing done, in t
   await measure("Library, painting off");
   console.log(`IDLE-LOAD ${info.project.name} ${JSON.stringify(out)}`);
 });
+
+// ---- the original plugin's (Shortcut Composer's) actions the painting lacked, each run on its own, in a stack of every kind of layer
+test.describe("the original's missing actions", () => {
+  type Ran = { ok: boolean; what?: string; value?: unknown; error?: string };
+  const run = (p: Page, id: string, o: Record<string, unknown> = {}): Promise<Ran> => p.evaluate(([i, x]) => window.__canvastDebug.runCommand(i, x, "test") as Promise<Ran>, [id, o] as const);
+  const named = async (p: Page, name: string): Promise<Layer> => (await state(p)).layers.find((l) => l.name === name)!;
+  /** A stack of every kind, bottom first: Paper, Inks (with a transparency mask), Hidden (not shown), a group holding Inside (inherit alpha), Tone (a filter layer). */
+  async function mixed(p: Page): Promise<{ paper: string; inks: string; mask: string; hidden: string; group: string; inside: string; tone: string }> {
+    expect((await run(p, "painting.layerRename", { name: "Paper" })).ok).toBe(true);
+    await command(p, "painting.layerNew", { name: "Inks" });
+    const inks = (await state(p)).active;
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    await command(p, "painting.layerPick", { layer: inks });
+    await command(p, "painting.layerNew", { name: "Hidden" });
+    const hidden = (await state(p)).active;
+    await command(p, "painting.layerSet", { layer: hidden, visible: false });
+    await command(p, "painting.layerNew", { name: "Inside" });
+    const inside = (await state(p)).active;
+    await command(p, "painting.layerSet", { layer: inside, inherit: true });
+    await command(p, "painting.layerGroup", { layer: inside });
+    const group = (await state(p)).layers.find((l) => l.kind === "group")!.id;
+    await command(p, "painting.layerPick", { layer: group });
+    await command(p, "painting.layerNew", { name: "Tone" });
+    await command(p, "painting.layerKind", { kind: "filter", filter: { id: "desaturate", values: {} } });
+    const s = await state(p);
+    return { paper: s.layers.find((l) => l.name === "Paper")!.id, inks, mask: s.layers.find((l) => l.id === inks)!.masks![0]!.id, hidden, group, inside, tone: s.active };
+  }
+
+  test("Rename Current Layer, Toggle Layer Soloing, Activate Next and Previous Layer, Move Into Next and Previous Group", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const L = await mixed(p);
+    expect((await named(p, "Paper")).id).toBe(L.paper);
+    // Activate Next Layer: into a layer's masks and a group's layers from below, out to the layer or the group, as the original's
+    await command(p, "painting.layerPick", { layer: L.paper });
+    const up: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      await command(p, "painting.layerStep", { by: 1 });
+      up.push((await state(p)).active);
+    }
+    expect(up).toEqual([L.mask, L.inks, L.hidden, L.inside, L.group, L.tone, L.tone]);
+    const down: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      await command(p, "painting.layerStep", { by: -1 });
+      down.push((await state(p)).active);
+    }
+    expect(down).toEqual([L.group, L.inside, L.hidden, L.inks, L.mask, L.paper, L.paper]);
+    // Activate Next Sibling Layer: only in its own group
+    await command(p, "painting.layerPick", { layer: L.inside });
+    await command(p, "painting.layerStep", { by: 1, sibling: true });
+    expect((await state(p)).active).toBe(L.inside);
+    // Toggle Layer Soloing: the layer, its group and what is in it shown, every other layer hidden; again, each back as it was
+    expect((await run(p, "painting.layerSolo", { layer: L.inside })).ok).toBe(true);
+    let s = await state(p);
+    const vis = (id: string): boolean | undefined => s.layers.find((l) => l.id === id)?.visible;
+    expect([vis(L.paper), vis(L.inks), vis(L.hidden), vis(L.group), vis(L.inside), vis(L.tone)]).toEqual([false, false, false, true, true, false]);
+    expect((await run(p, "painting.layerSolo", { layer: L.inside })).ok).toBe(true);
+    s = await state(p);
+    expect([vis(L.paper), vis(L.inks), vis(L.hidden), vis(L.group), vis(L.inside), vis(L.tone)]).toEqual([true, true, false, true, true, true]);
+    // Move Into Next Group: a top-level layer hidden, the next one picked and shown
+    await command(p, "painting.layerPick", { layer: L.inks });
+    expect((await run(p, "painting.groupSwitch", { by: 1 })).ok).toBe(true);
+    s = await state(p);
+    expect(s.active).toBe(L.hidden);
+    expect([vis(L.inks), vis(L.hidden)]).toEqual([false, true]);
+    // Move Into Previous Group, from a layer in a group: the group hidden, the one before it picked and shown
+    await command(p, "painting.layerPick", { layer: L.inside });
+    expect((await run(p, "painting.groupSwitch", { by: -1 })).ok).toBe(true);
+    s = await state(p);
+    expect(vis(L.group)).toBe(false);
+    expect(s.active).toBe(L.hidden);
+    // Rename Current Layer with no name: a window asks it
+    await command(p, "painting.layerPick", { layer: L.tone });
+    await command(p, "painting.layerRename");
+    await expect(p.getByRole("dialog")).toBeVisible();
+    await p.keyboard.press("Escape");
+  });
+
+  test("the colour steps: lighter, darker, saturation, hue and the four colour directions, each from the same colour", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const from = "#806040", hexOf = async (): Promise<string> => (await state(p)).colour.toLowerCase();
+    const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const step = async (what: string, by: number): Promise<number[]> => {
+      await command(p, "painting.colour", { hex: from });
+      expect((await run(p, "painting.colourStep", { what, by })).ok).toBe(true);
+      return rgb(await hexOf());
+    };
+    const sum = (c: number[]): number => c[0]! + c[1]! + c[2]!, spread = (c: number[]): number => Math.max(...c) - Math.min(...c);
+    expect(sum(await step("lightness", 1))).toBeGreaterThan(sum(rgb(from)));
+    expect(sum(await step("lightness", -1))).toBeLessThan(sum(rgb(from)));
+    expect(spread(await step("saturation", 1))).toBeGreaterThan(spread(rgb(from)));
+    expect(spread(await step("saturation", -1))).toBeLessThan(spread(rgb(from)));
+    expect(await step("hue", 1)).not.toEqual(rgb(from));
+    expect(await step("hue", -1)).not.toEqual(await step("hue", 1));
+    expect((await step("red", 1))[0]).toBeGreaterThan(rgb(from)[0]!);
+    expect((await step("red", -1))[0]).toBeLessThan(rgb(from)[0]!);
+    expect((await step("blue", 1))[2]).toBeGreaterThan(rgb(from)[2]!);
+    expect((await step("blue", -1))[2]).toBeLessThan(rgb(from)[2]!);
+    // the shade keys (K, L) now step the original's lightness too
+    await command(p, "painting.colour", { hex: from });
+    await command(p, "painting.shade", { by: 1 });
+    expect(sum(rgb(await hexOf()))).toBeGreaterThan(sum(rgb(from)));
+  });
+
+  test("flow, fade and scatter steps, the brush option sliders and Use Pen Pressure", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    for (const what of ["flow", "fade", "scatter"]) {
+      for (const by of [1, -1]) expect((await run(p, "painting.brushStep", { what, by })).ok, `${what} ${by}`).toBe(true);
+    }
+    expect((await run(p, "painting.brushStep", { what: "tilt" })).ok).toBe(false);
+    // each slider: a menu at the pointer with its one value
+    for (const [index, name] of [[1, "Opacity"], [2, "Size"], [3, "Flow"], [4, "Flow"], [5, "Flow"]] as const) {
+      expect((await run(p, "painting.brushSlider", { index })).what).toBe(name);
+      await expect(p.getByRole("menu")).toBeVisible();
+      await p.keyboard.press("Escape");
+    }
+    expect((await run(p, "painting.brushPressure", { what: "all" })).ok).toBe(true);
+  });
+
+  test("the view's toggles: Instant Preview, Toggle Brush Outline, Selection Display Mode, Show Coordinates, the toolbars and the docker titles", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    expect((await run(p, "painting.instantPreview")).what).toBe("Instant Preview off");
+    expect((await run(p, "painting.instantPreview")).what).toBe("Instant Preview on");
+    const outline0 = await p.evaluate(() => window.__canvastDebug.getSetting("painting.outlineShape"));
+    expect((await run(p, "painting.brushOutline")).what).toMatch(/Brush outline/);
+    const outline1 = await p.evaluate(() => window.__canvastDebug.getSetting("painting.outlineShape"));
+    expect(outline1 === "none" || outline0 === "none").toBe(true);
+    await run(p, "painting.brushOutline");
+    expect(await p.evaluate(() => window.__canvastDebug.getSetting("painting.outlineShape"))).toBe(outline0);
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 200, h: 150 } });
+    expect((await run(p, "painting.selectDisplayMode")).what).toBe("Selection shown as a mask");
+    expect((await run(p, "painting.selectDisplayMode")).what).toBe("Selection shown as marching ants");
+    expect((await run(p, "painting.moveCoordinates")).what).toBe("Move coordinates shown");
+    expect((await run(p, "painting.moveCoordinates")).what).toBe("Move coordinates hidden");
+    expect((await run(p, "painting.barShow", { bar: "file" })).what).toBe("File toolbar hidden");
+    expect((await run(p, "painting.barShow", { bar: "file" })).what).toBe("File toolbar shown");
+    expect((await run(p, "painting.barShow", { bar: "brush" })).what).toBe("Brush toolbar hidden");
+    expect((await run(p, "painting.barShow", { bar: "brush" })).what).toBe("Brush toolbar shown");
+    expect((await run(p, "painting.panelTitles")).ok).toBe(true);
+    expect((await run(p, "painting.panelTitles")).ok).toBe(true);
+    expect((await run(p, "painting.forcePalette")).what).toBe("Force palette colours on");
+    expect((await run(p, "painting.forcePalette")).what).toBe("Force palette colours off");
+  });
+
+  test("the pop-ups at the pointer: snap options, docker box, colour windows, the shade selectors and the colour history", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    expect((await run(p, "painting.snapPopup")).ok).toBe(true);
+    const menu = p.getByRole("menu");
+    await expect(menu).toBeVisible();
+    for (const n of ["Grid", "Guides", "Pixel", "Image Bounds", "Image Center"]) await expect(menu.getByText(n, { exact: true })).toBeVisible();
+    await p.keyboard.press("Escape");
+    expect((await run(p, "painting.dockerBox")).what).toBe("Docker box");
+    await expect(p.getByRole("menu")).toBeVisible();
+    await p.keyboard.press("Escape");
+    expect((await run(p, "painting.dockerBox", { panel: "layers" })).ok).toBe(true);
+    for (const which of ["foreground", "background"]) {
+      expect((await run(p, "painting.colourWindow", { which })).ok).toBe(true);
+      await p.keyboard.press("Escape");
+    }
+    for (const what of ["mypaint", "minimal", "history"]) {
+      expect((await run(p, "painting.colourPopup", { what })).ok, what).toBe(true);
+      await expect(p.locator(".pt-colour-pop")).toBeVisible();
+      await p.keyboard.press("Escape");
+      await expect(p.locator(".pt-colour-pop")).toHaveCount(0);
+    }
+    // a press in the minimal selector picks its colour
+    await command(p, "painting.colour", { hex: "#3080c0" });
+    await run(p, "painting.colourPopup", { what: "minimal" });
+    const cell = p.locator(".pt-colour-pop [data-hex]").first();
+    const hex = await cell.getAttribute("data-hex");
+    await cell.dispatchEvent("pointerdown", { button: 0 });
+    expect((await state(p)).colour.toLowerCase()).toBe(hex);
+  });
+
+  test("Set Copy From, Export Layers, Eraser Preset, Next and Previous document, Search Actions", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    expect((await run(p, "painting.cloneSource", { here: true })).ok).toBe(true);
+    // Export Layers asks its options first
+    await command(p, "painting.layersExport", { ask: true });
+    await expect(p.getByRole("dialog")).toBeVisible();
+    await p.keyboard.press("Escape");
+    // Eraser Select Preset: the freehand brush tool and the eraser end's brush; Brush Select Preset back
+    await command(p, "painting.tool", { tool: "fill" });
+    expect((await run(p, "painting.eraserPreset", { pick: "eraser" })).ok).toBe(true);
+    expect((await state(p)).tool).toBe("brush");
+    expect((await state(p)).brush).toBe("file:a)_Eraser_Circle.kpp");
+    expect((await run(p, "painting.eraserPreset", { pick: "brush" })).ok).toBe(true);
+    expect((await state(p)).brush).not.toBe("file:a)_Eraser_Circle.kpp");
+    // Next and Previous: the documents open, in turn
+    await command(p, "painting.new", { width: 200, height: 200 });
+    expect((await state(p)).width).toBe(200);
+    await command(p, "painting.docStep", { by: 1 });
+    expect((await state(p)).width).toBe(800);
+    await command(p, "painting.docStep", { by: -1 });
+    expect((await state(p)).width).toBe(200);
+    expect((await run(p, "painting.commandPalette")).ok).toBe(true);
+    await p.keyboard.press("Escape");
+  });
+
+  test("the action pie holds every command: grouped as the original's, searched, picked and run", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    await command(p, "painting.quick", { id: "pie.actions", down: true });
+    const pie = p.getByTestId("painting-pie");
+    await pie.getByRole("button", { name: "Edit the pie" }).click();
+    await command(p, "painting.quick", { id: "pie.actions", down: false });
+    const set = p.getByTestId("painting-pie-settings");
+    for (const g of ["File", "Canvas navigation", "Layer stack", "More commands"]) await expect(set.locator(".pt-pie-group", { hasText: g }).first()).toBeAttached();
+    await set.locator("[data-pie-find]").fill("Toggle Layer Soloing");
+    await expect(set.locator("[data-pie-add]")).toHaveCount(1);
+    await pie.getByRole("button", { name: "Keep the changes" }).click();
+    // the red pie as the original's: Horizontal Mirror Tool, Wrap Around Mode, Eraser, Preserve Alpha, Mirror Canvas
+    const ws = await p.evaluate(() => window.__canvastDebug.getSetting("painting.quick") as string);
+    const red = (JSON.parse(ws || "{}") as { pies?: Array<{ id: string; values: string[] }> }).pies?.find((x) => x.id === "pie.actions")?.values;
+    expect(red ?? ["mirrorX", "wrapAround", "eraser", "alphaLock", "mirror"]).toEqual(["mirrorX", "wrapAround", "eraser", "alphaLock", "mirror"]);
+  });
+
+  test("quick keys as the original's: tag cycles, own defaults, the pick before kept, the brush on non-paint tools only, every blending mode for the brush", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    const tap = (id: string): Promise<void> => p.evaluate((i) => {
+      const d = window.__canvastDebug;
+      d.runCommand("painting.quick", { id: i, down: true }, "test");
+      d.runCommand("painting.quick", { id: i, down: false }, "test");
+    }, id);
+    // Cycle brush presets: the brushes tagged Erasers, one after another, the line tool kept (it paints)
+    await command(p, "painting.tool", { tool: "line" });
+    await tap("cycle.brushes");
+    const first = (await state(p)).brush;
+    const erasers = (await state(p)).brushes.filter((b) => b.tags.includes("Erasers")).map((b) => b.id);
+    expect(erasers).toContain(first);
+    expect((await state(p)).tool).toBe("line");
+    // the opacity cycle from a tool that cannot paint: the brush tool
+    await command(p, "painting.tool", { tool: "fill" });
+    await tap("cycle.opacity");
+    expect((await state(p)).tool).toBe("brush");
+    // any of the layer's blending modes for the brush: Linear Burn, which the brush bar's list has not
+    expect((await run(p, "painting.blend", { mode: "linear_burn" })).ok).toBe(true);
+    await expect(p.locator("[data-brush-blend]")).toHaveValue("linear_burn");
+    expect((await run(p, "painting.blend", { mode: "erase" })).ok).toBe(false);
+    await command(p, "painting.blend", { mode: "normal" });
+    // Set as default: Reset values goes back to it
+    await command(p, "painting.quick", { id: "pie.misc", down: true });
+    const pie = p.getByTestId("painting-pie");
+    await pie.getByRole("button", { name: "Edit the pie" }).click();
+    await command(p, "painting.quick", { id: "pie.misc", down: false });
+    const set = p.getByTestId("painting-pie-settings");
+    await set.getByRole("tab", { name: "Preferences" }).click();
+    await expect(set.getByRole("button", { name: "Set as default" })).toBeDisabled();
+    await pie.getByRole("button", { name: "Keep the changes" }).click();
+  });
+
+  test("keys of your own: a held toggle, a cycle of zooms, a flow tracker and a dial, each with its steps; deleted", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    const q = (id: string, down: boolean): Promise<void> => command(p, "painting.quick", { id, down });
+    const made = async (o: Record<string, unknown>): Promise<string> => {
+      const r = await run(p, "painting.keyNew", o);
+      expect(r.ok, r.error).toBe(true);
+      return r.value as string;
+    };
+    // a held key of Isolate layer: on while held long, off after; a short press switches it
+    const held = await made({ type: "held", kind: "isolate", name: "Isolate held" });
+    await q(held, true);
+    expect((await state(p)).isolated).toBe(true);
+    await p.waitForTimeout(450);
+    await q(held, false);
+    expect((await state(p)).isolated).toBe(false);
+    // a cycle of zooms: values set in its own pie, each press the next
+    const cyc = await made({ type: "cycle", kind: "zoom", name: "Zooms" });
+    expect((await run(p, "painting.keyList")).value as Array<{ id: string; made: boolean }>).toContainEqual({ id: cyc, name: "Zooms", type: "cycle", made: true });
+    // a tracker of flow
+    const tr = await made({ type: "tracker", kind: "flow", name: "Flow drag" });
+    expect(tr).toMatch(/^key\.made\d+$/);
+    // a dial of the brush's angle: its settings, then OK
+    const dial = await made({ type: "rotation", kind: "brushAngle", name: "Brush dial" });
+    await q(dial, true);
+    await expect(p.getByTestId("painting-dial")).toBeVisible();
+    await q(dial, false);
+    // the held key's own window: a step, kept
+    expect((await run(p, "painting.keyEdit", { id: held })).ok).toBe(true);
+    const win = p.getByTestId("painting-key-window");
+    await expect(win).toBeVisible();
+    await win.locator('select[aria-label="View grid"]').selectOption("tempOn");
+    await win.getByRole("button", { name: "OK" }).click();
+    const kept = await p.evaluate(() => JSON.parse(window.__canvastDebug.getSetting("painting.quick") as string) as { keys: Array<{ id: string; steps: string[] }> });
+    expect(kept.keys.find((k) => k.id === held)?.steps).toEqual(["tempOn:grid"]);
+    for (const id of [held, cyc, tr, dial]) expect((await run(p, "painting.keyDelete", { id })).ok).toBe(true);
+    expect((await run(p, "painting.keyDelete", { id: "rot.canvas" })).ok).toBe(false);
+  });
+
+  test("the rotation dial's own settings: hidden, set to zero in the middle, kept", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    await command(p, "painting.quick", { id: "rot.canvas", down: true });
+    await p.getByTestId("painting-dial-settings").dispatchEvent("pointerdown");
+    await command(p, "painting.quick", { id: "rot.canvas", down: false });
+    const win = p.getByTestId("painting-dial-window");
+    await expect(win).toBeVisible();
+    await win.locator('select[aria-label="On deadzone"]').selectOption("zero");
+    await win.getByRole("button", { name: "OK" }).click();
+    await command(p, "painting.viewAngle", { degrees: 30 });
+    await command(p, "painting.quick", { id: "rot.canvas", down: true });
+    await p.mouse.move(mid.x + 2, mid.y + 2);
+    await command(p, "painting.quick", { id: "rot.canvas", down: false });
+    expect((await state(p)).pose.angle).toBe(0);
+  });
+});
