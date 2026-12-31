@@ -7736,4 +7736,83 @@ test.describe("the pie's edit panel", () => {
       await expect(pie).toBeHidden();
     }
   });
+
+  test("a dragged value: under the pointer in the pie's colours, its landing place drawn on the pie, red off the pie; the window's bars stay where they were, at every density, from the list and from the pie", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    const pie = p.getByTestId("painting-pie");
+    const values = async (): Promise<string[]> => ((await state(p)) as unknown as { quick: { values: string[] } }).quick.values;
+    // (the bottom of every part of the window: the stage, the status bar, the side panels)
+    const bottoms = (): Promise<number[]> => p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pt-view > *, .pt-view .pt-work > *")].filter((e) => !e.matches(".pt-pie, .pt-pie-ghost") && e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().bottom)));
+    const page = (): Promise<number> => p.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
+    for (const density of ["dense", "compact", "comfortable"] as const) {
+      await p.evaluate((d) => window.__canvastDebug.setSetting("ui.density", d), density);
+      await p.mouse.move(mid.x, mid.y);
+      await command(p, "painting.quick", { id: "pie.blends", down: true });
+      await pie.getByRole("button", { name: "Edit the pie" }).click();
+      await command(p, "painting.quick", { id: "pie.blends", down: false });
+      const set = p.getByTestId("painting-pie-settings");
+      const before = await bottoms(), extra = await page(), n = (await values()).length;
+      // from the list into the pie
+      const add = set.locator("[data-pie-add]:not(.is-used)").first();
+      const name = (await add.getAttribute("aria-label"))!, value = (await add.getAttribute("data-pie-add"))!;
+      const ab = (await add.boundingBox())!, wheel = (await pie.boundingBox())!;
+      await p.mouse.move(ab.x + ab.width / 2, ab.y + ab.height / 2);
+      await p.mouse.down();
+      const to = { x: wheel.x + wheel.width / 2, y: wheel.y + 20 };
+      await p.mouse.move(to.x, to.y, { steps: 8 });
+      const ghost = p.locator(".pt-pie-ghost");
+      await expect(ghost).toBeVisible();
+      const gl = await ghost.evaluate((g) => { const r = g.getBoundingClientRect(), c = getComputedStyle(g); return { x: r.left + r.width / 2, y: r.top + r.height / 2, position: c.position, bg: c.backgroundColor }; });
+      expect(gl.position, `${density}: out of the page's flow`).toBe("absolute");
+      expect(gl.bg, `${density}: in the pie's colour`).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+      expect(Math.hypot(gl.x - to.x, gl.y - to.y), `${density}: under the pointer`).toBeLessThan(3);
+      // (its landing place: the pie shows it there, marked, the one marked)
+      const drop = pie.locator("[data-pie-i].is-drop");
+      await expect(drop).toHaveCount(1);
+      await expect(set, `${density}: the panel stays while dragging`).toBeVisible();
+      await expect(drop).toHaveAttribute("aria-label", name);
+      await expect.poll(async () => (await values()).length).toBe(n + 1);
+      expect(await bottoms(), `${density}: the bars stay`).toEqual(before);
+      expect(await page()).toBe(extra);
+      // (off the pie: not marked, the pie as it was)
+      await p.mouse.move(4, 4, { steps: 6 });
+      await expect(drop).toHaveCount(0);
+      await expect.poll(async () => (await values()).length).toBe(n);
+      expect(await bottoms()).toEqual(before);
+      // (back in and dropped: it stays where it was shown)
+      await p.mouse.move(to.x, to.y, { steps: 6 });
+      await expect(drop).toHaveCount(1);
+      const shownAt = Number(await drop.getAttribute("data-pie-i"));
+      await p.mouse.up();
+      await expect(ghost).toHaveCount(0);
+      await expect(pie.locator(".is-drop")).toHaveCount(0);
+      expect((await values())[shownAt]).toBe(value);
+      // from the pie, round to another place: marked there, put there; dragged out, red, and gone once dropped
+      const tiles = pie.locator("[data-pie-i]");
+      const first = (await tiles.nth(0).getAttribute("aria-label"))!;
+      const fb = (await tiles.nth(0).boundingBox())!, other = (await tiles.nth(2).boundingBox())!;
+      await p.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+      await p.mouse.down();
+      await p.mouse.move(other.x + other.width / 2, other.y + other.height / 2, { steps: 8 });
+      await expect(drop).toHaveAttribute("aria-label", first);
+      const at = Number(await drop.getAttribute("data-pie-i"));
+      expect(at).not.toBe(0);
+      expect(await bottoms()).toEqual(before);
+      await p.mouse.up();
+      await expect(pie.locator(`[data-pie-i="${at}"]`)).toHaveAttribute("aria-label", first);
+      const ob = (await pie.locator(`[data-pie-i="${at}"]`).boundingBox())!;
+      await p.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2);
+      await p.mouse.down();
+      await p.mouse.move(4, 4, { steps: 8 });
+      await expect(ghost).toHaveClass(/is-out/);
+      expect(await bottoms()).toEqual(before);
+      await p.mouse.up();
+      await expect(pie.locator(`[data-pie-i][aria-label="${first}"]`)).toHaveCount(0);
+      expect(await bottoms()).toEqual(before);
+      await pie.getByRole("button", { name: "Keep the changes" }).click();
+      await expect(pie).toBeHidden();
+    }
+  });
 });

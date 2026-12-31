@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.597 — Dragging into a pie shows where the value goes (2026-12-31)
+
+- **Changed:** in the painting tool, a value dragged in a pie's edit mode follows the pointer in the pie's colours, and the pie makes room for it and marks where it will land with a dashed ring; a value of the ring dragged off the pie turns dashed red, as letting go there takes it away ([Quick keys](MANUAL.md#quick-keys))
+- **Fixed:** dragging a value in from a pie's edit list pushed the status bar and the panels' bottom bars up, leaving an empty strip along the bottom of the window, and the dragged value could not be seen ([Quick keys](MANUAL.md#quick-keys))
+
+### For developers
+
+- src/painting/quick.ts: the dragged copy of a list tile kept `.pt-pie-tile.is-small`'s `position: relative`, so it sat in `.pt-view`'s column under the stage (`.pt-pie-tile.pt-pie-ghost` is now absolute, in the pie's colours, kept inside the view); `dragShow` draws the pie with the value put in (n + 1 places) and marks it `.is-drop`, the panel beside it kept as it is; `pointercancel` puts the pie back; tests/e2e/painting.spec.ts "a dragged value" checks the copy, the mark and every bar's bottom at dense, compact and comfortable
+
 ## 1.4.596 — The pie's edit panel's tabs on one row (2026-12-31)
 
 - **Fixed:** in the painting tool, the tabs of a pie's edit panel (Action values, Preferences, Save location) wrapped onto two lines and ran past their row; they now share one row the panel's width, each name on one line at every density, and stay at the top of the panel while its list scrolls ([Quick keys](MANUAL.md#quick-keys))

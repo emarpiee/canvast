@@ -4327,7 +4327,11 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-pie-group { grid-column: 1 / -1; margin: var(--s-2) 0 0; font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--hud-muted); } /* (an action list's groups, as the original's) */
 .pt-pie-tile.is-small { position: relative; width: calc(var(--ctl) * 1.6); height: calc(var(--ctl) * 1.6); pointer-events: auto; cursor: grab; }
 .pt-pie-tile.is-used { opacity: var(--disabled-opacity); cursor: default; }
-.pt-pie-ghost { position: absolute; z-index: var(--z-pop); pointer-events: none; opacity: 0.85; }
+/* (a value being dragged: under the pointer and out of the page's flow, so the window keeps its size; dashed red once off the pie,
+   where dropping it takes it away; its place on the pie, where it will land, is drawn dashed in the highlight) */
+.pt-pie-tile.pt-pie-ghost { position: absolute; z-index: var(--z-pop); pointer-events: none; opacity: 0.9; box-shadow: var(--hud-lift); cursor: grabbing; }
+.pt-pie-tile.pt-pie-ghost.is-out { border-style: dashed; border-color: var(--hud-danger); opacity: 0.6; }
+.pt-pie-tile.is-drop { border-style: dashed; border-color: var(--pie-active); color: var(--pie-active); background: color-mix(in oklch, var(--pie-bg), var(--pie-active) 18%); }
 .pt-pie-btns { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .pt-pie-name { margin: 0; font-weight: var(--weight-semibold); }
 /* the rotation dial: steps between the middle and the inner ring, exact angles past it */

@@ -501,6 +501,8 @@ export function createQuick(h: QuickHost): Quick {
     cycle?: { def: Extract<Fixed, { type: "cycle" }>; first: string };
   } | null = null;
   let held: { id: string; at: number } | null = null;
+  /** While a value is dragged in edit mode: the pie shows it where it would land (`dropAt`, -1 off the pie), its panel left as it is. */
+  let dragging = false, dropAt = -1;
 
   const rootXY = (x: number, y: number): [number, number] => {
     const r = h.root.getBoundingClientRect();
@@ -548,6 +550,8 @@ export function createQuick(h: QuickHost): Quick {
     const cur = h.current(pie.kind);
     const hov = open.hover;
     const inner = g.R - g.area;
+    // (while a value is dragged, the panel beside the pie stays as it is, scrolled where it was)
+    const keepSet = dragging ? el.querySelector<HTMLElement>(".pt-pie-set") : null, keepTop = keepSet?.scrollTop ?? 0;
     el.innerHTML = `<svg class="pt-pie-wheel" viewBox="0 0 ${W * 2} ${W * 2}" aria-hidden="true">
         <circle class="pt-pie-base" cx="${W}" cy="${W}" r="${g.R - g.area / 2}" stroke-width="${g.area + g.border / 2}"></circle>
         <circle class="pt-pie-edge" cx="${W}" cy="${W}" r="${inner}" stroke-width="${g.border}"></circle>
@@ -557,7 +561,7 @@ export function createQuick(h: QuickHost): Quick {
       </svg>
       ${open.items.map((it, i) => {
         const a = ((i * span - 90) * Math.PI) / 180, x = W + g.R * Math.cos(a), y = W + g.R * Math.sin(a);
-        return `<div class="pt-pie-tile${it.value === cur ? " is-current" : ""}${i === hov ? " is-hover" : ""}" data-pie-i="${i}" title="${esc(it.label)}" aria-label="${esc(it.label)}" style="left:${(x - g.iconR).toFixed(1)}px;top:${(y - g.iconR).toFixed(1)}px;width:${g.iconR * 2}px;height:${g.iconR * 2}px">${it.icon ? h.icon(it.icon) : it.swatch ? `<span class="pt-pie-swatch" style="--pt-swatch:${it.swatch}"></span>` : it.pic ? "" : `<span class="pt-pie-text">${abbreviate(it.text ?? it.label, pie).map(esc).join("<br>")}</span>`}</div>`;
+        return `<div class="pt-pie-tile${it.value === cur ? " is-current" : ""}${i === hov ? " is-hover" : ""}${dragging && i === dropAt ? " is-drop" : ""}" data-pie-i="${i}" title="${esc(it.label)}" aria-label="${esc(it.label)}" style="left:${(x - g.iconR).toFixed(1)}px;top:${(y - g.iconR).toFixed(1)}px;width:${g.iconR * 2}px;height:${g.iconR * 2}px">${it.icon ? h.icon(it.icon) : it.swatch ? `<span class="pt-pie-swatch" style="--pt-swatch:${it.swatch}"></span>` : it.pic ? "" : `<span class="pt-pie-text">${abbreviate(it.text ?? it.label, pie).map(esc).join("<br>")}</span>`}</div>`;
       }).join("")}
       ${open.edit
         ? `<button type="button" class="pt-pie-accept" data-pie-accept aria-label="Keep the changes" title="Keep the changes" style="left:${W - g.dead}px;top:${W - g.dead}px;width:${g.dead * 2}px;height:${g.dead * 2}px">${h.icon("check")}</button>`
@@ -573,7 +577,11 @@ export function createQuick(h: QuickHost): Quick {
       const s = Math.round(30 * base() * num("pieScale", 1) * pie.scale) * 2;
       Object.assign(gear.style, { width: `${s}px`, height: `${s}px`, left: `${W * 2 - s}px`, top: `${W * 2 - s}px` });
     }
-    if (open.edit) drawSettings();
+    if (keepSet) {
+      el.append(keepSet);
+      keepSet.scrollTop = keepTop;
+    }
+    if (open.edit && !dragging) drawSettings();
   }
 
   // ---- the highlight under the pointer grows in and fades out over Pie label animation, each value on its own, as the original's
@@ -839,17 +847,28 @@ export function createQuick(h: QuickHost): Quick {
     keepPie();
     closePie();
   }
-  /** Where a value dropped at (x, y) goes in the pie: its place by angle, or -1 outside it (taken away). */
-  function slotAt(x: number, y: number): number {
+  let drag: { value: string; from: number; ghost: HTMLElement; moved: boolean; x0: number; y0: number; orig: string[]; rest: string[] } | null = null;
+  /** Where a dragged value would go: its place among the pie's others with it put in (n + 1 places), -1 off the pie. */
+  function dropSlot(x: number, y: number, n: number): number {
     if (!open) return -1;
-    const r = open.el.getBoundingClientRect(), cx = r.left + open.W, cy = r.top + open.W, d = Math.hypot(x - cx, y - cy);
-    if (d > open.W) return -1;
-    const n = open.pie.values.length;
+    const r = open.el.getBoundingClientRect(), cx = r.left + open.W, cy = r.top + open.W;
+    if (Math.hypot(x - cx, y - cy) > open.W) return -1;
     if (!n) return 0;
     const deg = ((Math.atan2(x - cx, -(y - cy)) * 180) / Math.PI + 360) % 360;
-    return Math.round(deg / (360 / n)) % n;
+    return Math.round(deg / (360 / (n + 1))) % (n + 1);
   }
-  let drag: { value: string; from: number; ghost: HTMLElement; moved: boolean; x0: number; y0: number } | null = null;
+  /** The pie as it would be with the dragged value dropped here: in its place, marked, or (off the pie) taken out, as the drop will leave it. */
+  function dragShow(x: number, y: number): void {
+    if (!drag || !open) return;
+    const fixed = !!open.pie.tag || open.pie.kind === "layer"; // (a tag's or the layers' pie: only moved round, none taken away)
+    const at = dropSlot(x, y, drag.rest.length);
+    const vals = at >= 0 ? [...drag.rest.slice(0, at), drag.value, ...drag.rest.slice(at)] : fixed ? [...drag.orig] : [...drag.rest];
+    drag.ghost.classList.toggle("is-out", at < 0 && drag.from >= 0 && !fixed);
+    if (at === dropAt && vals.join("\n") === open.pie.values.join("\n")) return;
+    dropAt = at >= 0 ? at : fixed ? drag.from : -1;
+    open.pie.values = vals;
+    drawPie();
+  }
   // view-state: (edit mode: buttons, tabs, and the start of a drag of a value)
   h.root.addEventListener("pointerdown", (e) => {
     if (!open) return;
@@ -878,12 +897,16 @@ export function createQuick(h: QuickHost): Quick {
     const value = from >= 0 ? open.pie.values[from]! : tile.dataset["pieAdd"]!;
     if (from < 0 && (open.pie.values.includes(value) || open.pie.tag || open.pie.kind === "layer")) return; // (a tag pie's brushes come from the tag)
     const ghost = tile.cloneNode(true) as HTMLElement;
+    ghost.classList.remove("is-current", "is-hover", "is-used");
     ghost.classList.add("pt-pie-ghost");
-    const b = tile.getBoundingClientRect(), [gx, gy] = rootXY(b.left, b.top);
+    // (under the pointer, out of the page's flow, in the pie's own colours, which it leaves behind once outside the pie)
+    const b = tile.getBoundingClientRect(), [gx, gy] = rootXY(b.left, b.top), look = getComputedStyle(open.el);
+    for (const v of ["--pie-bg", "--pie-fg", "--pie-line", "--pie-border", "--pie-active", "--pie-text-scale"]) ghost.style.setProperty(v, look.getPropertyValue(v));
     Object.assign(ghost.style, { left: `${gx}px`, top: `${gy}px`, width: `${b.width}px`, height: `${b.height}px` });
     ghost.hidden = true;
     h.root.append(ghost);
-    drag = { value, from, ghost, moved: false, x0: e.clientX, y0: e.clientY };
+    const orig = [...open.pie.values];
+    drag = { value, from, ghost, moved: false, x0: e.clientX, y0: e.clientY, orig, rest: from >= 0 ? orig.filter((_, i) => i !== from) : orig };
     e.preventDefault();
   });
   let pointerAt: { x: number; y: number } | null = null, moveTimer = 0;
@@ -903,9 +926,13 @@ export function createQuick(h: QuickHost): Quick {
     if (drag) {
       if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
       drag.moved = true;
+      dragging = true;
       drag.ghost.hidden = false;
-      const [gx, gy] = rootXY(e.clientX, e.clientY), w = drag.ghost.offsetWidth;
-      Object.assign(drag.ghost.style, { left: `${gx - w / 2}px`, top: `${gy - w / 2}px` });
+      // (kept inside the view, so a drag near its edge never makes the page longer)
+      const [gx, gy] = rootXY(e.clientX, e.clientY), w = drag.ghost.offsetWidth, R = h.root.getBoundingClientRect();
+      const clamp = (v: number, max: number): number => Math.max(0, Math.min(v, max - w));
+      Object.assign(drag.ghost.style, { left: `${clamp(gx - w / 2, R.width)}px`, top: `${clamp(gy - w / 2, R.height)}px` });
+      dragShow(e.clientX, e.clientY);
       return;
     }
     // (a tracker's axis is picked by the first move past 25 px, each move counted; the rest at most FPS limit times a second, as the
@@ -917,15 +944,27 @@ export function createQuick(h: QuickHost): Quick {
   // view-state: (a dragged value dropped: into its place, or out of the pie)
   document.addEventListener("pointerup", (e) => {
     if (!drag || !open) return;
+    if (drag.moved) dragShow(e.clientX, e.clientY); // (the pie already shows the drop: it stays so)
     const d = drag;
     drag = null;
     d.ghost.remove();
     if (!d.moved) return;
-    const vals = open.pie.values, at = slotAt(e.clientX, e.clientY);
-    if ((open.pie.tag || open.pie.kind === "layer") && at < 0) return drawPie(); // (only moved round: none taken away)
-    if (d.from >= 0) vals.splice(d.from, 1);
-    if (at >= 0) vals.splice(Math.min(at, vals.length), 0, d.value);
+    dragging = false;
+    dropAt = -1;
     drawPie();
+  });
+  // view-state: (a drag cut short by the system: the pie as it was)
+  document.addEventListener("pointercancel", () => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    d.ghost.remove();
+    dragging = false;
+    dropAt = -1;
+    if (open && d.moved) {
+      open.pie.values = d.orig;
+      drawPie();
+    }
   });
   // view-state: (edit mode's fields)
   h.root.addEventListener("input", (e) => {
