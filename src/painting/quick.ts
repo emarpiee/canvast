@@ -715,6 +715,7 @@ export function createQuick(h: QuickHost): Quick {
   }
   function closePie(): void {
     glowStop();
+    dragEnd();
     open?.el.remove();
     open = null;
   }
@@ -857,6 +858,17 @@ export function createQuick(h: QuickHost): Quick {
     const deg = ((Math.atan2(x - cx, -(y - cy)) * 180) / Math.PI + 360) % 360;
     return Math.round(deg / (360 / (n + 1))) % (n + 1);
   }
+  /** A drag let go of: its copy gone, the pie drawn as it is (one left unfinished, as when let go outside the window, ends so too). */
+  function dragEnd(): boolean {
+    if (!drag) return false;
+    const d = drag;
+    drag = null;
+    d.ghost.remove();
+    const was = dragging;
+    dragging = false;
+    dropAt = -1;
+    return d.moved && was;
+  }
   /** The pie as it would be with the dragged value dropped here: in its place, marked, or (off the pie) taken out, as the drop will leave it. */
   function dragShow(x: number, y: number): void {
     if (!drag || !open) return;
@@ -905,6 +917,7 @@ export function createQuick(h: QuickHost): Quick {
     Object.assign(ghost.style, { left: `${gx}px`, top: `${gy}px`, width: `${b.width}px`, height: `${b.height}px` });
     ghost.hidden = true;
     h.root.append(ghost);
+    dragEnd();
     const orig = [...open.pie.values];
     drag = { value, from, ghost, moved: false, x0: e.clientX, y0: e.clientY, orig, rest: from >= 0 ? orig.filter((_, i) => i !== from) : orig };
     e.preventDefault();
@@ -923,6 +936,11 @@ export function createQuick(h: QuickHost): Quick {
   }
   // view-state: (a value dragged in edit mode follows the pointer)
   document.addEventListener("pointermove", (e) => {
+    if (drag && drag.moved && e.buttons === 0) {
+      // (let go where no release was heard, as outside the window: dropped where it was last shown, the pointer's way back not counted)
+      if (dragEnd() && open) drawPie();
+      return;
+    }
     if (drag) {
       if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
       drag.moved = true;
@@ -945,24 +963,14 @@ export function createQuick(h: QuickHost): Quick {
   document.addEventListener("pointerup", (e) => {
     if (!drag || !open) return;
     if (drag.moved) dragShow(e.clientX, e.clientY); // (the pie already shows the drop: it stays so)
-    const d = drag;
-    drag = null;
-    d.ghost.remove();
-    if (!d.moved) return;
-    dragging = false;
-    dropAt = -1;
-    drawPie();
+    if (dragEnd()) drawPie();
   });
   // view-state: (a drag cut short by the system: the pie as it was)
   document.addEventListener("pointercancel", () => {
     if (!drag) return;
-    const d = drag;
-    drag = null;
-    d.ghost.remove();
-    dragging = false;
-    dropAt = -1;
-    if (open && d.moved) {
-      open.pie.values = d.orig;
+    const orig = drag.orig;
+    if (dragEnd() && open) {
+      open.pie.values = orig;
       drawPie();
     }
   });
