@@ -376,8 +376,8 @@ input, textarea, [contenteditable="true"] { caret-color: var(--hud-accent); }
    again at `text`, so a page-wide `none` never reached a dialog's words. Only what takes typing or copying can be selected: a text field,
    what is edited in place, a note's words, the Library's file facts (to copy a hash) and what is marked `data-selectable` (SELECTABLE in
    src/ui/selectable.ts says the same; npm run check:selectable refuses any other rule that makes words selectable). */
-:where(*) { -webkit-user-select: none; user-select: none; }
-:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]), textarea, [contenteditable]:not([contenteditable="false"]), .me-preview, .asset-more dd, [data-selectable]), :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="hidden"]), textarea, [contenteditable]:not([contenteditable="false"]), .me-preview, .asset-more dd, [data-selectable]) * { -webkit-user-select: text; user-select: text; }
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable="true"], pre, code, .asset-more dd, [data-selectable] { -webkit-user-select: text; user-select: text; }
 :where(select) { height: var(--field-h); padding-block: 0; max-width: 100%; text-overflow: ellipsis; }
 /* One scrollbar everywhere (src/ui/scrollbars.ts): its room is kept, so nothing moves when it shows; it is out of sight until the pointer is over its area or it
    scrolls, then a thin line in the accent, and it grows and fills when the pointer is on it. A row that scrolls sideways has none (below). In Chromium the standard
