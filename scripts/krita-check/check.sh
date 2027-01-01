@@ -20,7 +20,7 @@ runner() {
   local H; H="$(mktemp -d)"
   # (its own folder for scripts, which its Python looks in)
   mkdir -p "$H/.local/share/krita/pykrita" && cp "$HERE"/*.py "$H/.local/share/krita/pykrita/" && cp "$HERE"/*.py "$APP/usr/share/krita/pykrita/" 2>/dev/null
-  HOME="$H" APPDIR="$APP" PYTHONHOME="$KRITA_PYHOME" PYTHONPATH="$KRITA_PYPATH" timeout 900 env LD_LIBRARY_PATH="$APP/usr/lib:$APP/usr/lib/x86_64-linux-gnu" \
+  HOME="$H" APPDIR="$APP" PYTHONHOME="$KRITA_PYHOME" PYTHONPATH="$KRITA_PYPATH" timeout 300 env LD_LIBRARY_PATH="$APP/usr/lib:$APP/usr/lib/x86_64-linux-gnu" \
     "$APP/usr/bin/kritarunner" -s "$1" -f main "$2" 2>&1 | grep -v -E "^\s*$|krita.db.migration|^krita.general: " | tail -80
 }
 echo "== the original makes its files"
@@ -29,6 +29,9 @@ ls -la "$WORK/made"
 echo "== canvast opens, changes and saves them, and saves its own"
 node "$HERE/canvast-save.mjs" "$WORK/made" "$WORK/all"
 cp "$WORK"/made/k-*.kra "$WORK/all/"
+# (the picture of canvast's file layer where that layer finds it, beside the painting, by its name in the Library)
+cp "$WORK/made/file-layer-picture.png" "$WORK/all/file layer picture.png"
+grep -a -o 'source="[^"]*"' "$WORK"/all/c-every-kind.kra | head -3
 echo "== the original opens each one in its window"
 "$HERE/open-check.sh" "$APP" "$WORK/all"
 echo "== the original describes each one"

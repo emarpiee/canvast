@@ -12,7 +12,9 @@ const dir = resolve(process.argv[2]);
 const read = (f) => (existsSync(join(dir, f)) ? JSON.parse(readFileSync(join(dir, f), "utf8")) : null);
 const warned = (f) => {
   const t = existsSync(join(dir, `${f}.open.txt`)) ? readFileSync(join(dir, `${f}.open.txt`), "utf8") : "";
-  return { checked: t.length > 0, warned: /^window: Krita\s*$/m.test(t), windows: t.trim().split("\n").filter(Boolean) };
+  // (its main window is one; any other is a message: "There were problems opening…", "File not found…")
+  const windows = t.trim().split("\n").filter(Boolean);
+  return { checked: windows.length > 0, warned: windows.length > 1, windows };
 };
 const flat = (nodes, path = "") => nodes.flatMap((n) => [[`${path}${n.name}`, n], ...flat(n.children ?? [], `${path}${n.name}/`)]);
 const PROPS = ["type", "visible", "locked", "alphaLocked", "inheritAlpha", "opacity", "blend", "label", "passThrough"];
@@ -46,7 +48,7 @@ const files = readdirSync(dir).filter((f) => f.endsWith(".kra")).sort();
 for (const f of files) {
   const w = warned(f), d = read(`${f}.json`);
   const row = { file: f, openChecked: w.checked, warned: w.warned, windows: w.windows, opened: !!d && !d.error };
-  if (w.warned) problems.push(`${f}: the original warned when opening it`);
+  if (w.warned) problems.push(`${f}: the original showed a message when opening it (${w.windows.join(", ")})`);
   if (!row.opened) problems.push(`${f}: the original could not open it`);
   // (one of the original's files saved by canvast: against the original's own)
   const m = /^(k-.+)\.(saved|edited)\.kra$/.exec(f);

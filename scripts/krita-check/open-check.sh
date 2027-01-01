@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Each .kra in a folder opened in the original painting app's own window, as a person opens it (on a screen of its own, Xvfb), to see
-# whether it shows its "There were problems opening" window: <file>.open.txt gets the windows it showed (their titles; that window is
-# titled with the app's name alone, the painting's own window with the file's name) and <file>.open.png a picture of the screen.
+# whether it shows its "There were problems opening" window: <file>.open.txt gets the windows it showed (their titles: its main window
+# and that message are both titled with the app's name, so a second window is a message) and <file>.open.png a picture of the screen.
 # Usage: open-check.sh <the app's unpacked AppImage folder> <folder of .kra files>
 set -u
 APP=$1
@@ -12,12 +12,12 @@ for f in "$DIR"/*.kra; do
   export HOME=$(mktemp -d)
   PYTHONHOME="$KRITA_PYHOME" PYTHONPATH="$KRITA_PYPATH" "$APP/AppRun" --nosplash "$f" >"$f.open.log" 2>&1 &
   KPID=$!
-  # (until the painting's window is up, at most 90 s; then a moment for its messages)
-  for i in $(seq 1 90); do
+  # (until its window is up, at most 60 s; then a moment for the painting to load and its messages to show)
+  for i in $(seq 1 60); do
     sleep 1
-    if xwininfo -root -tree 2>/dev/null | grep -qF "$b"; then break; fi
+    if xwininfo -root -children 2>/dev/null | grep -q '"Krita"'; then break; fi
   done
-  sleep 8
+  sleep 12
   # (the windows on the screen, as its top-level windows' titles: xwininfo lists each as  0x… "title": (…))
   : >"$f.open.txt"
   for w in $(xwininfo -root -children 2>/dev/null | grep -oE '^\s+0x[0-9a-f]+ "' | grep -oE '0x[0-9a-f]+'); do
