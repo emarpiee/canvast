@@ -33,14 +33,19 @@ const picDiff = async (a, b, skip) => {
     };
     const [p, q] = [await px(x), await px(y)];
     if (p.w !== q.w || p.h !== q.h) return { size: [p.w, p.h, q.w, q.h] };
-    let n = 0, big = 0;
+    let n = 0, big = 0, at = null;
+    const box = [1e9, 1e9, -1, -1];
     for (let i = 0; i < p.d.length; i += 4) {
       const X = (i / 4) % p.w, Y = Math.floor(i / 4 / p.w);
       if (skip.some(([x0, y0, w, h]) => X >= x0 && X < x0 + w && Y >= y0 && Y < y0 + h)) continue;
       if ([0, 1, 2, 3].some((k) => Math.abs(p.d[i + k] - q.d[i + k]) > 3)) n++;
-      if ([0, 1, 2, 3].some((k) => Math.abs(p.d[i + k] - q.d[i + k]) > 64)) big++;
+      if ([0, 1, 2, 3].some((k) => Math.abs(p.d[i + k] - q.d[i + k]) > 64)) {
+        big++;
+        box[0] = Math.min(box[0], X), box[1] = Math.min(box[1], Y), box[2] = Math.max(box[2], X), box[3] = Math.max(box[3], Y);
+        if (!at) at = [X, Y, [...p.d.slice(i, i + 4)], [...q.d.slice(i, i + 4)]];
+      }
     }
-    return { differ: n, big, of: p.w * p.h };
+    return { differ: n, big, of: p.w * p.h, box: big ? box : null, at };
   }, [x, y, skip]);
 };
 
@@ -123,7 +128,7 @@ for (const f of files) {
 }
 await browser.close();
 const md = ["# The original painting app opening canvast's .kra files", "", "| File | Opened | Warned | What the original reads differently | Merged picture |", "| --- | --- | --- | --- | --- |"];
-for (const r of rows) md.push(`| ${r.file} | ${r.opened ? "yes" : "NO"} | ${!r.openChecked ? "not checked" : r.warned ? "**YES**" : "no"} | ${(r.changes ?? []).concat(r.pixels ?? []).join("<br>") || (r.changes ? "nothing" : "")} | ${r.picture ? (r.picture.size ? `size ${r.picture.size}` : `${r.picture.differ} of ${r.picture.of} px differ (${r.picture.big} by more than a quarter)`) : ""} |`);
+for (const r of rows) md.push(`| ${r.file} | ${r.opened ? "yes" : "NO"} | ${!r.openChecked ? "not checked" : r.warned ? "**YES**" : "no"} | ${(r.changes ?? []).concat(r.pixels ?? []).join("<br>") || (r.changes ? "nothing" : "")} | ${r.picture ? (r.picture.size ? `size ${r.picture.size}` : `${r.picture.differ} of ${r.picture.of} px differ (${r.picture.big} by more than a quarter${r.picture.box ? `, in ${r.picture.box}, first at ${JSON.stringify(r.picture.at)}` : ""})`) : ""} |`);
 for (const r of rows) if (r.reads) md.push("", `${r.file}, as the original reads it: ${r.reads.join("; ")}`);
 for (const r of rows) if (r.shapes) md.push("", `${r.file}, its vector layers' shapes: ${r.shapes.join(" ;; ")}`);
 md.push("", ...problems.map((p) => `- ${p}`));

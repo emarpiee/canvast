@@ -35,6 +35,19 @@ for n in z.namelist():
 echo "== canvast opens, changes and saves them, and saves its own"
 node "$HERE/canvast-save.mjs" "$WORK/made" "$WORK/all"
 cp "$WORK"/made/k-*.kra "$WORK/all/"
+echo "== the fill layer, as the original wrote it and as canvast saved it back"
+for f in "$WORK"/made/k-rgba8-every-kind.kra "$WORK"/all/k-rgba8-every-kind.saved.kra; do
+  python3 -I -c 'import sys, zipfile, re
+z = zipfile.ZipFile(sys.argv[1])
+doc = z.read("maindoc.xml").decode("utf-8", "replace")
+for m in re.finditer(r"<layer [^>]*generatorlayer[^>]*>", doc):
+    print(sys.argv[1].split("/")[-1], m.group(0)[:1500])
+    fn = re.search(r"filename=\"([^\"]*)\"", m.group(0)).group(1)
+    for n in z.namelist():
+        if "/layers/" + fn + "." in n or n.endswith("/layers/" + fn):
+            print(" ", n, z.getinfo(n).file_size)
+            if n.endswith(".filterconfig"): print(z.read(n).decode("utf-8", "replace")[:1500])' "$f"
+done
 echo "== canvast's shape layers, as it wrote them"
 for f in "$WORK"/all/c-vectors.kra "$WORK"/all/c-text.kra "$WORK"/all/c-every-kind.kra; do
   [ -f "$f" ] && python3 -I -c 'import sys, zipfile
