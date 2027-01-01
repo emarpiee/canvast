@@ -4502,6 +4502,26 @@ test.describe("the Painting view", () => {
     const svg = (await file(`${/<IMAGE name="([^"]+)"/.exec((await file("maindoc.xml"))!)![1]}/layers/${shapeFile}.shapelayer/content.svg`))!;
     expect(svg).toContain('viewBox="0 0 40 30"');
     expect(svg).toContain("<path");
+    // (the original's own shape layer, as it writes one (a rectangle moved by a transform, its namespaces and doctype): opened as a vector
+    // layer with the shape, drawn where it was, and saved back as a shape layer)
+    const krita = '<?xml version="1.0" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 20010904//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd">\n<!-- Created using the original -->\n<svg xmlns="http://www.w3.org/2000/svg" \n    xmlns:xlink="http://www.w3.org/1999/xlink"\n    xmlns:krita="http://krita.org/namespaces/svg/krita"\n    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"\n    width="40pt"\n    height="30pt"\n    viewBox="0 0 40 30">\n<defs/>\n<rect id="shape0" transform="translate(5, 5)" fill="#ff8800" stroke="#000000" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2" width="20" height="10"/>\n</svg>\n';
+    const shapesBytes = Buffer.from((await p.evaluate((h) => window.__canvastDebug.originalBytes(h), kh))!);
+    const theirs = deflatedZip(shapesBytes, (n, d) => (n.endsWith(".shapelayer/content.svg") ? Buffer.from(krita) : d));
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
+    await p.getByTestId("assets-import-input").setInputFiles({ name: "their shapes.kra", mimeType: "application/x-krita", buffer: theirs });
+    await expect.poll(() => named("their shapes.kra")).toBeTruthy();
+    await command(p, "go.painting");
+    await command(p, "painting.open", { hash: (await named("their shapes.kra"))! });
+    await expect.poll(async () => (await state(p)).name).toBe("their shapes.kra");
+    const vec = (await state(p)).layers.find((l) => l.kind === "vector") as unknown as { id: string; items: number } | undefined;
+    expect(vec, JSON.stringify((await state(p)).layers.map((l) => [l.name, l.kind]))).toBeTruthy();
+    expect(vec!.items).toBe(1);
+    await command(p, "painting.saveAs", { name: "their shapes again.kra" });
+    await expect.poll(() => named("their shapes again.kra")).toBeTruthy();
+    const againShapes = (await p.evaluate((h) => window.__canvastDebug.paintingFilePart(h, "maindoc.xml"), (await named("their shapes again.kra"))!))!;
+    expect(againShapes).toMatch(/nodetype="shapelayer"/);
+    await command(p, "painting.open", { hash: kh });
+    await expect.poll(async () => (await state(p)).name).toBe("red dot shapes.kra");
     // a file layer in a .kra: the original's file layer, by its file's path from the painting's folder; opened again, the same file
     const png = (await named("red dot.png"))!;
     await command(p, "painting.layerKind", { kind: "file", file: png });
