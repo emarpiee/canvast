@@ -4506,7 +4506,8 @@ test.describe("the Painting view", () => {
     // layer with the shape, drawn where it was, and saved back as a shape layer)
     const krita = '<?xml version="1.0" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 20010904//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd">\n<!-- Created using the original -->\n<svg xmlns="http://www.w3.org/2000/svg" \n    xmlns:xlink="http://www.w3.org/1999/xlink"\n    xmlns:krita="http://krita.org/namespaces/svg/krita"\n    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"\n    width="40pt"\n    height="30pt"\n    viewBox="0 0 40 30">\n<defs/>\n<rect id="shape0" transform="translate(5, 5)" fill="#ff8800" stroke="#000000" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2" width="20" height="10"/>\n</svg>\n';
     const shapesBytes = Buffer.from((await p.evaluate((h) => window.__canvastDebug.originalBytes(h), kh))!);
-    const theirs = deflatedZip(shapesBytes, (n, d) => (n.endsWith(".shapelayer/content.svg") ? Buffer.from(krita) : d));
+    // (and without canvast's own words for its layers, which the original does not write)
+    const theirs = deflatedZip(shapesBytes, (n, d) => (n.endsWith(".shapelayer/content.svg") ? Buffer.from(krita) : n === "maindoc.xml" ? Buffer.from(d.toString().replace(/ canvast-node="[^"]*"/g, "")) : d));
     await p.evaluate(() => window.__canvastDebug.setView("assets"));
     await p.getByTestId("assets-import-input").setInputFiles({ name: "their shapes.kra", mimeType: "application/x-krita", buffer: theirs });
     await expect.poll(() => named("their shapes.kra")).toBeTruthy();
