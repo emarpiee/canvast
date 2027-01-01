@@ -214,7 +214,8 @@ export function readExtra(node: LayerMeta, extra: Record<string, unknown>, own: 
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) node.cloneAt = { x: Math.round(at.x as number), y: Math.round(at.y as number) };
     if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
     if (str(extra["fileSource"], 2000)) node.fileSource = str(extra["fileSource"], 2000)!;
-    if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : "[]"; // (never cut: cut JSON reads as nothing)
+    // (never cut: cut JSON reads as nothing; none in canvast's words keeps what the file's own shapes gave, as the original's shape layer)
+    if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : (node.vector ?? "[]");
   }
   const style = cleanStyle(extra["style"]);
   if (style) node.style = style;
