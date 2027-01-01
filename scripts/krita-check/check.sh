@@ -31,7 +31,9 @@ node "$HERE/canvast-save.mjs" "$WORK/made" "$WORK/all"
 cp "$WORK"/made/k-*.kra "$WORK/all/"
 # (the picture of canvast's file layer where that layer finds it, beside the painting, by its name in the Library)
 # (and the original's own file layer's picture, which its files name by their own path from the painting)
+# (canvast's files are in its Paintings folder and the picture at the Library's top, so theirs is one folder up)
 cp "$WORK/made/file-layer-picture.png" "$WORK/all/file layer picture.png"
+cp "$WORK/made/file-layer-picture.png" "$WORK/file layer picture.png"
 cp "$WORK/made/file-layer-picture.png" "$WORK/all/file-layer-picture.png"
 for f in "$WORK"/all/*.kra; do echo "$(basename "$f"): $(unzip -p "$f" maindoc.xml 2>/dev/null | grep -a -o 'source="[^"]*"' | tr '\n' ' ')"; done
 # (the control: canvast's file with its colour profiles taken out, as canvast wrote them before; the original must warn of it)

@@ -920,9 +920,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     return out;
   }
   const libraryNow = async (): Promise<CatalogEntry[]> => ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).filter((e) => e.present && !e.deletedAt);
-  /** What a .kra saved now needs from the app: vector layers as SVG, and each file layer's path from the painting's folder, as the original keeps it. */
+  /**
+   * What a .kra saved now needs from the app: vector layers as SVG, and each file layer's path from the painting's folder, as the original
+   * keeps it. A painting not in the Library yet goes where its first save files it (Settings › Painting's folder, at the top), so its
+   * paths start from there.
+   */
   async function kraWrite(a: PaintingApp): Promise<{ svg: typeof shapesSvg; source: (file: string) => string | null }> {
-    const paths = await folderPaths(), here = paths.get((await folderOf(a)) ?? "") ?? [], byHash = new Map((await libraryNow()).map((e) => [e.hash, e]));
+    const paths = await folderPaths(), fid = await folderOf(a), byHash = new Map((await libraryNow()).map((e) => [e.hash, e]));
+    const filed = String(settings.get("painting.folder") ?? "").trim();
+    const top = [...paths.values()].find((segs) => segs.length === 1 && segs[0]!.toLowerCase() === filed.toLowerCase());
+    const here = fid ? (paths.get(fid) ?? []) : filed ? (top ?? [filed]) : [];
     return {
       svg: shapesSvg,
       source: (file) => {

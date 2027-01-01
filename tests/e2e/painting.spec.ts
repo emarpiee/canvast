@@ -4512,6 +4512,15 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docClose", { discard: true });
     await command(p, "painting.open", { hash: kra2 });
     await expect.poll(async () => (await state(p)).layers.find((l) => l.kind === "file")).toMatchObject({ file: png });
+    // (a painting never saved: its file layer's path is from the folder its first Save As files it in, so it finds its file again)
+    await command(p, "painting.new", { width: 64, height: 64 });
+    await command(p, "painting.layerKind", { kind: "file", file: png });
+    await command(p, "painting.saveAs", { name: "new with file layer.kra" });
+    await expect.poll(() => named("new with file layer.kra")).toBeTruthy();
+    const kra3 = (await named("new with file layer.kra"))!;
+    await command(p, "painting.docClose", { discard: true });
+    await command(p, "painting.open", { hash: kra3 });
+    await expect.poll(async () => (await state(p)).layers.find((l) => l.kind === "file")).toMatchObject({ file: png });
     // a .kra the original made (its files deflated): changed and saved over, its backup kept, and opened again with the change; one
     // saved by an older canvast, without the colour profiles, gets them back when saved again
     const redDot = Buffer.from((await p.evaluate((h) => window.__canvastDebug.originalBytes(h), (await named("red dot.kra"))!))!);
