@@ -16,6 +16,8 @@ def node_info(n):
     }
     b = n.bounds()
     d["bounds"] = [b.x(), b.y(), b.width(), b.height()]
+    if hasattr(n, "layerStyleToAsl"):
+        d["style"] = len(n.layerStyleToAsl() or "") > 0
     if n.type() == "grouplayer":
         d["passThrough"] = n.passThroughMode()
     if n.type() in ("paintlayer", "transparencymask", "selectionmask", "filtermask") and b.width() > 0 and b.height() > 0:

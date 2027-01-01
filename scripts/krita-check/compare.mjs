@@ -17,7 +17,7 @@ const warned = (f) => {
   return { checked: windows.length > 0, warned: windows.length > 1, windows };
 };
 const flat = (nodes, path = "") => nodes.flatMap((n) => [[`${path}${n.name}`, n], ...flat(n.children ?? [], `${path}${n.name}/`)]);
-const PROPS = ["type", "visible", "locked", "alphaLocked", "inheritAlpha", "opacity", "blend", "label", "passThrough"];
+const PROPS = ["type", "visible", "locked", "alphaLocked", "inheritAlpha", "opacity", "blend", "label", "passThrough", "style"];
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -85,11 +85,14 @@ for (const f of files) {
       row.picture = m[2] === "saved" ? await picDiff(`${m[1]}.kra.png`, `${f}.png`, [[2, 2, 6, 6]]) : null;
     }
   }
+  // (canvast's own files: what the original reads in them, each node's kind and name, a style where it sees one)
+  if (f.startsWith("c-") && d && !d.error) row.reads = flat(d.nodes).map(([name, n]) => `${name} (${n.type}${n.style ? ", styled" : ""}${n.visible ? "" : ", hidden"})`);
   rows.push(row);
 }
 await browser.close();
 const md = ["# The original painting app opening canvast's .kra files", "", "| File | Opened | Warned | What the original reads differently | Merged picture |", "| --- | --- | --- | --- | --- |"];
 for (const r of rows) md.push(`| ${r.file} | ${r.opened ? "yes" : "NO"} | ${!r.openChecked ? "not checked" : r.warned ? "**YES**" : "no"} | ${(r.changes ?? []).concat(r.pixels ?? []).join("<br>") || (r.changes ? "nothing" : "")} | ${r.picture ? (r.picture.size ? `size ${r.picture.size}` : `${r.picture.differ} of ${r.picture.of} px differ`) : ""} |`);
+for (const r of rows) if (r.reads) md.push("", `${r.file}, as the original reads it: ${r.reads.join("; ")}`);
 md.push("", ...problems.map((p) => `- ${p}`));
 writeFileSync(join(dir, "report.md"), md.join("\n") + "\n");
 writeFileSync(join(dir, "report.json"), JSON.stringify(rows, null, 1));
