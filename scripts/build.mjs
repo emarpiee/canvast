@@ -29,6 +29,12 @@ if (spawnSync(process.execPath, [resolve(root, "scripts/check-spacing.mjs")], { 
   console.error("build: stopped, a part has no room to breathe (above). The rule: CLAUDE.md, UI rules, Spacing follows Density.");
   process.exit(1);
 }
+// The interface's words are not text to select, only text fields and editors are (scripts/check-selectable.mjs, ADR 0214; every test's
+// guard and tests/e2e/selectable.spec.ts look at what is drawn).
+if (spawnSync(process.execPath, [resolve(root, "scripts/check-selectable.mjs")], { cwd: root, stdio: "inherit" }).status !== 0) {
+  console.error("build stopped: words of the interface can be selected by mistake (above).");
+  process.exit(1);
+}
 // One shared component per thing, and the app's own colour picker, never the browser's (scripts/check-components.mjs).
 if (spawnSync(process.execPath, [resolve(root, "scripts/check-components.mjs")], { cwd: root, stdio: "ignore" }).status !== 0) {
   spawnSync(process.execPath, [resolve(root, "scripts/check-components.mjs")], { cwd: root, stdio: "inherit" });

@@ -227,6 +227,7 @@ import { downloadSelection, pickedFiles } from "./download";
 import { mountCommandPalette } from "../ui/command-palette";
 import { commands, pressCommand } from "../commands/registry";
 import { commandGuard, internal } from "../commands/guard";
+import { selectGuard } from "../ui/selectable";
 import { guardStorage } from "../storage/guarded";
 import { REASON } from "../commands/types";
 import type { Options } from "../commands/types";
@@ -372,6 +373,8 @@ async function start(): Promise<void> {
   const debug = location.hash.includes("debug") || settings.get("dev.tools");
   // (the tests' build: every change of the person's data made outside a command is reported, and fails the test: commands/guard.ts)
   if (location.hash.includes("debug")) commandGuard.enable();
+  // (and every selection of the interface's words, or a press where they could be selected: ui/selectable.ts, ADR 0214)
+  if (location.hash.includes("debug")) selectGuard.enable();
   /**
    * A change the bars, chips and panels make to what is selected (an outline, corners, a fill, an adjustment): the command edit.property
    * (ADR 0205), when it is final; a live preview while a value is dragged changes nothing kept. Its options are the change itself, in the page:

@@ -1,4 +1,6 @@
 import { spacingAudit } from "./spacing-audit";
+import { selectableAudit } from "./selectable-audit";
+import { SELECTABLE } from "../../src/ui/selectable";
 import { expect, test as base } from "@playwright/test";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -157,6 +159,11 @@ export const test = base.extend<{ app: App }>({
     // Every change of the person's data is a command's (ADR 0205): the app reports one made while no command ran (src/commands/guard.ts).
     const outside = consoleErrors.filter((e) => e.startsWith("An edit outside a command"));
     expect(outside, "every change is made by a command (ADR 0205): run one from the key, button or gesture that made it").toEqual([]);
+    // The interface's words are not text to select (ADR 0214): the app reports a selection of them and a press where they could be selected
+    // (src/ui/selectable.ts), and what is shown when the test ends is looked at too (selectable-audit.ts). Text fields and editors are not.
+    const selected = consoleErrors.filter((e) => e.startsWith("Interface text can be selected"));
+    const shownAtEnd = page.isClosed() ? [] : await selectableProblems(page, "when the test ended").catch(() => [] as string[]);
+    expect([...selected, ...shownAtEnd], "the interface's words are not text to select (ADR 0214): only text fields and editors are (src/ui/selectable.ts)").toEqual([]);
   },
 });
 
@@ -490,6 +497,11 @@ export async function outOfView(p: Page): Promise<string[]> {
 /** The spacing audit (tests/e2e/spacing-audit.ts): room between, inside and around every part shown, by the Density's spacing. */
 export function spacingProblems(page: Page, where: string): Promise<string[]> {
   return page.evaluate(spacingAudit, where);
+}
+
+/** The parts shown whose words could be selected by mistake (ADR 0214, selectable-audit.ts): none but text fields and editors. */
+export function selectableProblems(page: Page, where: string): Promise<string[]> {
+  return page.evaluate(selectableAudit, { where, selectable: SELECTABLE });
 }
 
 export async function floatingProblems(page: Page): Promise<string[]> {
