@@ -163,7 +163,7 @@ const items = [
   item(5, { kind: "text", name: "Text", ax: "20p0", ay: "110p0", md: "Hello text", w: 160, size: 24, color: "#000000" }),
 ];
 const vl = (await state()).layers.find((l) => l.kind === "vector");
-await run("painting.vectorItems", { layer: vl.id, items: JSON.stringify(items) });
+await run("painting.vectorItems", { layer: vl.id, items });
 console.log("canvast's vector layer:", JSON.stringify((await state()).layers.filter((l) => l.kind === "vector").map((l) => [l.name, l.items])));
 await run("painting.saveAs", { name: "c-vectors.kra" });
 await keep("c-vectors.kra", "c-vectors.kra");
