@@ -28,7 +28,10 @@ runner make_files "$WORK/made"
 ls -la "$WORK/made"
 echo "== the original's shape layer, as it wrote it"
 unzip -l "$WORK/made/k-rgba8-every-kind.kra" | grep -i shapelayer
-for p in $(unzip -Z1 "$WORK/made/k-rgba8-every-kind.kra" | grep -i "shapelayer/content.svg"); do unzip -p "$WORK/made/k-rgba8-every-kind.kra" "$p" | head -c 3000; echo; done
+python3 -I -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+for n in z.namelist():
+    if n.endswith("shapelayer/content.svg"): print(n); print(z.read(n).decode("utf-8", "replace")[:4000])' "$WORK/made/k-rgba8-every-kind.kra"
 echo "== canvast opens, changes and saves them, and saves its own"
 node "$HERE/canvast-save.mjs" "$WORK/made" "$WORK/all"
 cp "$WORK"/made/k-*.kra "$WORK/all/"

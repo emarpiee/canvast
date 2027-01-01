@@ -58,7 +58,7 @@ for (const f of readdirSync(inDir).filter((f) => /^k-.*\.kra$/.test(f)).sort()) 
     const hash = await bring(f, readFileSync(join(inDir, f)));
     await openIt(hash, f);
     const s = await state();
-    console.log(f, "opens as:", JSON.stringify(s.layers.map((l) => [l.name, l.kind, l.masks?.map((m) => m.mask)])));
+    console.log(f, "opens as:", JSON.stringify(s.layers.map((l) => [l.name, l.kind, l.masks?.map((m) => m.mask), ...(l.kind === "vector" ? [`${l.items} items`] : [])])));
     const paint = s.layers.find((l) => l.kind === "paint" && !l.locked && l.visible);
     await paintOn(paint.id, 2, 2, 6, 6, "#ff00ff");
     await run("painting.save");

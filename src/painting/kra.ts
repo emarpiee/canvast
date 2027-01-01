@@ -734,7 +734,14 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       // (its shape layer, an SVG over the whole image, opens as a vector layer of its shapes; one holding text or a picture, which the shapes
       // reader leaves out, or what cannot be read so, as a paint layer of its picture, so nothing in it is lost)
       const svg = await (await get(`${name}/layers/${a["filename"] ?? ""}.shapelayer/content.svg`))?.text();
-      const items = svg && host.vector && !/<(text|image|foreignObject)\b/i.test(svg) ? host.vector(svg, W, H) : null;
+      const read = svg && host.vector && !/<(text|image|foreignObject)\b/i.test(svg) ? host.vector(svg, W, H) : null;
+      // (shapes the reader found none of, in an SVG that draws something, are taken as its picture: nothing in it is lost)
+      let items = read;
+      try {
+        if (read && !(JSON.parse(read) as unknown[]).length && /<(path|rect|circle|ellipse|line|polyline|polygon|use)\b/i.test(svg!)) items = null;
+      } catch {
+        items = null;
+      }
       if (items) node = { id: own(a["canvast-id"], "l"), kind: "vector", ...base, vector: items };
       else {
         node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
