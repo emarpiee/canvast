@@ -704,6 +704,11 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 - Krita's six default gamut masks (`gamutmasks/*.kgm` from Krita's `krita/data/gamutmasks`) are carried in `src/painting/default-brushes.bundle`, unchanged, under the GNU General Public License as Krita's other data, like canvast itself.
 - Krita's name is used only to say where the Painting view comes from; canvast is not made or endorsed by the Krita project or the KDE community.
 
+## sRGB colour profile (sRGB-elle-V2-srgbtrc.icc)
+
+- `src/painting/kra-profile.ts`, carried in the built file: the ICC profile `sRGB-elle-V2-srgbtrc.icc` (sRGB primaries and tone curve, ICC version 2), unchanged, as Krita ships it in `krita/data/profiles/elles-icc-profiles`. canvast writes it into the `.kra` files it saves, as the colour profile of the image and of each paint layer, so Krita opens them without a warning.
+- Licence: Creative Commons Attribution-ShareAlike 3.0 Unported (https://creativecommons.org/licenses/by-sa/3.0/legalcode). Copyright 2015, Elle Stone (ninedegreesbelow.com). The profile is a separate data file carried beside canvast's code, under its own licence; the profile-making code it comes from is under the GNU GPL version 2 or later.
+
 ## Krita's default brush presets
 
 - `src/painting/default-brushes.bundle`, carried in the built file: 82 brush presets and the 26 brush tips they use, taken from Krita's `Krita_4_Default_Resources.bundle` (its settings unchanged, each preset's picture made 96 px by `scripts/painting/default-brushes.mjs`).

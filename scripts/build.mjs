@@ -109,6 +109,7 @@ const notices =
   `pdf.js (pdfjs-dist ${pdfjs.version}, draws PDFs), Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0\n\n` +
   `three.js (three ${threejs.version}, draws 3D models)\n${await licence("three/LICENSE")}\n\n` +
   `The Painting view is based on Krita (krita.org), free software under the GNU General Public License (version 2 or later for most of its code, version 3 or later as a whole), copyright the Krita developers and contributors; canvast is under the GNU GPL version 3 or later. Its default brushes are 82 presets and 26 tips of Krita's Krita_4_Default_Resources bundle, CC0 1.0 (public domain), by David Revoy (Deevad) with derivations of the brushes of Ramon Miranda, Razvanc, Radian, Wolthera, Storm, Scottyp and others.\n` +
+  `The sRGB colour profile written into .kra files, sRGB-elle-V2-srgbtrc.icc (unmodified), copyright 2015 Elle Stone (ninedegreesbelow.com), is licensed under a Creative Commons Attribution-ShareAlike 3.0 Unported License: https://creativecommons.org/licenses/by-sa/3.0/legalcode\n` +
   `-->\n`;
 const html = template
   .replaceAll("__CANVAST_VERSION__", pkg.version)
