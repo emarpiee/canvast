@@ -17,7 +17,10 @@ echo "== Python of the AppImage: $PYDIR"; ls "$APP/usr/lib" | grep -i -E "python
 export KRITA_PYHOME="$APP/usr" KRITA_PYPATH="$HERE:$PYDIR:$PYDIR/site-packages:$PYDIR/lib-dynload:$APP/usr/lib/krita-python-libs:$APP/usr/share/krita/pykrita"
 # (its script runner, with the AppImage's libraries and Python, a throwaway home each time)
 runner() {
-  HOME="$(mktemp -d)" APPDIR="$APP" PYTHONHOME="$KRITA_PYHOME" PYTHONPATH="$KRITA_PYPATH" timeout 900 env LD_LIBRARY_PATH="$APP/usr/lib:$APP/usr/lib/x86_64-linux-gnu" \
+  local H; H="$(mktemp -d)"
+  # (its own folder for scripts, which its Python looks in)
+  mkdir -p "$H/.local/share/krita/pykrita" && cp "$HERE"/*.py "$H/.local/share/krita/pykrita/" && cp "$HERE"/*.py "$APP/usr/share/krita/pykrita/" 2>/dev/null
+  HOME="$H" APPDIR="$APP" PYTHONHOME="$KRITA_PYHOME" PYTHONPATH="$KRITA_PYPATH" timeout 900 env LD_LIBRARY_PATH="$APP/usr/lib:$APP/usr/lib/x86_64-linux-gnu" \
     "$APP/usr/bin/kritarunner" -s "$1" -f main "$2" 2>&1 | grep -v -E "^\s*$|krita.db.migration|^krita.general: " | tail -80
 }
 echo "== the original makes its files"
