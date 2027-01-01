@@ -704,6 +704,11 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 - Krita's six default gamut masks (`gamutmasks/*.kgm` from Krita's `krita/data/gamutmasks`) are carried in `src/painting/default-brushes.bundle`, unchanged, under the GNU General Public License as Krita's other data, like canvast itself.
 - Krita's name is used only to say where the Painting view comes from; canvast is not made or endorsed by the Krita project or the KDE community.
 
+## Krita's cursors
+
+- `src/painting/cursor-pictures.ts`, carried in the built file: 79 of Krita's cursor pictures (from `krita/data/cursors`, `libs/flake/pics`, `plugins/tools/basictools`, `plugins/tools/selectiontools`, `plugins/tools/tool_crop`, `tool_polygon`, `tool_polyline`, `tool_transform2` and `defaulttool/pics`), made by `scripts/painting/cursor-pictures.mjs`. Changed only in form: the editor's metadata and settings, comments and unused ids taken out, numbers rounded to three decimals, each drawn at the size Krita loads it; the two one-pixel XPM cursors drawn as SVG; some turned at run time, as Krita turns them.
+- Licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), as each file's metadata says, which may be used under the GNU GPL version 3 as CC BY-SA 4.0 allows; the two pixel cursors, with no metadata, under the GNU GPL as Krita's other data. Credits, as the files give them: Wolthera van Hövell tot Westerflier (vectorization of all of them); Tomtomtom (the eraser cursor and the tools' eraser pictures); David Revoy (the round, triangle, view zoom and turn, and colour sampler cursors; the selection tools' add and subtract marks); Deif Lou (the selection tools' symmetric difference and intersect marks); Timothée Giet (the move and mesh cursors); Andrei Rudenko and Timothée Giet (the colour sampler cursors); the crosshair based on GIMP's.
+
 ## Krita's default brush presets
 
 - `src/painting/default-brushes.bundle`, carried in the built file: 82 brush presets and the 26 brush tips they use, taken from Krita's `Krita_4_Default_Resources.bundle` (its settings unchanged, each preset's picture made 96 px by `scripts/painting/default-brushes.mjs`).

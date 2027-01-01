@@ -6687,7 +6687,8 @@ test.describe("the Painting view", () => {
       await hover();
     };
     const is = (want: string): Promise<void> => expect.poll(name).toBe(want);
-    const eraser = (on: boolean): Promise<unknown> => command(p, "painting.eraser", { on });
+    // (the eraser in use, as the original's: the brush's blending erases; Eraser mode itself takes up the brush tool)
+    const eraser = (on: boolean): Promise<unknown> => command(p, "painting.blend", { mode: on ? "erase" : "normal" });
     // the transform tool before there is anything to transform: the pointing hand, as the original's before its stroke begins
     await tool("transform");
     await is("pointer");
@@ -6702,7 +6703,7 @@ test.describe("the Painting view", () => {
     await set("painting.cursorShape", "none");
     await tool("colorize");
     await is("pointer");
-    // the shapes and fills: their own pictures, and their eraser ones while the eraser is on; Bezier curve and Freehand path the arrow
+    // the shapes and fills: their own pictures, and their eraser ones while the brush erases; Bezier curve and Freehand path the arrow
     for (const [t, n] of [["line", "line"], ["rectangle", "rectangle"], ["oval", "ellipse"], ["polygon", "polygon"], ["polyline", "polyline"], ["gradient", "gradient"], ["fill", "fill"]] as const) {
       await tool(t);
       await is(`tool_${n}_cursor`);
