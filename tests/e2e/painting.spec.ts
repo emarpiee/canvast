@@ -6687,8 +6687,14 @@ test.describe("the Painting view", () => {
       await hover();
     };
     const is = (want: string): Promise<void> => expect.poll(name).toBe(want);
-    // (the eraser in use, as the original's: the brush's blending erases; Eraser mode itself takes up the brush tool)
-    const eraser = (on: boolean): Promise<unknown> => command(p, "painting.blend", { mode: on ? "erase" : "normal" });
+    // (the eraser in use, as the original's: the brush erases, as the original's eraser presets do; Eraser mode itself takes up the brush tool)
+    const erasers = (await state(p)).brushes.filter((b: { id: string; name: string }) => /eraser/i.test(b.name));
+    expect(erasers.length).toBeGreaterThan(0);
+    const er = erasers[0] as { id: string };
+    const eraser = async (on: boolean): Promise<void> => {
+      await command(p, "painting.brush", { id: on ? er.id : "round-hard" });
+      if (on) await expect.poll(async () => (await state(p)).brushes.find((b: { id: string; read?: boolean }) => b.id === er.id)?.read !== false).toBe(true);
+    };
     // the transform tool before there is anything to transform: the pointing hand, as the original's before its stroke begins
     await tool("transform");
     await is("pointer");
