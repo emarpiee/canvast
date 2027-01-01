@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.600 — The interface's words can no longer be selected by mistake (2027-01-01)
+
+- **Fixed:** the words of every dialog (the choices of Close with changes, Save or Discard, with the lines under them; titles, questions, help lines) could be painted as a selection by a drag, a triple click or Shift+click across them, in both browsers and the desktop app; so could the help sentences' code words and the zoom readout and save status in Firefox. The interface's words are never selected now; every text field, the words you edit, a note's words and a file's facts in the Library still can be ([The interface](MANUAL.md#the-interface))
+
+### For developers
+
+- src/styles.css: `:where(*) { user-select: none }` on every element (the browsers' own styles start a modal dialog again at `text`: Chromium computes `text`, Firefox `auto` with the words selectable, probe runs 53113839744 and 53113589371), then one rule for `SELECTABLE` and all inside it; `pre`, `code` and tick boxes, radios and other wordless inputs are no longer selectable; `.hud-zoom` and `.hud-save` set none again after `all: unset`; the colour picker sets none on every part (`.cp *`)
+- src/ui/selectable.ts (new): `SELECTABLE` (text fields, `textarea`, `contenteditable`, `.me-preview`, `.asset-more dd`, `[data-selectable]`), `strayWords`, `selectableByMistake` and `selectGuard`, on in `#debug` (src/app/main.ts): it reports a selection of the interface's words and a press where they could be selected
+- scripts/check-selectable.mjs (new, `npm run check:selectable`; run by `npm run build`, `npm run release` and CI): the `:where(*)` rule is there, the selectable rule is `SELECTABLE`, no other rule makes words selectable except six text fields and editors named with why, no `all: unset` without none again, no code sets `user-select`, every `data-selectable` says why
+- tests/e2e/harness.ts: every test fails on the guard's reports and on what is shown when it ends (`selectableProblems`, tests/e2e/selectable-audit.ts, open shadow roots too); tests/e2e/selectable.spec.ts (new, group interface, Chromium and Firefox) opens every part of the app and tries to select its words with the mouse; ADR 0214
+
 ## 1.4.599 — Each painting tool shows its own cursor (2027-01-01)
 
 - **Changed:** in the painting tool, every tool and mode shows the original's own cursor over the painting: each selection tool its own picture (rectangular, elliptical, polygonal, freehand, contiguous, similar colour, Bezier curve, magnetic), with a plus, minus, intersection or symmetric difference mark for the action its keys pick (`Shift`, `Alt`, `Shift`+`Alt`, `Ctrl`+`Alt`; `Ctrl` replaces) or its Action; the Line, Rectangle, Ellipse, Polygon, Polyline, Gradient and Fill tools their own, and their eraser pictures while the brush erases; Enclose and fill its method's; the Zoom tool's lens in or out (`Ctrl` swaps it); the Crop tool's; the Move tool's move cross; the Measure tool's and the multibrush's axes cross; the arrow for the Assistant, Bezier curve and Freehand path tools; the colour sampler's while its keys are held, for the whole picture or the layer; the view's own zoom and turn pictures while `Space` and a key are held; the brush cursor shapes of Settings › Cursor ([Tool cursors](MANUAL.md#the-painting-view))

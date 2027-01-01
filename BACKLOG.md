@@ -4,6 +4,7 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 
 | ID | Item | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |
+| B155 | The interface's words cannot be selected by mistake anywhere (a dialog's choices were painted as a selection by a drag across them), and the build and the tests fail when they can again; text fields and editors stay selectable | high | closed | 1.4.600 (owner report 2027-01-01, with a picture of the Close dialog). ADR 0214: every element none, `check:selectable`, the guard in every test, `selectable.spec.ts` |
 | B152 | In the painting tool, the Fill tool, gradients, shapes and Fill or Stroke Selection paint with the brush's blending mode when it is one beyond the brush bar's list (picked from a pie), as the original does: today they paint with Normal then | medium | open | Found 2026-12-31 while adding every blending mode to the brush (1.4.595) |
 | B153 | Chromium on a slow or high-DPI machine: `painting.spec.ts:1444` (the Edit menu: another program's picture pasted in the middle) passes alone (5 of 5): in a whole run the cut's own copy sometimes lands on the clipboard after the other program's picture, so the cut piece is pasted instead | medium | open | Found 2026-12-31 in whole runs 52835527852 (dpr2) and 52843754571 (cpu) on 1.4.595 |
 | B154 | Desktop: `desktop.spec.ts:916` (a backup exported and imported again) passes alone (3 of 3): in one whole run its zip had no sealed thumbnail | medium | open | Found 2026-12-31 in whole run 52843754571 on 1.4.595 |

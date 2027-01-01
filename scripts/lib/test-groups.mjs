@@ -10,7 +10,7 @@ export const GROUPS = {
   library: ["assets", "organize", "components", "library-folder", "notes", "notes-view", "file-views"],
   storage: ["storage", "archive", "upgrade"],
   desktop: ["desktop"],
-  interface: ["settings", "dock", "a11y", "contrast", "icon-audit", "scrub-audit", "bar-layouts", "commands", "spacing", "small-screen"],
+  interface: ["settings", "dock", "a11y", "contrast", "icon-audit", "scrub-audit", "bar-layouts", "commands", "spacing", "selectable", "small-screen"],
   packages: ["colour-picker", "colour-picker-package", "patterns-package"],
   painting: ["painting"],
   smoke: ["scenarios", "release", "opens"],

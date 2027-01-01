@@ -31,6 +31,8 @@ export const PICKER_CSS = `
 ${themed("light")} { ${LIGHT} color-scheme: light; }
 ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp { --cp-check: conic-gradient(var(--cp-check-a) 25%, var(--cp-check-b) 0 50%, var(--cp-check-a) 0 75%, var(--cp-check-b) 0) 0 0 / 8px 8px; display: flex; flex-direction: column; gap: var(--cp-gap); padding: var(--cp-pad); width: calc(var(--cp-size) + var(--cp-pad) * 2); box-sizing: content-box; color: var(--cp-fg); font: var(--cp-text) / 1.3 var(--cp-font); user-select: none; -webkit-user-select: none; }
+/* (every part, not only the picker: words in a modal dialog start again at text; its number fields stay selectable below) */
+.cp * { user-select: none; -webkit-user-select: none; }
 .cp *, .cp *::before, .cp *::after { box-sizing: border-box; }
 .cp [hidden] { display: none; }
 .cp button, .cp input, .cp select { font: inherit; color: inherit; }
