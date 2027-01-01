@@ -3774,6 +3774,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Dragging out | Not hidden items, which are encrypted: use **Copy file**. At most 1,000 at once |
 | Window frame off | No desktop window menu; the row comes only from the very top edge; while a dialog is open its title does not move the window |
 | Packages | x86_64 and aarch64; only the AppImage updates itself |
+| Wayland | Drawn through X11 (XWayland) when there is one: at a fractional display scale it may look softer ([Desktop command line](#desktop-command-line)) |
 
 #### Desktop limits, in full
 
@@ -3787,6 +3788,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Dragging out of the app | Hidden items cannot be dragged out: their files are encrypted, and a drag cannot stop to ask before a readable copy leaves the app, as **Copy file** does. At most 1,000 items at once. Which programs take the plain drag depends on the program. |
 | Window frame off | No title bar, so the desktop's window menu on it is gone; the row comes only from the very top edge, and the window moves by its row's title: a drag area while the row shows, the row being the page's own element then (in the top layer, a drag area once took the mouse from the whole app on KDE Wayland); in a dialog it has none. On a touch screen, tap the top edge. Its look and feel on a real desktop or Wayland are checked by hand, not by a test. |
 | Packages | Linux only, for x86_64 and aarch64. The `.deb` and `.rpm` are not in a package repository, so the system's updates do not include them; only the AppImage updates itself. The `.deb` and `.rpm` are checked for their contents before a release, not installed on every distribution they name |
+| Display server | On Linux under a Wayland session the app draws through X11 (XWayland) when an X server is there, as the pen of a drawing tablet shows the system's arrow through Wayland itself, without the brush outline or the pick's pipette. At a fractional display scale (125 %, 150 %) an X11 window may look softer, as the desktop scales it; `--ozone-platform=wayland` draws through Wayland ([Desktop command line](#desktop-command-line)) |
 
 #### How firm these limits are
 
@@ -3922,6 +3924,9 @@ Object positions are exact: a coordinate is a dyadic number (an integer mantissa
 | Option | What it does |
 | --- | --- |
 | `--workspace=<folder>` | Open that workspace folder (an empty folder starts a new one), instead of the last one opened |
+| `--ozone-platform=wayland` | On Linux, draw through Wayland itself instead of X11 (the same as setting `CANVAST_DISPLAY=wayland`); `--ozone-platform=x11` draws through X11 |
+
+On Linux under a Wayland session the app draws through X11 (XWayland) when an X server is there, and through Wayland when there is none: through Wayland, a drawing tablet's pen shows the system's arrow over the painting instead of the brush outline and the pick's pipette. To draw through X11 it starts itself again with `--ozone-platform=x11`, so a start under Wayland takes a moment longer; it does not when told which to use, or while a debugger or a test drives it.
 
 Any other option is passed to Electron (for example `--user-data-dir=<folder>` to keep the app's own copy and settings elsewhere).
 

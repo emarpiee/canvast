@@ -8,7 +8,7 @@
  */
 import { COPY_MARK, clipboardEntries, type ClipboardAlso } from "./clipboard-entries";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, screen, session, shell, clipboard, ClipboardItem } from "electron";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID, scrypt } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { lstat, mkdir, open, type FileHandle, readFile, readdir, realpath, rename, rm, rmdir, stat, unlink, utimes, writeFile } from "node:fs/promises";
@@ -33,6 +33,20 @@ import { Readable } from "node:stream";
 import { SHARED, SHARE_CALLS, WRITE_CALLS, installShare, setShareDisk, shareChanged } from "./share-host";
 import { installGuestCalls } from "./guest-window";
 import { watchTree } from "./watch-tree";
+import { displayServer, restartWith } from "./display-server";
+
+// On Linux under Wayland, start again through X11 when an X server is there (the pen's cursor: desktop/display-server.ts). Before
+// anything else, so nothing of this start is left behind.
+{
+  const facts = { argv: process.argv, env: process.env, platform: process.platform, exists: existsSync };
+  const choice = displayServer(facts);
+  if (choice) {
+    // (this process ends here, before the rest of this file runs: a new one, on its own, with the terminal's output)
+    const again = restartWith(choice, facts, process.execPath);
+    spawn(again.execPath, again.args, { detached: true, stdio: "inherit", env: process.env }).unref();
+    process.exit(0);
+  }
+}
 
 const SCHEME = "app";
 const ORIGIN = `${SCHEME}://canvast`;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.598 — A drawing tablet's pen shows the brush outline under Wayland (2027-01-01)
+
+- **Fixed:** in the desktop app on Linux under a Wayland session, a drawing tablet's pen showed the system's arrow over the painting instead of the brush outline, and the arrow instead of the pipette while `Ctrl` picked a colour; the mouse showed both. The app now draws through X11 (XWayland) when an X server is there, where the pen and the mouse share one cursor, and through Wayland when there is none. `--ozone-platform=wayland`, or `CANVAST_DISPLAY=wayland`, draws through Wayland itself ([Desktop command line](MANUAL.md#desktop-command-line))
+
+### For developers
+
+- desktop/display-server.ts (new): `displayServer()` chooses X11 on Linux when the session is Wayland (`WAYLAND_DISPLAY` or `XDG_SESSION_TYPE=wayland`) and `DISPLAY` names an X server (a local one by its socket in `/tmp/.X11-unix/`); never when `--ozone-platform`, `--ozone-platform-hint` or `CANVAST_DISPLAY=wayland` is given, nor when `--remote-debugging-port`, `--remote-debugging-pipe` or `--inspect` is (Playwright's launches). Chromium reads its display server before the main process's code runs, so desktop/main.ts starts the app again (`restartWith`: the same arguments and `--ozone-platform=x11`, through `$APPIMAGE` in an AppImage) and exits before the rest of the file runs. Under Wayland Chromium sets the pen's cursor apart from the mouse's (the tablet protocol) and the page's cursor pictures did not reach it. tests/unit/display-server.test.ts
+
 ## 1.4.597 — Dragging into a pie shows where the value goes (2026-12-31)
 
 - **Changed:** in the painting tool, a value dragged in a pie's edit mode follows the pointer in the pie's colours, and the pie makes room for it and marks where it will land with a dashed ring; a value of the ring dragged off the pie turns dashed red, as letting go there takes it away ([Quick keys](MANUAL.md#quick-keys))
