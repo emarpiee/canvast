@@ -47,6 +47,7 @@ const KNOWN = [
   // codemirror-helix's notice (Helix keys in notes): where its source is, and its licence's own text (MPL 2.0, exhibit A)
   /^https:\/\/gitlab\.com\/_rvidal\/codemirror-helix$/,
   /^http:\/\/mozilla\.org\/MPL\/2\.0\/\.?$/,
+  /^https:\/\/creativecommons\.org\/licenses\/by-sa\/3\.0\/legalcode$/, // the sRGB colour profile's licence, in the notices
   /^https:\/\/(katex\.org\/docs\/supported\.html|www\.mathjax\.org\/|lucide\.dev|tabler\.io\/icons|player\.vimeo\.com\/video\/)$/,
 ];
 for (const m of html.matchAll(/(?:https?|wss?):\/\/[^\s"'`)<>]+/gi)) {
