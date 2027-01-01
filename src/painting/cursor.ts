@@ -4,55 +4,90 @@
  */
 import { edgePath, outline } from "./raster";
 import { autoShape, autoTip, tipPictureOf, type Tip } from "./tip";
+import { CURSOR_PICTURES, type CursorPicture } from "./cursor-pictures";
+
+// The cursor pictures are the original's own (cursor-pictures.ts), each held where the original holds it: its point given, else its middle.
+const sizeCache = new Map<string, [number, number]>();
+const sizeOf = (name: CursorPicture): [number, number] => {
+  let s = sizeCache.get(name);
+  if (!s) {
+    const svg = CURSOR_PICTURES[name];
+    s = [Number(/width="([\d.]+)"/.exec(svg)?.[1] ?? 32), Number(/height="([\d.]+)"/.exec(svg)?.[1] ?? 32)];
+    sizeCache.set(name, s);
+  }
+  return s;
+};
+const css = new Map<string, string>();
+/**
+ * The CSS cursor of one of the original's pictures: `hot` its point (the original's hotspot; none: its middle, as the original's
+ * `width / 2`), `otherwise` what shows where the browser draws no picture, `turn` degrees clockwise (the picture turned round its middle in
+ * a box that holds it, its point that box's middle, as the original's turned pixmaps).
+ */
+export function pictureCursor(name: CursorPicture, hot: readonly [number, number] | null = null, otherwise = "default", turn = 0): string {
+  const deg = Math.round((((turn % 360) + 360) % 360) * 10) / 10;
+  const key = `${name}|${hot?.join(",") ?? ""}|${otherwise}|${deg}`;
+  let v = css.get(key);
+  if (v) return v;
+  const [w, h] = sizeOf(name);
+  let svg: string = CURSOR_PICTURES[name], at: [number, number] = hot ? [hot[0], hot[1]] : [Math.floor(w / 2), Math.floor(h / 2)];
+  if (deg) {
+    const r = (deg * Math.PI) / 180, W = Math.ceil(Math.abs(w * Math.cos(r)) + Math.abs(h * Math.sin(r)) - 1e-9), H = Math.ceil(Math.abs(w * Math.sin(r)) + Math.abs(h * Math.cos(r)) - 1e-9);
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><g transform="translate(${W / 2} ${H / 2}) rotate(${deg}) translate(${-w / 2} ${-h / 2})">${svg}</g></svg>`;
+    at = [Math.floor(W / 2), Math.floor(H / 2)];
+  }
+  v = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}") ${at[0]} ${at[1]}, ${otherwise}`;
+  if (css.size > 256) css.clear(), names.clear();
+  css.set(key, v);
+  names.set(v, deg ? `${name}@${deg}` : name);
+  return v;
+}
+const names = new Map<string, string>();
+/** What a CSS cursor shows, in words (the view's data-cursor, for tests): a picture's name (and its turn after an @), "outline" for the
+ *  brush outline as the pointer's picture, else the cursor's own keyword. */
+export function cursorName(v: string): string {
+  return names.get(v) ?? (/^(url\("data:image\/png|image-set)/.test(v) ? "outline" : v || "crosshair");
+}
 
 /** The cursor icons (their names are Settings' own: No cursor, Tool icon, Arrow … and, for the eraser alone, Eraser). */
 export type CursorIcon = "none" | "tool" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel" | "eraser";
 /** The outline's shapes: none, a circle round the tip, the tip's own shape, or the circle with a mark of the pen's lean. */
 export type OutlineShape = "none" | "circle" | "preview" | "tilt";
-
-// The small icons, drawn here: 31 px with the middle as the point that paints, black with a white inside so they read on any colour.
-const SVG = (body: string, size = 31): string => `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 ${size} ${size}' shape-rendering='crispEdges'>${body}</svg>`;
-const ICON_SVG: Partial<Record<CursorIcon, { svg: string; hot: [number, number] }>> = {
-  circle: { svg: SVG("<rect x='13.5' y='13.5' width='4' height='4' rx='2' fill='none' stroke='black'/><rect x='14.5' y='14.5' width='2' height='2' rx='1' fill='none' stroke='white'/>"), hot: [15, 15] },
-  crosshair: {
-    svg: SVG(
-      ["M15.5 1v10", "M15.5 20v10", "M1 15.5h10", "M20 15.5h10"].map((d) => `<path d='${d}' stroke='black' stroke-width='3'/><path d='${d}' stroke='white'/>`).join("") + "<rect x='15' y='15' width='1' height='1' fill='black'/>",
-    ),
-    hot: [15, 15],
-  },
-  triangleRight: { svg: SVG("<path d='M15.5 15.5v11l3-3h5z' fill='white' stroke='black' stroke-linejoin='miter'/>"), hot: [15, 15] },
-  triangleLeft: { svg: SVG("<path d='M15.5 15.5v11l-3-3h-5z' fill='white' stroke='black' stroke-linejoin='miter'/>"), hot: [15, 15] },
-  blackPixel: { svg: SVG("<rect x='14' y='14' width='3' height='3' fill='black'/>"), hot: [15, 15] },
-  whitePixel: { svg: SVG("<rect x='14' y='14' width='3' height='3' fill='white'/>"), hot: [15, 15] },
-  eraser: { svg: SVG("<path d='M2.5 6.5l4-4 10 10-4 4z' fill='white' stroke='black' stroke-linejoin='round'/><path d='M2.5 6.5l4-4 3 3-4 4z' fill='black' stroke='black' stroke-linejoin='round'/>", 32), hot: [2, 2] },
+const ICON_PICTURE: Partial<Record<CursorIcon, [CursorPicture, [number, number] | null]>> = {
+  circle: ["cursor-round", null],
+  crosshair: ["cursor-cross", null],
+  triangleRight: ["cursor-triangle_righthanded", null],
+  triangleLeft: ["cursor-triangle_lefthanded", null],
+  blackPixel: ["cursor-pixel-black", null],
+  whitePixel: ["cursor-pixel-white", null],
+  eraser: ["cursor-eraser", [2, 2]],
 };
 
-/** The CSS cursor for an icon; `tool` is the tool's own cursor (made by the host, as every canvas tool's). */
+/** The CSS cursor for an icon; `tool` is the tool's own cursor. */
 export function cursorCss(icon: CursorIcon, tool: string): string {
   if (icon === "none") return "none";
   if (icon === "arrow") return "default";
   if (icon === "tool") return tool;
-  const s = ICON_SVG[icon];
-  return s ? `url("data:image/svg+xml;utf8,${encodeURIComponent(s.svg)}") ${s.hot[0]} ${s.hot[1]}, crosshair` : "crosshair";
+  const p = ICON_PICTURE[icon];
+  return p ? pictureCursor(p[0], p[1], "crosshair") : "crosshair";
 }
+/** The original's cross (its crossCursor: the measure tool, picking several points, the multibrush's axes). */
+export const crossCursor = (): string => pictureCursor("cursor-cross", null, "crosshair");
+/** The original's move cursor (the Move tool, and what moves the whole of a transform). */
+export const moveCursor = (): string => pictureCursor("move-tool", null, "move");
+/** The original's turn cursor (a transform turned). */
+export const rotateCursor = (): string => pictureCursor("rotate_cursor", null, "grab");
+/** The colour sampler's cursor: from the whole picture or the layer, for the paint colour or the second one (the background). */
+export const samplerCursor = (from: "merged" | "layer", second: boolean): string =>
+  pictureCursor(`color-sampler_${from === "layer" ? "layer" : "image"}_${second ? "background" : "foreground"}`, [8, 23], "crosshair");
 
 /** The view's own modes while a key or a button is held: moving it, zooming it (smoothly or a level at a time), turning it (smoothly or
  *  15 degrees at a time). Each has its own cursor, as the original's: the hand open while only held, closed while it drags. */
 export type ViewMode = "pan" | "zoom" | "zoomStep" | "turn" | "turnStep";
-const BOLD = (d: string): string => `<path d='${d}' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><path d='${d}' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>`;
-const HEAD = (d: string): string => `<path d='${d}' fill='black' stroke='white' stroke-linejoin='round'/>`;
-const VIEW_SVG: Record<Exclude<ViewMode, "pan">, string> = {
-  // (a lens: round to zoom smoothly, a diamond to zoom a level at a time; its handle down to the right)
-  zoom: SVG(`${BOLD("M15.5 15.5l9 9")}<circle cx='11' cy='11' r='7' fill='white' stroke='black' stroke-width='2'/>`, 31),
-  zoomStep: SVG(`${BOLD("M15.5 15.5l9 9")}<path d='M11 3l8 8-8 8-8-8z' fill='white' stroke='black' stroke-width='2' stroke-linejoin='round'/>`, 31),
-  // (two arrows going round: curved to turn smoothly, square-cornered to turn in steps)
-  turn: SVG(`${BOLD("M7 12a9 9 0 0 1 14-6")}${HEAD("M24 3l-1 7-6-3z")}${BOLD("M24 19a9 9 0 0 1-14 6")}${HEAD("M7 28l1-7 6 3z")}`, 31),
-  turnStep: SVG(`${BOLD("M6 13V6h17")}${HEAD("M27 6l-5 4V2z")}${BOLD("M25 18v7H8")}${HEAD("M4 25l5-4v8z")}`, 31),
-};
+const VIEW_PICTURE: Record<Exclude<ViewMode, "pan">, CursorPicture> = { zoom: "zoom_smooth", zoomStep: "zoom_discrete", turn: "rotate_smooth", turnStep: "rotate_discrete" };
 /** The CSS cursor of a view mode; `dragging`: the hand closed. */
 export function viewCursorCss(mode: ViewMode, dragging: boolean): string {
   if (mode === "pan") return dragging ? "grabbing" : "grab";
-  return `url("data:image/svg+xml;utf8,${encodeURIComponent(VIEW_SVG[mode])}") 15 15, ${mode.startsWith("zoom") ? "zoom-in" : "move"}`;
+  return pictureCursor(VIEW_PICTURE[mode], null, mode.startsWith("zoom") ? "zoom-in" : "move");
 }
 
 /** The edges of a tip `w` × `h` px (painting px, centred on 0, before its turn), as lines. */

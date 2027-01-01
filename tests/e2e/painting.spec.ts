@@ -6672,6 +6672,160 @@ test.describe("the Painting view", () => {
     await command(p, "painting.eraser", { on: false });
     await expect.poll(tint).toBe(180);
   });
+  test("each tool's own cursor, as the original's: every tool and the eraser's pictures, each selection action by its keys or its Action, Enclose and fill's methods, the zoom's way, the colour sampler's, the forbidden cursor over a locked layer, and each transform mode's", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const set = (k: string, v: unknown): Promise<void> => p.evaluate(([key, value]) => window.__canvastDebug.setSetting(key as never, value as never), [k, v] as const);
+    const name = (): Promise<string> => p.locator(".pt-surface").evaluate((e) => (e as HTMLElement).dataset["cursor"] ?? "");
+    const at = await screenOf(p, 700, 500);
+    const hover = async (x = at.x, y = at.y): Promise<void> => {
+      await p.mouse.move(x + 2, y);
+      await p.mouse.move(x, y);
+    };
+    const tool = async (t: string): Promise<void> => {
+      await command(p, "painting.tool", { tool: t });
+      await hover();
+    };
+    const is = (want: string): Promise<void> => expect.poll(name).toBe(want);
+    const eraser = (on: boolean): Promise<unknown> => command(p, "painting.eraser", { on });
+    // the transform tool before there is anything to transform: the pointing hand, as the original's before its stroke begins
+    await tool("transform");
+    await is("pointer");
+    // the brushes: the outline alone at first (no cursor icon), the tool icon the original's freehand picture; Colourize on a layer: the hand
+    await tool("brush");
+    await is("outline");
+    await set("painting.cursorShape", "tool");
+    for (const t of ["brush", "dyna", "multibrush"]) {
+      await tool(t);
+      await is("tool_freehand_cursor");
+    }
+    await set("painting.cursorShape", "none");
+    await tool("colorize");
+    await is("pointer");
+    // the shapes and fills: their own pictures, and their eraser ones while the eraser is on; Bezier curve and Freehand path the arrow
+    for (const [t, n] of [["line", "line"], ["rectangle", "rectangle"], ["oval", "ellipse"], ["polygon", "polygon"], ["polyline", "polyline"], ["gradient", "gradient"], ["fill", "fill"]] as const) {
+      await tool(t);
+      await is(`tool_${n}_cursor`);
+      await eraser(true);
+      await hover();
+      await is(`tool_${n}_eraser_cursor`);
+      await eraser(false);
+    }
+    for (const t of ["bezier", "path"]) {
+      await tool(t);
+      await is("default");
+      await eraser(true);
+      await hover();
+      await is("cursor-eraser");
+      await eraser(false);
+    }
+    // Enclose and fill: its method's picture (the selection tools'), its eraser ones; the Brush method, the brush's cursor (none)
+    await command(p, "painting.tool", { tool: "enclose" });
+    for (const [m, n] of [["rect", "rectangular"], ["ellipse", "elliptical"], ["path", "polygonal"], ["lasso", "outline"]] as const) {
+      await command(p, "painting.encloseOptions", { method: m });
+      await hover();
+      await is(`tool_${n}_selection_cursor`);
+      await eraser(true);
+      await hover();
+      await is(`tool_${n}_selection_enclose_eraser_cursor`);
+      await eraser(false);
+    }
+    await command(p, "painting.encloseOptions", { method: "brush" });
+    await hover();
+    await is("none");
+    // the selection tools: each its own picture, with the action its keys pick (Shift adds, Alt takes away, both intersect, Ctrl and
+    // Alt the symmetric difference, Ctrl replaces), else its Action
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    for (const [t, n] of [["rect", "rectangular"], ["ellipse", "elliptical"], ["polygonal", "polygonal"], ["bezierSelect", "polygonal"], ["lasso", "outline"], ["contiguous", "contiguous"], ["similar", "similar"], ["magnetic", "magnetic"]] as const) {
+      await tool(t);
+      await is(`tool_${n}_selection_cursor`);
+      for (const [keys, m] of [[["Shift"], "_add"], [["Alt"], "_sub"], [["Shift", "Alt"], "_inter"], [["Control", "Alt"], "_symdiff"], [["Control"], ""]] as const) {
+        for (const k of keys) await p.keyboard.down(k);
+        await is(`tool_${n}_selection_cursor${m}`);
+        for (const k of [...keys].reverse()) await p.keyboard.up(k);
+        await is(`tool_${n}_selection_cursor`);
+      }
+    }
+    await command(p, "painting.selectAction", { mode: "add" });
+    await hover();
+    await is("tool_magnetic_selection_cursor_add");
+    await command(p, "painting.selectAction", { mode: "replace" });
+    // the view tools: the zoom's lens in, out with Ctrl or when its mode is out; the rest their own
+    await tool("zoom");
+    await is("zoom_in_cursor");
+    await p.keyboard.down("Control");
+    await is("zoom_out_cursor");
+    await p.keyboard.up("Control");
+    await command(p, "painting.zoomMode", { mode: "out" });
+    await hover();
+    await is("zoom_out_cursor");
+    await command(p, "painting.zoomMode", { mode: "in" });
+    for (const [t, n] of [["crop", "tool_crop_cursor"], ["measure", "cursor-cross"], ["assistant", "default"], ["refImages", "default"], ["smartPatch", "none"], ["pan", "grab"], ["move", "move-tool"]] as const) {
+      await tool(t);
+      await is(n);
+    }
+    // the colour sampler's keys held with a paint tool: its picture, from the whole picture (Ctrl) or the layer (Ctrl and Alt)
+    await tool("brush");
+    await p.keyboard.down("Control");
+    await is("color-sampler_image_foreground");
+    await p.keyboard.down("Alt");
+    await is("color-sampler_layer_foreground");
+    await p.keyboard.up("Alt");
+    await p.keyboard.up("Control");
+    await is("outline");
+    // a locked layer: the forbidden cursor for the tools that paint, move or transform it; the selection tools keep theirs
+    const layer = (await state(p)).active;
+    await command(p, "painting.layerSet", { layer, locked: true });
+    for (const t of ["brush", "line", "fill", "gradient", "enclose", "move", "transform"]) {
+      await tool(t);
+      await is("not-allowed");
+    }
+    await tool("rect");
+    await is("tool_rectangular_selection_cursor");
+    await command(p, "painting.layerSet", { layer, locked: false });
+    // the transform modes, over a green box at (100, 100) to (300, 200): Free moves inside, turns outside, scales on its handles;
+    // Perspective moves inside; Warp moves inside its points' box and turns outside it; Cage the arrow while its points are placed; Liquify none (its circle is the pointer); Mesh over a patch
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 200, h: 100 } });
+    await command(p, "painting.fill", { colour: "#00ff00" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "transform" });
+    const over = async (x: number, y: number): Promise<void> => {
+      const q = await screenOf(p, x, y);
+      await hover(q.x, q.y);
+    };
+    await over(200, 150);
+    await is("move-tool");
+    await over(600, 450);
+    await is("rotate_cursor");
+    await over(300, 150);
+    await is("ew-resize");
+    await over(300, 200);
+    await is("nwse-resize");
+    await over(200, 100);
+    await is("ns-resize");
+    await over(100, 200);
+    await is("nesw-resize");
+    await command(p, "painting.transformOptions", { mode: "perspective" });
+    await over(200, 150);
+    await is("move-tool");
+    await command(p, "painting.transformOptions", { mode: "warp" });
+    await over(150, 125);
+    await is("move-tool");
+    await over(600, 450);
+    await is("rotate_cursor");
+    // (Cage before its points are placed: a click adds one, the arrow)
+    await command(p, "painting.transformOptions", { mode: "cage" });
+    await over(600, 450);
+    await is("default");
+    await command(p, "painting.transformOptions", { mode: "liquify" });
+    await over(200, 150);
+    await is("none");
+    await command(p, "painting.transformOptions", { mode: "mesh" });
+    await over(150, 125);
+    await is("mesh_cursor_locked");
+    await over(600, 450);
+    await is("rotate_cursor");
+  });
   test("Brush Preset History, as the original's: the brushes used last, newest on top, with their pictures; a press picks one; its behaviour (static, to the top, bubble up), forget, clear and how many it keeps", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

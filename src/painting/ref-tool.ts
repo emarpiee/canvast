@@ -7,6 +7,7 @@
  * and slanted just outside a side's middle. The box, its handles and the tag naming what a handle does are canvast's one look (`RefGizmo`). Arrow keys nudge them; while the tool is in use it takes the painting's Select All, Deselect, Cut, Copy, Paste and Delete for the reference images, and Escape lets a drag or the picked go; the right button's menu transforms and orders.
  */
 import type { PaintingAction } from "./actions";
+import { pictureCursor } from "./cursor";
 import type { Painting } from "./engine";
 import type { PaintMenuRow } from "./layers-panel";
 import {
@@ -92,6 +93,8 @@ export function createRefTool(c: RefToolCtx) {
   let hot: Handle | null = null;
   let drag: Drag | null = null;
   let hover: Handle | null = null, hoverInside = false, hoverTurn = false;
+  /** Where the pointer was at the last hover (the painting's px). */
+  let hoverAt0: Pt = [0, 0];
 
   const refs = (): RefImage[] => c.painting()?.refImages ?? [];
   const setPicked = (ids: string[]): void => {
@@ -211,6 +214,7 @@ export function createRefTool(c: RefToolCtx) {
   }
   function hoverAt(e: PointerEvent): void {
     const b = box(), q = c.toPainting(e.clientX, e.clientY);
+    hoverAt0 = q;
     const got = b ? handleAt(b, q, c.toStage) : { handle: null, inside: false };
     const turning = !!b && picked.length > 0 && turnsAt(b, q) && !(got.handle && got.inside);
     // (what the handle under the pointer does, named beside it as on the canvas)
@@ -375,16 +379,53 @@ export function createRefTool(c: RefToolCtx) {
       hoverTurn = false;
       tagText = null;
     },
-    /** The cursor over the box, as the original's: sizing on a handle, turning on the round handle or outside a corner, slanting outside a side. */
+    /** The cursor over the box, as the original's vector tool's: sizing on a handle (the arrow turned with the box, in eighths), the move
+     *  cursor inside, turning outside a corner (its turn picture, turned with the corner), slanting outside a side (its slant picture,
+     *  turned with the side); the arrow elsewhere and while nothing is picked. */
     cursor(): string {
       const b = box();
-      if (hoverTurn && b) return "var(--rotate-cursor)";
-      if (!hover || !b) return "default";
-      const m = boxPoint(b, [0.5, 0.5]), q = boxPoint(b, HANDLE_AT[hover]), s0 = c.toStage(m), s1 = c.toStage(q);
-      let ang = Math.atan2(s1[1] - s0[1], s1[0] - s0[0]);
-      if (!hoverInside) ang += Math.PI / 2;
-      const oct = ((Math.round((ang * 4) / Math.PI) % 4) + 4) % 4;
-      return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][oct]!;
+      if (!b || !picked.length) return "default";
+      const turning = hoverTurn && !(hover && hoverInside);
+      if (!turning && !hover) return hoverInside ? "move" : "default";
+      const S = (f: Pt): Pt => c.toStage(boxPoint(b, f));
+      const unit = (v: Pt): Pt => {
+        const l = Math.hypot(v[0], v[1]) || 1;
+        return [v[0] / l, v[1] / l];
+      };
+      const sub = (p: Pt, q: Pt): Pt => [p[0] - q[0], p[1] - q[1]];
+      const C = S([0.5, 0.5]), TL = S([0, 0]), TR = S([1, 0]), BR = S([1, 1]), BL = S([0, 1]);
+      // (turning with no handle under the pointer: the corner nearest it)
+      let h: Handle = hover ?? "topLeft";
+      if (turning && (!hover || !["topLeft", "topRight", "bottomRight", "bottomLeft"].includes(hover))) {
+        const at = c.toStage(hoverAt0), corners: Array<[Handle, Pt]> = [["topLeft", TL], ["topRight", TR], ["bottomRight", BR], ["bottomLeft", BL]];
+        h = corners.reduce((best, x) => (Math.hypot(x[1][0] - at[0], x[1][1] - at[1]) < Math.hypot(best[1][0] - at[0], best[1][1] - at[1]) ? x : best))[0];
+      }
+      const edge = !hoverInside || turning;
+      // (the original's rotationOfHandle: the handle's direction on the screen, less its own at rest, in degrees from 0 to 360)
+      const corner = (p: Pt, a: Pt, q: Pt): Pt => {
+        const u = unit(sub(p, a)), v = unit(sub(p, q));
+        return [u[0] + v[0], u[1] + v[1]];
+      };
+      const mid = (p: Pt, q: Pt): Pt => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const DIR: Record<Handle, [Pt, number]> = {
+        top: edge ? [sub(TR, TL), 0] : [sub(mid(TL, TR), C), 270],
+        topRight: [corner(TR, TL, BR), 315],
+        right: edge ? [sub(BR, TR), 90] : [sub(mid(TR, BR), C), 0],
+        bottomRight: [corner(BR, BL, TR), 45],
+        bottom: edge ? [sub(BL, BR), 180] : [sub(mid(BL, BR), C), 90],
+        bottomLeft: [corner(BL, BR, TL), 135],
+        left: edge ? [sub(TL, BL), 270] : [sub(mid(TL, BL), C), 180],
+        topLeft: [corner(TL, TR, BL), 225],
+      };
+      const [d, rest] = DIR[h];
+      let ang = (Math.atan2(d[1], d[0]) * 180) / Math.PI - rest;
+      if (ang < 0) ang += 360;
+      const oct = 8 + Math.trunc(8.5 + ang / 45), base = { top: 0, topRight: 1, right: 2, bottomRight: 3, bottom: 4, bottomLeft: 5, left: 6, topLeft: 7 }[h];
+      const i = (base + oct) % 8;
+      const isCorner = h === "topLeft" || h === "topRight" || h === "bottomRight" || h === "bottomLeft";
+      if (!edge) return ["ns-resize", "nesw-resize", "ew-resize", "nwse-resize"][i % 4]!;
+      // (outside a corner: turn; outside a side: slant, as the original's)
+      return isCorner ? pictureCursor("cursor_rotate", null, "grab", ((i + 1) % 8) * 45) : pictureCursor("cursor_shear", null, "move", i * 45);
     },
   };
 }

@@ -22,7 +22,6 @@ import { newObjectId } from "../doc/model";
 import { cleanName, freeNameIn, splitName } from "../doc/file-names";
 import { plural } from "../doc/plural";
 import { ICONS } from "./icons";
-import { toolCursor } from "./tool-cursor";
 import { mountSettings } from "./setting-rows";
 import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
@@ -200,7 +199,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const made = pkg.createPainting({
         runCommand: (a, o) => void commands.press(`painting.${a}`, { ...o }),
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
-        toolCursor: (n) => toolCursor((ICONS as Record<string, string>)[n] ?? ""),
         settingRows: (el, o) => mountSettings(el, { ...o, idPrefix: "pt-n-" }),
         chips: {
           // (the canvas view's chips bar: its look, its groups' names under, over, on hover or hidden as Settings say)

@@ -19,7 +19,8 @@ import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
 import { GlView, channelShow, checkLook } from "./gl-view";
-import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
+import { crossCursor, cursorCss, cursorName, moveCursor, pictureCursor, rotateCursor, samplerCursor, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
+import type { CursorPicture } from "./cursor-pictures";
 import { type Done } from "./ops";
 import { dabHelpers, dabPool } from "./dab-pool";
 import { createQuick, type Quick, type QuickItem, type QuickToggle } from "./quick";
@@ -170,8 +171,6 @@ export interface PaintingHost {
   /** The app's tree: a row's guide lines, and the arrow of a row that folds (or its room). */
   treeGuides(depth: number, last: boolean, conts: readonly boolean[]): string;
   treeSlot(at: { hasKids: boolean; open: boolean }, attrs: string): string;
-  /** The CSS cursor of a tool, by its icon's name, as the app's canvas tools have theirs (the brush's Tool icon cursor). */
-  toolCursor(icon: string): string;
   /**
    * The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Its eyedropper reads the painting through `eye` (where
    * the painting is under the pointer) and keeps its settings there. Gives back a way to show another colour in it, and to draw its
@@ -686,8 +685,7 @@ const TOOL_FAMILIES: ReadonlyArray<{ id: string; name: string; tools: readonly T
   { id: "fills", name: "Fills", tools: ["fill", "enclose"] },
   { id: "selections", name: "Selections", tools: ["lasso", "rect", "ellipse", "polygonal", "contiguous", "similar", "bezierSelect", "magnetic"] },
 ];
-/** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
-const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
+/** The tools that show the brush outline at the pointer (as the original's); Enclose and fill too, with its Brush method (its circle). */
 const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval", "smartPatch", "colorize"]);
 /** The tools that paint freehand strokes with the brush. */
 /** The shape tools that paint their outline with the brush (Shift and a drag before one is begun sizes it). */
@@ -4460,13 +4458,110 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let spaceMode: ViewMode | null = null;
   /** The pen's lean at the pointer, for the tilt outline (a mouse: none). */
   let cursorTilt: [number, number] = [0, 0];
+  /** The modifier keys held now (a key down or up, or a move, tells): the cursors that say what a press would do follow them. */
+  const keysNow = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
+  /** The colour sampler's source while its keys are held (pickHeld). */
+  let pickFrom: "merged" | "layer" = "merged";
+  /** Whether a paint tool may change the active layer, as the original's editable node: it and the groups it is in shown and unlocked
+   *  (the selection's own row: always). A tool that cannot shows the forbidden cursor, as the original's. */
+  const activeEditable = (): boolean => {
+    const p = painting;
+    if (!p || p.onSelection) return true;
+    for (let f = p.find(p.active); f; f = f.parent ? p.find(f.parent.id) : null) if (f.node.locked || !f.node.visible) return false;
+    return true;
+  };
+  /** The tools that show the forbidden cursor over a layer they cannot change (the original's tools that override their cursor then). */
+  const FORBID_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["brush", "multibrush", "dyna", "line", "rectangle", "oval", "polygon", "polyline", "bezier", "path", "gradient", "fill", "enclose", "transform"]);
+  /** Each selection tool's cursor pictures, as the original's: one for the tool, one more for each action but Replace (the action its
+   *  keys pick, or its Action). Bezier curve selection has the polygonal one's, as the original's path selection. */
+  const SELECT_CURSOR: Record<SelectTool, [string, [number, number]]> = { rect: ["rectangular", [6, 6]], ellipse: ["elliptical", [6, 6]], polygonal: ["polygonal", [6, 6]], bezierSelect: ["polygonal", [6, 6]], lasso: ["outline", [5, 5]], contiguous: ["contiguous", [6, 6]], similar: ["similar", [6, 6]], magnetic: ["magnetic", [6, 6]] };
+  const SELECT_SUFFIX: Record<SelectMode, string> = { replace: "", add: "_add", subtract: "_sub", intersect: "_inter", xor: "_symdiff" };
+  const selectCursor = (t: SelectTool): string => {
+    // (while a selection is drawn, the action its press took: the keys no longer change it, as the original's)
+    const drawing = !!figure || !!shape || (t === "magnetic" && !!mag);
+    const [name, hot] = SELECT_CURSOR[t];
+    return pictureCursor(`tool_${name}_selection_cursor${SELECT_SUFFIX[drawing ? selectMode : pressMode(keysNow as MouseEvent)]}` as CursorPicture, hot, "crosshair");
+  };
+  /** A shape or fill tool's own picture, or its eraser one while the eraser is in use, as the original's. */
+  const paintPicture = (name: string): string => pictureCursor(`tool_${name}${erasing() ? "_eraser" : ""}_cursor` as CursorPicture, [6, 6], "crosshair");
+  /** The brush tools' cursor, as Settings › Painting › Cursor sets it (the original's freehand tools'): `own` the tool icon's. */
+  const brushCursor = (own: string, set = cursorSet()): string => {
+    let icon = set.icon;
+    // (the brush with the stabilizer's delay and no cursor: the small round one, so the pointer's real place shows, as the original's)
+    if (icon === "none" && (tool === "brush" || tool === "multibrush") && prefs.smoothing.type === "stabilizer" && prefs.smoothing.delay) icon = "circle";
+    return cursorCss(icon, own);
+  };
+  /** The Move tool has nothing to move here: the forbidden cursor, as the original's (no selection to move, or no unlocked pixels). */
+  const moveBlocked = (): boolean => {
+    const p = painting;
+    if (!p) return true;
+    if (p.onSelection) return !p.selection;
+    const f = p.find(p.active);
+    return !f || (!ops.pixelNodes(p, [f.node]).length && !ops.placedNodes([f.node]).length);
+  };
+  const toolCursorNow = (): string => {
+    if (FORBID_TOOLS.has(tool) && !activeEditable()) return "not-allowed";
+    if (multi.picking) return crossCursor();
+    if (freehand(tool)) {
+      // (Colourize on a layer: the hand, a press makes its mask, as the original's)
+      if (tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize") return "pointer";
+      return outlineCursor ?? brushCursor(pictureCursor("tool_freehand_cursor", [2, 2], "crosshair"));
+    }
+    if ((SELECT_TOOLS as readonly string[]).includes(tool)) return selectCursor(tool as SelectTool);
+    switch (tool) {
+      case "line":
+      case "rectangle":
+      case "polygon":
+      case "polyline":
+      case "gradient":
+      case "fill":
+        return paintPicture(tool);
+      case "oval":
+        return paintPicture("ellipse");
+      // (the Bezier curve and Freehand path tools: the arrow, the eraser's while it erases, as the original's path and pencil tools)
+      case "bezier":
+      case "path":
+        return erasing() ? pictureCursor("cursor-eraser", [2, 2]) : "default";
+      case "enclose": {
+        // (the enclosing method's own, as the original's subtools: the selection tools' pictures, or the brush's cursor)
+        const m = prefs.enclose.method;
+        if (m === "brush") return erasing() ? pictureCursor("cursor-eraser", [2, 2]) : cursorCss(String(host.setting("cursorShape") ?? "none") as CursorIcon, pictureCursor("tool_freehand_cursor", [2, 2], "crosshair"));
+        const [name, hot] = SELECT_CURSOR[m === "rect" ? "rect" : m === "ellipse" ? "ellipse" : m === "path" ? "polygonal" : "lasso"];
+        return pictureCursor(`tool_${name}_selection_${erasing() ? "enclose_eraser_" : ""}cursor` as CursorPicture, hot, "crosshair");
+      }
+      case "zoom": {
+        // (Ctrl alone swaps it, a drag the way it zooms, as the original's)
+        const onlyCtrl = (keysNow.ctrlKey || keysNow.metaKey) && !keysNow.shiftKey && !keysNow.altKey;
+        const out = figure?.kind === "zoom" ? figure.out : (zoomMode === "out") !== onlyCtrl;
+        return pictureCursor(out ? "zoom_out_cursor" : "zoom_in_cursor", [4, 4], out ? "zoom-out" : "zoom-in");
+      }
+      case "crop":
+        return cropCursor();
+      case "transform":
+        return transformCursor();
+      case "move":
+        return moveBlocked() ? "not-allowed" : moveCursor();
+      case "refImages":
+        return refTool.cursor();
+      case "measure":
+        return crossCursor();
+      case "smartPatch":
+        return "none";
+      case "assistant":
+        return "default";
+    }
+    return "";
+  };
   let cursorWas = "";
-  /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
+  /** The cursor over the painting: the view's while a key moves it, the colour sampler's while its keys are held, a guide's or a mirror
+   *  line's under the pointer, else the tool's own (the brush's as set, the same for the mouse and the pen), as the original's. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (pickHeld ? host.toolCursor("pipette") : "") || mirrorAxes.cursor() || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? (outlineCursor ?? cursorCss(cursorSet().icon, host.toolCursor("penBrush"))) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const sampler = sampling ? samplerCursor(sampling.from ?? prefs.sampler.from, !!sampling.second) : pickHeld ? samplerCursor(pickFrom, false) : "";
+    const v = view || sampler || mirrorAxes.cursor() || guidesView.cursor() || toolCursorNow();
     if (v === cursorWas) return;
     cursorWas = v;
+    surface.dataset["cursor"] = cursorName(v);
     if (v) surface.style.setProperty("--pt-cursor", v);
     else surface.style.removeProperty("--pt-cursor");
   };
@@ -4495,8 +4590,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       outA.hidden = outB.hidden = true;
     }
     // (a quick pick held or the keys for it down: the pipette alone, never the brush's outline)
-    if (!cursor || pickHeld || sampling || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
-    const set = cursorSet(), painting_ = !!live, patch = tool === "smartPatch";
+    // (Enclose and fill's Brush method: its brush's circle, as the original's basic brush)
+    const encloseBrush = tool === "enclose" && prefs.enclose.method === "brush";
+    if (!cursor || pickHeld || sampling || !(OUTLINE_TOOLS.has(tool) || encloseBrush) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
+    const set = cursorSet(), painting_ = !!live || !!encBrush, patch = tool === "smartPatch" || encloseBrush;
     // (Smart patch always shows its circle, the brush's size across, as the original's)
     if (!patch && !sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
     // (a stroke waiting its turn: its preview's dab)
@@ -4537,7 +4634,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (hovering with no cursor icon of its own, an outline that fits the system's cursor (128 px at most), its lean not shown: the cursor's
     // picture, made once for this brush, size, turn and view)
     const side = 2 * Math.ceil(reach / dpr) + 2;
-    if (freehand(tool) && !painting_ && !sizing && set.shape !== "tilt" && set.icon === "none" && side * dpr <= 128 && across <= r.width + r.height) {
+    // (over a layer it cannot paint on, the forbidden cursor shows and the outline stays on its sheets)
+    if (freehand(tool) && !painting_ && !sizing && set.shape !== "tilt" && set.icon === "none" && side * dpr <= 128 && across <= r.width + r.height && (tool === "colorize" || activeEditable()) && brushCursor("none", set) === "none") {
       let id = outlineIds.get(edge);
       if (id === undefined) outlineIds.set(edge, (id = ++outlineIdNext));
       const key = JSON.stringify([id, patch ? full : 0, set.shape, set.colour, turn, pose.zoom, pose.angle, pose.mirror, dpr]);
@@ -5450,7 +5548,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   /** The cursor over the rectangle: a resize arrow on a handle, the move cursor inside (as the original's). */
   const CROP_CURSORS: Partial<Record<Handle, string>> = { upperLeft: "nwse-resize", lowerRight: "nwse-resize", lowerLeft: "nesw-resize", upperRight: "nesw-resize", upper: "ns-resize", lower: "ns-resize", left: "ew-resize", right: "ew-resize", inside: "move" };
-  const cropCursor = (): string => CROP_CURSORS[cropDrag?.handle ?? cropHover] ?? (cropHave ? "default" : host.toolCursor("crop"));
+  const cropCursor = (): string => CROP_CURSORS[cropDrag?.handle ?? cropHover] ?? (cropHave ? "default" : pictureCursor("tool_crop_cursor", [6, 6], "crosshair"));
   /** The rectangle on the view, as the original's: outside it darkened, its eight handles, and the decoration's guides inside it. */
   function drawCrop(): void {
     const p = painting;
@@ -6008,36 +6106,50 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ox.stroke(path);
     ox.restore();
   }
-  /** The cursor over the box: what a press would drag (the original's scale cursors by direction, a hand on the pivot). */
+  /** The cursor over the box: what a press would drag, as each of the original's transform modes says. Before a transform is begun, the
+   *  pointing hand (a press begins it). */
   const transformCursor = (): string => {
-    if (tf && liquifying()) return "crosshair";
-    if (tf && meshing()) {
+    if (!tf) return "pointer";
+    // (Liquify: none, its brush's circle is the pointer)
+    if (liquifying()) return "none";
+    if (meshing()) {
       const h = tf.mdrag?.h ?? tf.mhover, k = h?.mode;
       if (k === "split") return h!.seg ? (h!.seg.horiz ? "col-resize" : "row-resize") : h!.ctl && (h!.ctl.r === 0 || h!.ctl.r === meshOf(tf).h - 1) ? "col-resize" : "row-resize";
-      return !k ? "default" : k === "point" || k === "node" || k === "segment" ? "pointer" : k === "multi" ? "crosshair" : k === "move" ? "move" : k === "rotate" ? "var(--rotate-cursor)" : k === "scale" ? "ns-resize" : "grab";
+      // (a node, a handle or a side alone: the free mesh cursor; symmetric, a whole line or a patch: the locked one)
+      if (k === "point" || k === "node" || k === "segment") return pictureCursor("mesh_cursor_free", [5, 5], "pointer");
+      if (k === "pointSym" || k === "nodeLine" || k === "segmentSym" || k === "patch" || k === "patchLocked") return pictureCursor("mesh_cursor_locked", [5, 5], "pointer");
+      return k === "multi" ? crossCursor() : k === "move" ? moveCursor() : k === "rotate" ? rotateCursor() : k === "scale" ? "ns-resize" : "default";
     }
-    if (tf && warping()) {
+    if (warping()) {
       const k = (tf.wdrag?.fn ?? tf.whover)?.kind;
-      return k === "point" ? "pointer" : k === "multi" ? "crosshair" : k === "move" ? "move" : k === "rotate" ? "var(--rotate-cursor)" : k === "scale" ? "ns-resize" : "default";
+      return k === "point" ? "pointer" : k === "multi" ? crossCursor() : k === "move" ? moveCursor() : k === "rotate" ? rotateCursor() : k === "scale" ? "ns-resize" : "default";
     }
-    if (tf && prefs.transformTool.mode === "perspective") {
+    if (prefs.transformTool.mode === "perspective") {
       const ph = tf.pdrag?.fn ?? tf.phover;
-      return !ph ? "default" : ph.kind === "move" ? "move" : "pointer";
+      return !ph ? "default" : ph.kind === "move" ? moveCursor() : "pointer";
     }
-    const h = tf?.drag?.fn ?? tf?.hover ?? null;
-    if (!h) return host.toolCursor("scaling");
-    if (h === "move") return "move";
+    const h = tf.drag?.fn ?? tf.hover ?? null;
+    if (!h) return "default";
+    if (h === "move") return moveCursor();
     if (h === "pivot") return "pointer";
-    // (the turn cursor of every gizmo, the canvas's: never the system's arrow with its mark)
-    if (h === "rotate") return "var(--rotate-cursor)";
-    if (h === "perspective") return "var(--rotate-cursor)";
-    const b = tf!.bounds, c = tfm.mapA(tf!.args, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
-    const at: Record<string, [number, number]> = { top: [0.5, 0], bottom: [0.5, 1], left: [0, 0.5], right: [1, 0.5], topLeft: [0, 0], topRight: [1, 0], bottomLeft: [0, 1], bottomRight: [1, 1], topShear: [0.5, 0], bottomShear: [0.5, 1], leftShear: [0, 0.5], rightShear: [1, 0.5] };
-    const q = tfm.mapA(tf!.args, tfm.handlePoint(b, ...at[h]!));
-    let ang = Math.atan2(q[1] - c[1], q[0] - c[0]);
-    if (h.endsWith("Shear")) ang += Math.PI / 2;
-    const oct = ((Math.round((ang * 4) / Math.PI) % 4) + 4) % 4;
-    return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][oct]!;
+    // (turned in the plane, or about X and Y with Ctrl: the original's turn cursor both)
+    if (h === "rotate" || h === "perspective") return rotateCursor();
+    const b = tf.bounds, pt = (fx: number, fy: number): [number, number] => {
+      const q = matrix().transformPoint(new DOMPoint(...tfm.mapA(tf!.args, tfm.handlePoint(b, fx, fy))));
+      return [q.x, q.y];
+    };
+    if (h.endsWith("Shear")) {
+      // (the slant cursor along the side it slants, turned as the side is on the screen, as the original's)
+      const ends: Record<string, [[number, number], [number, number]]> = { bottomShear: [[0, 1], [1, 1]], rightShear: [[1, 1], [1, 0]], topShear: [[1, 0], [0, 0]], leftShear: [[0, 0], [0, 1]] };
+      const [f0, f1] = ends[h]!, p0 = pt(...f0), p1 = pt(...f1);
+      return pictureCursor("shear_cursor", null, "move", (Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180) / Math.PI);
+    }
+    // (a scale handle: the resize arrow from the box's middle toward it on the screen, in eighths, as the original's)
+    const at: Record<string, [number, number]> = { top: [0.5, 0], bottom: [0.5, 1], left: [0, 0.5], right: [1, 0.5], topLeft: [0, 0], topRight: [1, 0], bottomLeft: [0, 1], bottomRight: [1, 1] };
+    const c = pt(0.5, 0.5), q = pt(...at[h]!);
+    const ang = (Math.atan2(q[1] - c[1], q[0] - c[0]) + 2 * Math.PI) % (2 * Math.PI);
+    const oct = Math.round((ang * 4) / Math.PI) % 8;
+    return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][oct % 4]!;
   };
   /** The Reference Images tool's menu at the pointer, as the original's Reference Image Actions. */
   function refMenu(e: PointerEvent): void {
@@ -6325,9 +6437,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return host.setting("pickLayer") === held ? "layer" : (host.setting("pickMerged") ?? "ctrl") === held ? "merged" : null;
   };
   const notePickKeys = (e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey?: boolean }): void => {
-    const now = !space && !figure && pickFor(e) !== null;
-    if (now === pickHeld) return;
+    const keysWere = `${+keysNow.ctrlKey}${+keysNow.metaKey}${+keysNow.altKey}${+keysNow.shiftKey}`;
+    keysNow.ctrlKey = e.ctrlKey;
+    keysNow.metaKey = !!e.metaKey;
+    keysNow.altKey = e.altKey;
+    keysNow.shiftKey = e.shiftKey;
+    const from = pickFor(e), now = !space && !figure && from !== null;
+    if (now === pickHeld && (!now || from === pickFrom)) {
+      // (the keys changed what a press would do: a selection's action, the zoom's way)
+      if (keysWere !== `${+keysNow.ctrlKey}${+keysNow.metaKey}${+keysNow.altKey}${+keysNow.shiftKey}`) placeCursor();
+      return;
+    }
     pickHeld = now;
+    if (from) pickFrom = from;
     drawOutline(); // (the outline hidden while they are held, back when let go; it places the cursor)
   };
   let space = false;
