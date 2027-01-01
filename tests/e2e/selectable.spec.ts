@@ -94,6 +94,8 @@ async function tour(app: App): Promise<string[]> {
   await app.drag({ x: 500, y: 320 }, { x: 640, y: 440 });
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.selection().length)).toBe(1);
   await look("the canvas, a shape selected");
+  await dialogOf("export.open", "Export…");
+  await dialogOf("macro.edit", "a macro's editor");
   await p.mouse.click(570, 380, { button: "right" });
   await expect(menu(), "the canvas's context menu").toBeVisible();
   await look("the canvas's context menu", menu());
@@ -122,9 +124,7 @@ async function tour(app: App): Promise<string[]> {
   await expect(p.getByTestId("workspace-menu")).toBeVisible();
   await look("the workspace menu", p.getByTestId("workspace-menu"));
   await p.keyboard.press("Escape");
-  // dialogs and panels of the canvas
-  await dialogOf("export.open", "Export…");
-  await dialogOf("macro.edit", "a macro's editor");
+  // panels of the canvas
   for (const panel of ["panel.layers", "panel.bookmarks", "panel.styles"]) {
     await command(p, panel);
     await look(`the canvas, ${panel}`);
