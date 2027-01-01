@@ -9,11 +9,15 @@ WORK=$(realpath -m "$2")
 HERE=$(dirname "$(realpath "$0")")
 mkdir -p "$WORK/made" "$WORK/all"
 # (its script runner, with the AppImage's own libraries and Python, a throwaway home each time)
+# (the AppImage's own start-up hooks give the rest of its set-up: they are read, then the script's folder is added to Python's path)
 runner() {
-  HOME=$(mktemp -d) APPDIR="$APP" LD_LIBRARY_PATH="$APP/usr/lib:$APP/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}" \
-    QT_PLUGIN_PATH="$APP/usr/plugins:$APP/usr/lib/plugins" PYTHONHOME="$APP/usr" PYTHONPATH="$HERE:$(ls -d "$APP"/usr/lib/python3* 2>/dev/null | head -1):$(ls -d "$APP"/usr/lib/krita-python-libs 2>/dev/null | head -1)" \
-    QT_QPA_PLATFORM=offscreen timeout 900 "$APP/usr/bin/kritarunner" -s "$1" -f main "$2"
+  timeout 900 env -i PATH="$PATH" HOME="$(mktemp -d)" DISPLAY="${DISPLAY:-}" bash -c '
+    export APPDIR="$1"; for h in "$APPDIR"/apprun-hooks/*.sh; do [ -f "$h" ] && . "$h"; done
+    export LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+    export PYTHONPATH="$2:${PYTHONPATH:-}" QT_QPA_PLATFORM=offscreen
+    exec "$APPDIR/usr/bin/kritarunner" -s "$3" -f main "$4"' _ "$APP" "$HERE" "$1" "$2" 2>&1 | grep -v "^\s*$" | tail -60
 }
+echo "== the AppImage's hooks"; ls "$APP"; for h in "$APP"/apprun-hooks/*.sh; do echo "--- $h"; cat "$h"; done
 echo "== the original makes its files"
 runner make_files "$WORK/made"
 ls -la "$WORK/made"

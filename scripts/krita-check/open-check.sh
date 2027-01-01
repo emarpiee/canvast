@@ -31,6 +31,7 @@ for f in "$DIR"/*.kra; do
   kill -9 $KPID 2>/dev/null
   pkill -9 -f "usr/bin/krita" 2>/dev/null
   echo "$b: $(tr '\n' '|' <"$f.open.txt")"
+  grep -v "^\s*$" "$f.open.log" | tail -15 | sed 's/^/    /'
 done
 kill $XPID 2>/dev/null
 exit 0
