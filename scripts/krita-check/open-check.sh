@@ -6,14 +6,11 @@
 set -u
 APP=$1
 DIR=$2
-Xvfb :77 -screen 0 1600x1000x24 >/dev/null 2>&1 &
-XPID=$!
-export DISPLAY=:77
-sleep 2
+# (on the screen check.sh started, DISPLAY, with the AppImage's Python: KRITA_PYHOME, KRITA_PYPATH)
 for f in "$DIR"/*.kra; do
   b=$(basename "$f")
   export HOME=$(mktemp -d)
-  "$APP/AppRun" --nosplash "$f" >"$f.open.log" 2>&1 &
+  PYTHONHOME="$KRITA_PYHOME" PYTHONPATH="$KRITA_PYPATH" "$APP/AppRun" --nosplash "$f" >"$f.open.log" 2>&1 &
   KPID=$!
   # (until the painting's window is up, at most 90 s; then a moment for its messages)
   for i in $(seq 1 90); do
@@ -31,7 +28,6 @@ for f in "$DIR"/*.kra; do
   kill -9 $KPID 2>/dev/null
   pkill -9 -f "usr/bin/krita" 2>/dev/null
   echo "$b: $(tr '\n' '|' <"$f.open.txt")"
-  grep -v "^\s*$" "$f.open.log" | tail -15 | sed 's/^/    /'
+  grep -v -E "^\s*$|krita.db.migration" "$f.open.log" | tail -15 | sed 's/^/    /'
 done
-kill $XPID 2>/dev/null
 exit 0
