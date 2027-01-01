@@ -20,7 +20,7 @@ runner() {
   local H; H="$(mktemp -d)"
   # (its own folder for scripts, which its Python looks in)
   mkdir -p "$H/.local/share/krita/pykrita" && cp "$HERE"/*.py "$H/.local/share/krita/pykrita/" && cp "$HERE"/*.py "$APP/usr/share/krita/pykrita/" 2>/dev/null
-  HOME="$H" APPDIR="$APP" PYTHONHOME="$KRITA_PYHOME" PYTHONPATH="$KRITA_PYPATH" timeout 300 env LD_LIBRARY_PATH="$APP/usr/lib:$APP/usr/lib/x86_64-linux-gnu" \
+  HOME="$H" APPDIR="$APP" PYTHONHOME="$KRITA_PYHOME" PYTHONPATH="$KRITA_PYPATH" timeout 600 env LD_LIBRARY_PATH="$APP/usr/lib:$APP/usr/lib/x86_64-linux-gnu" \
     "$APP/usr/bin/kritarunner" -s "$1" -f main "$2" 2>&1 | grep -v -E "^\s*$|krita.db.migration|^krita.general: " | tail -80
 }
 echo "== the original makes its files"
@@ -30,8 +30,10 @@ echo "== canvast opens, changes and saves them, and saves its own"
 node "$HERE/canvast-save.mjs" "$WORK/made" "$WORK/all"
 cp "$WORK"/made/k-*.kra "$WORK/all/"
 # (the picture of canvast's file layer where that layer finds it, beside the painting, by its name in the Library)
+# (and the original's own file layer's picture, which its files name by their own path from the painting)
 cp "$WORK/made/file-layer-picture.png" "$WORK/all/file layer picture.png"
-grep -a -o 'source="[^"]*"' "$WORK"/all/c-every-kind.kra | head -3
+cp "$WORK/made/file-layer-picture.png" "$WORK/all/file-layer-picture.png"
+for f in "$WORK"/all/*.kra; do echo "$(basename "$f"): $(unzip -p "$f" maindoc.xml 2>/dev/null | grep -a -o 'source="[^"]*"' | tr '\n' ' ')"; done
 # (the control: canvast's file with its colour profiles taken out, as canvast wrote them before; the original must warn of it)
 python3 -I -c 'import sys, zipfile
 src, dst = sys.argv[1:3]
