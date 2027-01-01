@@ -64,6 +64,11 @@ for (const f of readdirSync(inDir).filter((f) => /^k-.*\.kra$/.test(f)).sort()) 
     await run("painting.save");
     await saved();
     await keep(f, `${stem}.saved.kra`);
+    // (the vector, gradient and text files: saved over only)
+    if (/vectors|gradient|text/.test(f)) {
+      await run("painting.docClose", { discard: true });
+      continue;
+    }
     // (a new layer painted, one renamed, one deleted, one moved)
     await run("painting.layerNew", { name: "Added in canvast" });
     const added = await layer("Added in canvast");
@@ -169,10 +174,10 @@ await run("painting.saveAs", { name: "c-vectors.kra" });
 await keep("c-vectors.kra", "c-vectors.kra");
 await run("painting.docClose", { discard: true });
 // (the original's vector file opened again after canvast saved it: what canvast reads of it)
-const kv = await hashOf("k-rgba8-vectors.edited.kra");
+const kv = await hashOf("k-rgba8-vectors.kra");
 if (kv) {
-  await openIt(kv, "k-rgba8-vectors.edited.kra");
-  console.log("k-rgba8-vectors.edited.kra opens again as:", JSON.stringify((await state()).layers.map((l) => [l.name, l.kind, ...(l.kind === "vector" ? [`${l.items} items`] : [])])));
+  await openIt(kv, "k-rgba8-vectors.kra");
+  console.log("k-rgba8-vectors.kra (saved over) opens again as:", JSON.stringify((await state()).layers.map((l) => [l.name, l.kind, ...(l.kind === "vector" ? [`${l.items} items`] : [])])));
   await run("painting.docClose", { discard: true });
 }
 // (one saved as .ora first, then as .kra)

@@ -160,18 +160,19 @@ def main(args):
         "Polyline": '<polyline points="120,150 140,190 160,150 180,190" fill="none" stroke="#000000" stroke-width="2"/>',
         "Line": '<line x1="190" y1="140" x2="250" y2="200" stroke="#0000cc" stroke-width="5"/>',
         "Dashed": '<path d="M 10 240 L 120 240" stroke="#000000" stroke-width="3" stroke-dasharray="8,4" fill="none"/>',
-        "Gradient": '<defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect x="140" y="220" width="100" height="25" fill="url(#g1)"/>',
     }
-    allv = doc.createVectorLayer("All shapes")
-    root.addChildNode(allv, None)
-    allv.addShapesFromSvg(head + "".join(kinds.values()) + "</svg>")
     for name, el in kinds.items():
         v = doc.createVectorLayer(name)
-        v.setVisible(False)
         root.addChildNode(v, None)
         v.addShapesFromSvg(head + el + "</svg>")
     print("vector shapes:", [(n.name(), len(n.shapes())) for n in root.childNodes() if n.type() == "vectorlayer"], flush=True)
     save(doc, os.path.join(folder, "k-rgba8-vectors.kra"))
+    # (a gradient fill, in a painting of its own)
+    doc = app.createDocument(SIZE, SIZE, "gradient", "RGBA", "U8", "", 72.0)
+    g = doc.createVectorLayer("Gradient")
+    doc.rootNode().addChildNode(g, None)
+    g.addShapesFromSvg(head + '<defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect x="40" y="100" width="160" height="50" fill="url(#g1)"/></svg>')
+    save(doc, os.path.join(folder, "k-rgba8-gradient.kra"))
     # (text, on a vector layer of its own, in a painting of its own)
     doc = app.createDocument(SIZE, SIZE, "text", "RGBA", "U8", "", 72.0)
     root = doc.rootNode()
