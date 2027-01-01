@@ -35,6 +35,13 @@ for n in z.namelist():
 echo "== canvast opens, changes and saves them, and saves its own"
 node "$HERE/canvast-save.mjs" "$WORK/made" "$WORK/all"
 cp "$WORK"/made/k-*.kra "$WORK/all/"
+echo "== canvast's shape layers, as it wrote them"
+for f in "$WORK"/all/c-vectors.kra "$WORK"/all/c-text.kra "$WORK"/all/c-every-kind.kra; do
+  [ -f "$f" ] && python3 -I -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+for n in z.namelist():
+    if n.endswith("shapelayer/content.svg"): print(sys.argv[1].split("/")[-1], n); print(z.read(n).decode("utf-8", "replace")[:3000])' "$f"
+done
 # (the picture of canvast's file layer where that layer finds it, beside the painting, by its name in the Library)
 # (and the original's own file layer's picture, which its files name by their own path from the painting)
 # (canvast's files are in its Paintings folder and the picture at the Library's top, so theirs is one folder up)

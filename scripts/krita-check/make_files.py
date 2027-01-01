@@ -143,30 +143,34 @@ def main(args):
             rect(doc, node, x, y, w, h, c)
         doc.setColorSpace(model, depth, "")
         save(doc, os.path.join(folder, name + ".kra"))
-    # (vector layers of every kind of shape the original draws, and text, each its own layer too)
-    doc = app.createDocument(SIZE, SIZE, "vectors", "RGBA", "U8", "", 72.0)
-    root = doc.rootNode()
-    paper = doc.createNode("Paper", "paintlayer")
-    rect(doc, paper, 0, 0, SIZE, SIZE, [255, 255, 255, 255])
-    root.addChildNode(paper, None)
+    # (vector layers: every kind of shape the original draws, each in a painting of its own, and all of them on one layer)
     head = '<svg xmlns="http://www.w3.org/2000/svg" width="256pt" height="256pt" viewBox="0 0 256 256">'
     kinds = {
-        "Rectangle": '<rect x="10" y="10" width="60" height="30" fill="#ff8800" stroke="#000000" stroke-width="2"/>',
-        "Rounded rectangle": '<rect x="80" y="10" width="60" height="30" rx="8" ry="8" fill="#0088ff"/>',
-        "Ellipse": '<ellipse cx="190" cy="25" rx="30" ry="15" fill="#00aa44"/>',
-        "Circle": '<circle cx="40" cy="80" r="20" fill="#aa00aa" stroke="#000000" stroke-width="3"/>',
-        "Curve path": '<path d="M 80 100 C 100 50 140 50 160 100 S 220 150 240 100" fill="none" stroke="#cc0000" stroke-width="4"/>',
-        "Polygon": '<polygon points="20,200 60,140 100,200" fill="#ffcc00" stroke="#333333" stroke-width="1"/>',
-        "Polyline": '<polyline points="120,150 140,190 160,150 180,190" fill="none" stroke="#000000" stroke-width="2"/>',
-        "Line": '<line x1="190" y1="140" x2="250" y2="200" stroke="#0000cc" stroke-width="5"/>',
-        "Dashed": '<path d="M 10 240 L 120 240" stroke="#000000" stroke-width="3" stroke-dasharray="8,4" fill="none"/>',
+        "rectangle": '<rect x="10" y="10" width="60" height="30" fill="#ff8800" stroke="#000000" stroke-width="2"/>',
+        "rounded-rectangle": '<rect x="80" y="10" width="60" height="30" rx="8" ry="8" fill="#0088ff"/>',
+        "ellipse": '<ellipse cx="190" cy="25" rx="30" ry="15" fill="#00aa44"/>',
+        "circle": '<circle cx="40" cy="80" r="20" fill="#aa00aa" stroke="#000000" stroke-width="3"/>',
+        "curve": '<path d="M 80 100 C 100 50 140 50 160 100 S 220 150 240 100" fill="none" stroke="#cc0000" stroke-width="4"/>',
+        "polygon": '<polygon points="20,200 60,140 100,200" fill="#ffcc00" stroke="#333333" stroke-width="1"/>',
+        "polyline": '<polyline points="120,150 140,190 160,150 180,190" fill="none" stroke="#000000" stroke-width="2"/>',
+        "line": '<line x1="190" y1="140" x2="250" y2="200" stroke="#0000cc" stroke-width="5"/>',
+        "dashed": '<path d="M 10 240 L 120 240" stroke="#000000" stroke-width="3" stroke-dasharray="8,4" fill="none"/>',
     }
-    for name, el in kinds.items():
-        v = doc.createVectorLayer(name)
-        root.addChildNode(v, None)
-        v.addShapesFromSvg(head + el + "</svg>")
-    print("vector shapes:", [(n.name(), len(n.shapes())) for n in root.childNodes() if n.type() == "vectorlayer"], flush=True)
-    save(doc, os.path.join(folder, "k-rgba8-vectors.kra"))
+    def vector_doc(name, layers):
+        doc = app.createDocument(SIZE, SIZE, name, "RGBA", "U8", "", 72.0)
+        root = doc.rootNode()
+        paper = doc.createNode("Paper", "paintlayer")
+        root.addChildNode(paper, None)
+        rect(doc, paper, 0, 0, SIZE, SIZE, [255, 255, 255, 255])
+        for lname, body in layers:
+            v = doc.createVectorLayer(lname)
+            root.addChildNode(v, None)
+            v.addShapesFromSvg(head + body + "</svg>")
+        print("vector shapes of", name + ":", [(n.name(), [s.type() for s in n.shapes()]) for n in root.childNodes() if n.type() == "vectorlayer"], flush=True)
+        save(doc, os.path.join(folder, "k-rgba8-vectors-" + name + ".kra"))
+    for kind, el in kinds.items():
+        vector_doc(kind, [("Shape", el)])
+    vector_doc("all", [("Shapes", "".join(kinds.values()))])
     # (a gradient fill, in a painting of its own)
     doc = app.createDocument(SIZE, SIZE, "gradient", "RGBA", "U8", "", 72.0)
     g = doc.createVectorLayer("Gradient")

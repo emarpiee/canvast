@@ -79,6 +79,28 @@ for (const f of files) {
         if (n.pixels && a.pixels && n.pixels !== a.pixels) kept.push(`${name}: pixels differ`);
       }
       for (const [name, a] of after) if (![...before.keys()].some((b) => b === name || name.endsWith("Ink renamed") || name.endsWith("Added in canvast"))) changes.push(`${name} (${a.type}): new`);
+      // (vector layers: the shapes the original reads, each one's kind, box (2 pt either way) and look)
+      for (const [name, n] of before) {
+        const a = after.get(name);
+        if (!n.shapes || !a) continue;
+        if (!a.shapes) {
+          changes.push(`${name}: its ${n.shapes.length} shapes are gone (${a.type})`);
+          continue;
+        }
+        if (n.shapes.length !== a.shapes.length) changes.push(`${name}: ${n.shapes.length} shapes → ${a.shapes.length}`);
+        n.shapes.forEach((x, i) => {
+          const y = a.shapes[i];
+          if (!y) return;
+          const what = `${name}: shape ${i + 1}`;
+          if (x.type !== y.type) changes.push(`${what}: kind ${x.type} → ${y.type}`);
+          if (x.box.some((v, k) => Math.abs(v - y.box[k]) > 2)) changes.push(`${what}: box ${x.box} → ${y.box}`);
+          for (const k of new Set([...Object.keys(x.look ?? {}), ...Object.keys(y.look ?? {})])) {
+            const [u, v] = [x.look?.[k], y.look?.[k]];
+            const same = u === v || (u != null && v != null && !Number.isNaN(+u) && Math.abs(+u - +v) < 0.05) || (k !== "gradient" && String(u).toLowerCase() === String(v).toLowerCase());
+            if (!same) changes.push(`${what}: ${k} ${u ?? "none"} → ${v ?? "none"}`);
+          }
+        });
+      }
       row.changes = changes;
       row.pixels = kept;
       // (the merged picture of the file saved over: the same but for the little square painted; the edited one changes on purpose)
@@ -87,7 +109,7 @@ for (const f of files) {
   }
   // (vector layers: each one's shapes as the original reads them, kind and box; text marked)
   if (d && !d.error) {
-    const shapes = flat(d.nodes).filter(([, n]) => n.shapes).map(([name, n]) => `${name}: ${n.shapes.map((x) => `${x.type}${x.text ? " (text)" : ""} ${x.box.join(",")}`).join(" | ") || "no shapes"}`);
+    const shapes = flat(d.nodes).filter(([, n]) => n.shapes).map(([name, n]) => `${name}: ${n.shapes.map((x) => `${x.type}${x.text ? " (text)" : ""} ${x.box.join(",")} ${JSON.stringify(x.look ?? {})}`).join(" | ") || "no shapes"}`);
     if (shapes.length) row.shapes = shapes;
   }
   // (canvast's own files: the original's picture of it against canvast's own)
@@ -100,7 +122,7 @@ await browser.close();
 const md = ["# The original painting app opening canvast's .kra files", "", "| File | Opened | Warned | What the original reads differently | Merged picture |", "| --- | --- | --- | --- | --- |"];
 for (const r of rows) md.push(`| ${r.file} | ${r.opened ? "yes" : "NO"} | ${!r.openChecked ? "not checked" : r.warned ? "**YES**" : "no"} | ${(r.changes ?? []).concat(r.pixels ?? []).join("<br>") || (r.changes ? "nothing" : "")} | ${r.picture ? (r.picture.size ? `size ${r.picture.size}` : `${r.picture.differ} of ${r.picture.of} px differ`) : ""} |`);
 for (const r of rows) if (r.reads) md.push("", `${r.file}, as the original reads it: ${r.reads.join("; ")}`);
-for (const r of rows) if (r.shapes && /vector|text|c-every/.test(r.file)) md.push("", `${r.file}, its vector layers' shapes: ${r.shapes.join(" ;; ")}`);
+for (const r of rows) if (r.shapes) md.push("", `${r.file}, its vector layers' shapes: ${r.shapes.join(" ;; ")}`);
 md.push("", ...problems.map((p) => `- ${p}`));
 writeFileSync(join(dir, "report.md"), md.join("\n") + "\n");
 writeFileSync(join(dir, "report.json"), JSON.stringify(rows, null, 1));

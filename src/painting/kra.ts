@@ -262,7 +262,13 @@ export function shapeLayerSvg(svg: string, w: number, h: number, res: number): s
   const open = /<svg\b[^>]*>/.exec(svg), end = svg.lastIndexOf("</svg>");
   if (!open || end < 0) return null;
   const k = 72 / (res > 0 ? res : 72), pw = +(w * k).toFixed(3), ph = +(h * k).toFixed(3), xlink = /xlink:/.test(svg) ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : "";
-  return `<?xml version="1.0" standalone="no"?>\n<svg xmlns="http://www.w3.org/2000/svg"${xlink} width="${pw}pt" height="${ph}pt" viewBox="0 0 ${pw} ${ph}">\n<g transform="scale(${+k.toFixed(6)})">${svg.slice(open.index + open[0].length, end)}</g>\n</svg>\n`;
+  // (its own units, those of its viewBox, to the painting's pixels: the viewBox over its width and height, the painting's when it gives none)
+  const attr = (n: string): string | undefined => new RegExp(`\\s${n}\\s*=\\s*"([^"]*)"`).exec(open[0])?.[1];
+  const vb = (attr("viewBox") ?? "").trim().split(/[\s,]+/).map(Number), size = (v: string | undefined, d: number): number => (v && /^[\d.]+(px)?$/.test(v.trim()) && +v.replace("px", "") > 0 ? +v.replace("px", "") : d);
+  const [vx, vy, vw, vh] = vb.length === 4 && vb.every(Number.isFinite) && vb[2]! > 0 && vb[3]! > 0 ? vb : [0, 0, 0, 0];
+  const sx = vw ? size(attr("width"), w) / vw : 1, sy = vh ? size(attr("height"), h) / vh : 1;
+  const f = (x: number): number => +x.toFixed(6), m = `matrix(${f(k * sx)} 0 0 ${f(k * sy)} ${f(-k * sx * vx!)} ${f(-k * sy * vy!)})`;
+  return `<?xml version="1.0" standalone="no"?>\n<svg xmlns="http://www.w3.org/2000/svg"${xlink} width="${pw}pt" height="${ph}pt" viewBox="0 0 ${pw} ${ph}">\n<g transform="${m}">${svg.slice(open.index + open[0].length, end)}</g>\n</svg>\n`;
 }
 async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
   const parts: Part[] = [{ name: "mimetype", data: new Blob([KRA_MIME]) }], pixels: Part[] = [];

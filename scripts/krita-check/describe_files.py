@@ -5,6 +5,7 @@
 import hashlib
 import json
 import os
+import re
 from krita import Krita, InfoObject
 
 
@@ -27,7 +28,13 @@ def node_info(n):
         for sh in n.shapes():
             bb = sh.boundingBox()
             svg = sh.toSvg() if hasattr(sh, "toSvg") else ""
-            d["shapes"].append({"type": sh.type(), "text": "<text" in svg, "box": [round(bb.x()), round(bb.y()), round(bb.width()), round(bb.height())]})
+            look = {}
+            for k in ("fill", "stroke", "stroke-width", "stroke-dasharray", "rx"):
+                m = re.search(r'\s' + k + r'="([^"]*)"', svg)
+                if m:
+                    look[k] = m.group(1)
+            look["gradient"] = "Gradient" in svg
+            d["shapes"].append({"type": sh.type(), "name": sh.name(), "text": "<text" in svg, "box": [round(bb.x()), round(bb.y()), round(bb.width()), round(bb.height())], "look": look})
     d["children"] = [node_info(c) for c in n.childNodes()]
     return d
 
