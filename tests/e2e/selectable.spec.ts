@@ -166,8 +166,8 @@ async function tour(app: App): Promise<string[]> {
     for (const [id, what] of [["library.rename", "Rename"], ["library.renameAll", "Rename them"], ["library.organize", "Organize"]] as const) await dialogOf(id, what);
   });
   await part("the notes and the boards", async () => {
-    await command(p, "go.notes");
-    await command(p, "library.newNote");
+    await command(p, "go.library");
+    await command(p, "library.newNote"); // (the Library's New note: it opens in the notes)
     await look("the notes, a new note");
     await command(p, "go.kanban");
     await look("the boards");
