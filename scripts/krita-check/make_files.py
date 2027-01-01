@@ -123,7 +123,14 @@ def save(doc, path):
     doc.refreshProjection()
     doc.waitForDone()
     ok = doc.saveAs(path)
-    print("made", os.path.basename(path), "saved" if ok else "NOT SAVED", flush=True)
+    if not ok:
+        # (once more, after a moment: a painting of many shapes can still be drawing them)
+        import time
+        time.sleep(2)
+        doc.waitForDone()
+        ok = doc.saveAs(path)
+    there = os.path.getsize(path) if os.path.exists(path) else 0
+    print("made", os.path.basename(path), "saved" if ok else "NOT SAVED", there, "bytes", flush=True)
     doc.close()
 
 

@@ -148,24 +148,27 @@ describe("the original's own file: a vector layer as its shape layer", () => {
   it("keeps the shapes, in points over the whole image (300 dpi: 600 px = 144 pt)", async () => {
     const { shapeLayerSvg } = await import("../../src/painting/kra");
     const out = shapeLayerSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" width="600" height="300">\n<path d="M0 0H10"/></svg>', 600, 300, 300)!;
-    expect(out).toContain('width="144pt" height="72pt" viewBox="0 0 144 72"');
-    expect(out).toContain('<g transform="matrix(0.24 0 0 0.24 0 0)">\n<path d="M0 0H10"/></g>');
+    expect(out).toContain('width="144pt" height="72pt" viewBox="0 0 600 300">\n<path d="M0 0H10"/></svg>');
+    // (no group round the shapes: the original would keep one, and each shape would be in it)
+    expect(out).not.toContain("<g");
     expect(out).not.toContain("xlink");
     expect(shapeLayerSvg("not svg", 10, 10, 72)).toBeNull();
   });
   it("in the painting's pixels whatever its own viewBox (the canvas writes 0 0 1000 1000 over a 256 px painting)", async () => {
     const { shapeLayerSvg } = await import("../../src/painting/kra");
-    // (a rectangle at 30,200 px, 60 by 30, as the canvas writes it: 117.188 = 30 × 1000/256)
+    /** Where a point of its own units lands, in points, as the original reads the outer viewBox over the width and height. */
+    const at = (svg: string, u: number, v: number): [number, number] => {
+      const o = /<svg\b[^>]*>/.exec(svg)![0], n = (a: string) => +/([\d.]+)pt/.exec(new RegExp(`${a}="([^"]*)"`).exec(o)![1]!)![1]!;
+      const [x, y, w, h] = /viewBox="([^"]*)"/.exec(o)![1]!.split(" ").map(Number);
+      return [((u - x!) * n("width")) / w!, ((v - y!) * n("height")) / h!];
+    };
+    // (a rectangle at 30,200 px, as the canvas writes it: 117.1875 = 30 × 1000/256; at 72 dpi a pixel is a point)
     const out = shapeLayerSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="256" height="256"><path d="M117.1875 781.25H351.5625"/></svg>', 256, 256, 72)!;
-    const m = /matrix\(([^)]*)\)/.exec(out)![1]!.split(" ").map(Number);
-    expect(m[0]! * 117.1875 + m[4]!).toBeCloseTo(30, 6);
-    expect(m[3]! * 781.25 + m[5]!).toBeCloseTo(200, 6);
-    expect(m[0]! * 351.5625 + m[4]!).toBeCloseTo(90, 6);
+    expect(at(out, 117.1875, 781.25).map((x) => +x.toFixed(6))).toEqual([30, 200]);
+    expect(at(out, 351.5625, 781.25)[0]).toBeCloseTo(90, 6);
     // (a moved viewBox, at 300 dpi: 10 px from its corner is 2.4 pt)
-    const at = shapeLayerSvg('<svg viewBox="-10 -20 200 100" width="100px" height="50px"><path d="M10 20H30"/></svg>', 100, 50, 300)!;
-    const n = /matrix\(([^)]*)\)/.exec(at)![1]!.split(" ").map(Number);
-    expect(n[0]! * 10 + n[4]!).toBeCloseTo(2.4, 6);
-    expect(n[3]! * -20 + n[5]!).toBeCloseTo(0, 6);
+    const moved = shapeLayerSvg('<svg viewBox="-10 -20 200 100" width="100px" height="50px"><path d="M10 20H30"/></svg>', 100, 50, 300)!;
+    expect(at(moved, 10, -20).map((x) => +x.toFixed(6))).toEqual([2.4, 0]);
   });
 });
 

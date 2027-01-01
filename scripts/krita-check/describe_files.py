@@ -21,6 +21,9 @@ def node_info(n):
         d["style"] = len(n.layerStyleToAsl() or "") > 0
     if n.type() == "grouplayer":
         d["passThrough"] = n.passThroughMode()
+    # (what each node draws, whatever its kind: a hash of its projection, to see one that changed)
+    if b.width() > 0 and b.height() > 0 and hasattr(n, "projectionPixelData"):
+        d["drawn"] = hashlib.md5(bytes(n.projectionPixelData(b.x(), b.y(), b.width(), b.height()))).hexdigest()
     if n.type() in ("paintlayer", "transparencymask", "selectionmask", "filtermask") and b.width() > 0 and b.height() > 0:
         d["pixels"] = hashlib.md5(bytes(n.pixelData(b.x(), b.y(), b.width(), b.height()))).hexdigest()
     if n.type() == "vectorlayer":

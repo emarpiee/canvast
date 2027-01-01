@@ -33,13 +33,14 @@ const picDiff = async (a, b, skip) => {
     };
     const [p, q] = [await px(x), await px(y)];
     if (p.w !== q.w || p.h !== q.h) return { size: [p.w, p.h, q.w, q.h] };
-    let n = 0;
+    let n = 0, big = 0;
     for (let i = 0; i < p.d.length; i += 4) {
       const X = (i / 4) % p.w, Y = Math.floor(i / 4 / p.w);
       if (skip.some(([x0, y0, w, h]) => X >= x0 && X < x0 + w && Y >= y0 && Y < y0 + h)) continue;
       if ([0, 1, 2, 3].some((k) => Math.abs(p.d[i + k] - q.d[i + k]) > 3)) n++;
+      if ([0, 1, 2, 3].some((k) => Math.abs(p.d[i + k] - q.d[i + k]) > 64)) big++;
     }
-    return { differ: n, of: p.w * p.h };
+    return { differ: n, big, of: p.w * p.h };
   }, [x, y, skip]);
 };
 
@@ -77,6 +78,8 @@ for (const f of files) {
         if (n.profile !== a.profile) changes.push(`${name}: profile ${n.profile} → ${a.profile}`);
         if (n.model !== a.model || n.depth !== a.depth) changes.push(`${name}: ${n.model} ${n.depth} → ${a.model} ${a.depth}`);
         if (n.pixels && a.pixels && n.pixels !== a.pixels) kept.push(`${name}: pixels differ`);
+        else if (!n.pixels && n.drawn && a.drawn && n.drawn !== a.drawn) kept.push(`${name} (${n.type}): what it draws differs`);
+        if (JSON.stringify(n.bounds) !== JSON.stringify(a.bounds)) kept.push(`${name}: bounds ${n.bounds} → ${a.bounds}`);
       }
       for (const [name, a] of after) if (![...before.keys()].some((b) => b === name || name.endsWith("Ink renamed") || name.endsWith("Added in canvast"))) changes.push(`${name} (${a.type}): new`);
       // (vector layers: the shapes the original reads, each one's kind, box (2 pt either way) and look)
@@ -120,7 +123,7 @@ for (const f of files) {
 }
 await browser.close();
 const md = ["# The original painting app opening canvast's .kra files", "", "| File | Opened | Warned | What the original reads differently | Merged picture |", "| --- | --- | --- | --- | --- |"];
-for (const r of rows) md.push(`| ${r.file} | ${r.opened ? "yes" : "NO"} | ${!r.openChecked ? "not checked" : r.warned ? "**YES**" : "no"} | ${(r.changes ?? []).concat(r.pixels ?? []).join("<br>") || (r.changes ? "nothing" : "")} | ${r.picture ? (r.picture.size ? `size ${r.picture.size}` : `${r.picture.differ} of ${r.picture.of} px differ`) : ""} |`);
+for (const r of rows) md.push(`| ${r.file} | ${r.opened ? "yes" : "NO"} | ${!r.openChecked ? "not checked" : r.warned ? "**YES**" : "no"} | ${(r.changes ?? []).concat(r.pixels ?? []).join("<br>") || (r.changes ? "nothing" : "")} | ${r.picture ? (r.picture.size ? `size ${r.picture.size}` : `${r.picture.differ} of ${r.picture.of} px differ (${r.picture.big} by more than a quarter)`) : ""} |`);
 for (const r of rows) if (r.reads) md.push("", `${r.file}, as the original reads it: ${r.reads.join("; ")}`);
 for (const r of rows) if (r.shapes) md.push("", `${r.file}, its vector layers' shapes: ${r.shapes.join(" ;; ")}`);
 md.push("", ...problems.map((p) => `- ${p}`));
