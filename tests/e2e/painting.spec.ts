@@ -6784,7 +6784,7 @@ test.describe("the Painting view", () => {
     await is("tool_rectangular_selection_cursor");
     await command(p, "painting.layerSet", { layer, locked: false });
     // the transform modes, over a green box at (100, 100) to (300, 200): Free moves inside, turns outside, scales on its handles;
-    // Perspective moves inside; Warp moves inside its points' box and turns outside it; Cage the arrow while its points are placed; Liquify none (its circle is the pointer); Mesh over a patch
+    // the pivot the hand; Perspective moves inside; Warp moves inside its points' box and turns outside it; Cage the arrow while its points are placed; Liquify none (its circle is the pointer); Mesh over a patch
     await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 200, h: 100 } });
     await command(p, "painting.fill", { colour: "#00ff00" });
     await command(p, "painting.selectNone");
@@ -6794,7 +6794,10 @@ test.describe("the Painting view", () => {
       const q = await screenOf(p, x, y);
       await hover(q.x, q.y);
     };
+    // (the middle is the pivot: the pointing hand, as the original's)
     await over(200, 150);
+    await is("pointer");
+    await over(150, 125);
     await is("move-tool");
     await over(600, 450);
     await is("rotate_cursor");
@@ -6807,7 +6810,7 @@ test.describe("the Painting view", () => {
     await over(100, 200);
     await is("nesw-resize");
     await command(p, "painting.transformOptions", { mode: "perspective" });
-    await over(200, 150);
+    await over(150, 125);
     await is("move-tool");
     await command(p, "painting.transformOptions", { mode: "warp" });
     await over(150, 125);
