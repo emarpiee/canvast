@@ -1,0 +1,59 @@
+# canvast's .kra files checked in the original painting app itself: its official AppImage (the newest stable one on download.kde.org,
+# where krita.org's downloads are) makes its own files of every kind, canvast opens, changes and saves them and saves its own, and the
+# original opens each one in its window (does it warn?) and describes what it reads (is anything lost?). scripts/krita-check/check.sh;
+# the report and a picture of each opened file in the artifact. Run by pushing a branch named krita/check…, or by hand.
+name: Krita check
+
+on:
+  push:
+    branches: ["krita/check*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The original's version (empty for the newest stable one)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  krita-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Screen and window tools
+        run: sudo apt-get update && sudo apt-get install -y xvfb xdotool imagemagick libfuse2t64 || sudo apt-get install -y xvfb xdotool imagemagick
+      - name: The original's AppImage
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -e
+          v="$VERSION"
+          if [ -z "$v" ]; then v=$(curl -fsSL https://download.kde.org/stable/krita/ | grep -oE 'href="[0-9]+\.[0-9]+\.[0-9]+/"' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1); fi
+          echo "version $v"
+          url="https://download.kde.org/stable/krita/$v/krita-$v-x86_64.AppImage"
+          curl -fsSL -o krita.AppImage "$url"
+          sha256sum krita.AppImage
+          curl -fsSL "$url.sha256" 2>/dev/null || curl -fsSL "$url.mirrorlist" 2>/dev/null | grep -oiE 'sha-?256[^0-9a-f]*[0-9a-f]{64}' | head -1 || true
+          chmod +x krita.AppImage
+          ./krita.AppImage --appimage-extract >/dev/null
+          echo "--- AppRun"; head -c 3000 squashfs-root/AppRun; echo
+          ls squashfs-root/usr/bin | head -40
+      - name: Check
+        run: bash scripts/krita-check/check.sh squashfs-root work
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: krita-check
+          path: |
+            work/all
+            work/made
+          if-no-files-found: ignore

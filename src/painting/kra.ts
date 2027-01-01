@@ -3,7 +3,7 @@ import { Painting, ctxOf, makeCanvas, squaresOf, squaresOfImage, knownLayerBlend
 import { compositeId, layerBlendId } from "./composite-ops";
 import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
-import { ASSISTANTS_PART, GRID_PART, INFO_PART, OPEN_CANCELLED, extraParts, readExtraParts, withVectors, type OpenSteps, type Part } from "./file";
+import { ASSISTANTS_PART, GRID_PART, INFO_PART, OPEN_CANCELLED, PROFILE_PART, extraParts, readExtraParts, withVectors, type OpenSteps, type Part } from "./file";
 import { TILE, pixelReader, readTiles, writeTiles, writeTilesSoon, type Tile } from "./kra-tiles";
 import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
 import { paramsXml } from "./preset";
@@ -14,6 +14,7 @@ import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } fr
 import { assistantsKra, assistColourOf, readAssistantsKra } from "./assistant-file";
 import { readAssistants } from "./assistants";
 import { defaultStyle } from "./layer-style";
+import { SRGB_PROFILE_NAME, profileName, sameProfile, srgbProfile } from "./kra-profile";
 
 /**
  * The original's own file (.kra): a ZIP with `mimetype` first, `maindoc.xml` (the image and its layers, the top one first), each layer's
@@ -265,6 +266,10 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
   const parts: Part[] = [{ name: "mimetype", data: new Blob([KRA_MIME]) }], pixels: Part[] = [];
   let count = 0;
   const path = (file: string): string => `${IMAGE_NAME}/layers/${file}`;
+  // (its colour profile: the image's, and the same beside every paint layer's pixels and in every colorize mask, as the original writes
+  // them: it reads a paint layer's for each one and warns when it is missing)
+  const icc = p.profile?.icc ?? srgbProfile(), iccName = p.profile?.name ?? SRGB_PROFILE_NAME;
+  const profileOf = (name: string): void => void pixels.push({ name, data: new Blob([icc as BlobPart]) });
   const device = (file: string, bytes: Uint8Array, defaultPixel: Uint8Array): void => {
     pixels.push({ name: path(file), data: new Blob([bytes as BlobPart]) }, { name: `${path(file)}.defaultpixel`, data: new Blob([defaultPixel as BlobPart]) });
   };
@@ -309,6 +314,8 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
         }
         if (m.mask === "colorize") {
           rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="colorizemask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="${m.locked ? 1 : 0}" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}" ${colorizeMask(m, p.pictureOf(m.id)!, p.colorizing.get(m.id)?.coloring ?? null, (f, bytes, def) => device(`${mf}.colorizemask/${f}`, bytes, def), (f, text) => pixels.push({ name: path(`${mf}.colorizemask/${f}`), data: new Blob([text], { type: "text/xml" }) }))}/>\n`);
+          // (its profile where the original writes it: from inside the mask's folder, by the layer's own path)
+          profileOf(path(`${mf}.colorizemask/${path(`${mf}.icc`)}`));
           continue;
         }
         device(`${mf}.pixelselection`, await writeTilesSoon(1, maskTilesOf(p, m.id)), new Uint8Array([0]));
@@ -321,7 +328,7 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
     if (n.kind === "group") {
       const kids: string[] = [];
       for (const c of [...(n.children ?? [])].reverse()) kids.push(await layer(c, `${pad}  `));
-      return `${pad}<layer ${attrs} passthrough="${n.passThrough ? 1 : 0}">\n${masks}${pad} <layers>\n${kids.join("")}${pad} </layers>\n${pad}</layer>\n`;
+      return `${pad}<layer ${attrs} passthrough="${n.passThrough ? 1 : 0}" profile="${esc(iccName)}">\n${masks}${pad} <layers>\n${kids.join("")}${pad} </layers>\n${pad}</layer>\n`;
     }
     // (a filter or fill layer: its settings, and a selection of everything, as the original reads them)
     if (type === "adjustmentlayer" || type === "generatorlayer") {
@@ -353,6 +360,7 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
     const sq = n.kind === "paint" ? p.squaresAndBeyond(n.id) : null;
     const c = sq ? null : n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
     device(file, await writeTilesSoon(4, sq ? squareTiles(sq, RGBA) : c ? rgbaTiles(c) : []), new Uint8Array(4));
+    profileOf(path(`${file}.icc`));
     await new Promise((r) => setTimeout(r, 0));
     const lockAlpha = n.kind === "paint" ? ` channellockflags="${n.alphaLock ? "1110" : "1111"}" onionskin="0"` : "";
     return masks ? `${pad}<layer ${attrs}${lockAlpha}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${attrs}${lockAlpha}/>\n`;
@@ -363,9 +371,10 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
   // (its assistants, as the original keeps them: a file each, and their list)
   const assists = assistantsKra(p.assists, p.assistShared, p.assistColour);
   for (const [file, xml] of assists?.files ?? []) parts.push({ name: `${IMAGE_NAME}/assistants/${file}`, data: new Blob([xml], { type: "text/xml" }) });
-  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n${gridXml(p.grid, p.guides, p.resolution)}${assists?.xml ?? ""}  <ProjectionBackgroundColor ColorData="${btoa(String.fromCharCode(p.background[2], p.background[1], p.background[0], p.background[3]))}"/>\n </IMAGE>\n</DOC>\n`;
+  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="${esc(iccName)}" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n${gridXml(p.grid, p.guides, p.resolution)}${assists?.xml ?? ""}  <ProjectionBackgroundColor ColorData="${btoa(String.fromCharCode(p.background[2], p.background[1], p.background[0], p.background[3]))}"/>\n </IMAGE>\n</DOC>\n`;
   parts.push({ name: "maindoc.xml", data: new Blob([doc], { type: "text/xml" }) });
   parts.push({ name: "documentinfo.xml", data: new Blob([documentInfo(p.info)], { type: "text/xml" }) });
+  parts.push({ name: `${IMAGE_NAME}/annotations/icc`, data: new Blob([icc as BlobPart]) });
   parts.push(...pixels);
   if (styles.length) parts.push({ name: `${IMAGE_NAME}/annotations/layerstyles.asl`, data: new Blob([writeAsl(styles) as BlobPart]) });
   // (canvast's own: the pictures of the masks the original does not have, as OpenRaster keeps them, and its extras)
@@ -447,6 +456,24 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     if (typeof r !== "string") assists = r;
     assistColour = assistColourOf(image.children.find((c) => c.name === "GlobalAssistantsColor")?.attrs["SimpleColorData"] ?? "");
   }
+  // (its colour profile: canvast's own where it wrote it, else the original's, kept when it is 8-bit RGBA under another profile than
+  // canvast's sRGB, whose pixels are read as they are and so written back under it; the image's, else its first paint layer's)
+  let profile: Painting["profile"] = null;
+  if (space === "RGBA" && !(await get(PROFILE_PART))) {
+    const firstPaint = (ts: readonly Tag[]): string | null => {
+      for (const t of ts) {
+        if (t.name !== "layer") continue;
+        if (t.attrs["nodetype"] === "paintlayer" && (t.attrs["colorspacename"] ?? "RGBA") === "RGBA" && t.attrs["filename"]) return t.attrs["filename"];
+        const inner = firstPaint(t.children.find((c) => c.name === "layers")?.children ?? []);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    const layerFile = firstPaint(image.children.find((c) => c.name === "layers")?.children ?? []);
+    const icc = (await bytesOf(await get(`${name}/annotations/icc`))) ?? (layerFile ? await bytesOf(await get(`${name}/layers/${layerFile}.icc`)) : null);
+    const own = icc ? profileName(icc) : null, said = image.attrs["profile"];
+    if (icc && own && !sameProfile(icc, srgbProfile()) && (said ?? own) !== SRGB_PROFILE_NAME) profile = { name: (said || own).slice(0, 400), icc };
+  }
   const bg = (image.attrs["canvast-background"] ?? "").split(" ").map(Number);
   // (its background: canvast's own, else the original's projection colour, its bytes in the image's colour space)
   const projection = new Uint8ClampedArray(4), pbg = Uint8Array.from(atob(image.children.find((c) => c.name === "ProjectionBackgroundColor")?.attrs["ColorData"] ?? ""), (ch) => ch.charCodeAt(0));
@@ -457,6 +484,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       p.resolution = res > 0 && res <= 100000 ? res : 72;
       p.background = background;
       extras(p);
+      if (profile) p.profile = profile;
       if (info) p.info = info;
       if (grid) (p.grid = grid.grid), (p.guides = grid.guides);
       if (assists) {

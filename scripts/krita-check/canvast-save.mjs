@@ -1,0 +1,158 @@
+// canvast's side of the check (see check.sh): each .kra the original made (in <in>) opened in canvast, changed a little and saved over
+// (<name>.saved.kra), then changed more (a layer added and painted, one renamed, one deleted, one moved) and saved as a new file
+// (<name>.edited.kra); and canvast's own paintings: one with every kind of layer and mask and every property canvast writes, saved as
+// .kra (c-every-kind.kra), opened again, changed and saved over (c-every-kind.saved.kra); one saved as .ora first and then as .kra
+// (c-from-ora.kra). Every file written into <out>.
+// Run from the repo root after a build: node scripts/krita-check/canvast-save.mjs <in> <out>
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { openApp } from "../lib/bench-app.mjs";
+
+const [inDir, outDir] = process.argv.slice(2).map((d) => resolve(d));
+mkdirSync(outDir, { recursive: true });
+const { page, close } = await openApp();
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+page.on("pageerror", (e) => console.log("page error:", String(e).slice(0, 300)));
+const run = async (id, options = {}) => {
+  const r = await page.evaluate(([i, o]) => window.__canvastDebug.runCommand(i, o, "test"), [id, options]);
+  if (!r?.ok) throw new Error(`the command ${id} ${JSON.stringify(options).slice(0, 200)}: ${r?.error ?? ""}`);
+};
+const state = () => page.evaluate(() => window.__canvastDebug.painting());
+const hashOf = async (name) => (await page.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === name)?.hash;
+const until = async (fn, what, ms = 60000) => {
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await wait(200)) if (await fn()) return;
+  throw new Error(`waited for ${what}`);
+};
+const bring = async (name, bytes, mime = "application/x-krita") => {
+  await run("go.library");
+  await page.getByTestId("assets-import-input").setInputFiles({ name, mimeType: mime, buffer: bytes });
+  await until(() => hashOf(name), `${name} in the library`);
+  await run("go.painting");
+  return hashOf(name);
+};
+const openIt = async (hash, name) => {
+  await run("painting.open", { hash });
+  await until(async () => (await state())?.name === name && (await state()).layers.length > 0, `${name} open`, 120000);
+  await wait(1500);
+};
+const saved = async () => until(async () => (await state()).unsaved === false, "the painting saved");
+const keep = async (name, as) => {
+  await until(() => hashOf(name), `${name} saved`);
+  await wait(500);
+  const bytes = await page.evaluate((h) => window.__canvastDebug.originalBytes(h), await hashOf(name));
+  writeFileSync(join(outDir, as), Buffer.from(bytes));
+  console.log("wrote", as, bytes.length, "bytes");
+};
+const layer = async (name) => (await state()).layers.find((l) => l.name === name);
+const paintOn = async (id, x, y, w, h, colour) => {
+  await run("painting.layerPick", { layer: id });
+  await run("painting.select", { shape: { kind: "rect", x, y, w, h } });
+  await run("painting.fill", { colour });
+  await run("painting.selectNone");
+};
+
+// (the original's files: saved over after a small change, then saved as after bigger ones)
+for (const f of readdirSync(inDir).filter((f) => /^k-.*\.kra$/.test(f)).sort()) {
+  const stem = basename(f, ".kra");
+  try {
+    const hash = await bring(f, readFileSync(join(inDir, f)));
+    await openIt(hash, f);
+    const s = await state();
+    const paint = s.layers.find((l) => l.kind === "paint" && !l.locked && l.visible);
+    await paintOn(paint.id, 2, 2, 6, 6, "#ff00ff");
+    await run("painting.save");
+    await saved();
+    await keep(f, `${stem}.saved.kra`);
+    // (a new layer painted, one renamed, one deleted, one moved)
+    await run("painting.layerNew", { name: "Added in canvast" });
+    const added = await layer("Added in canvast");
+    await paintOn(added.id, 100, 10, 30, 30, "#ffaa00");
+    const ink = await layer("Ink");
+    if (ink) await run("painting.layerSet", { layer: ink.id, name: "Ink renamed" });
+    const hidden = await layer("Hidden sketch");
+    if (hidden) await run("painting.layerDelete", { layer: hidden.id });
+    const clipped = await layer("Clipped shade");
+    if (clipped) await run("painting.layerDown", { layer: clipped.id });
+    await run("painting.saveAs", { name: `${stem}.edited.kra` });
+    await keep(`${stem}.edited.kra`, `${stem}.edited.kra`);
+    await run("painting.docClose", { discard: true });
+  } catch (e) {
+    console.log("FAILED", f, String(e).slice(0, 500));
+    await run("painting.docClose", { discard: true }).catch(() => undefined);
+  }
+}
+
+// (canvast's own painting: every kind of layer and mask it writes, and every property)
+const png = readdirSync(inDir).find((f) => f === "file-layer-picture.png");
+let picture = null;
+if (png) picture = await bring("file layer picture.png", readFileSync(join(inDir, png)), "image/png");
+await run("painting.new", { width: 256, height: 256 });
+await until(async () => (await state())?.layers?.length > 0, "a new painting");
+let s = await state();
+const first = s.layers[0];
+await run("painting.layerSet", { layer: first.id, name: "Paper" });
+await paintOn(first.id, 0, 0, 256, 256, "#faf0e6");
+const make = async (name, props = {}, box = [20, 20, 80, 60], colour = "#c81e28") => {
+  await run("painting.layerNew", { name });
+  const l = await layer(name);
+  if (box) await paintOn(l.id, ...box, colour);
+  if (Object.keys(props).length) await run("painting.layerSet", { layer: l.id, ...props });
+  return l;
+};
+const ink = await make("Ink", { blend: "multiply", opacity: 0.8, label: 3 });
+await make("Clipped shade", { inherit: true }, [0, 40, 256, 30], "#00a000");
+await make("Hidden sketch", { visible: false }, [150, 150, 60, 60], "#000000");
+await make("Locked", { locked: true }, [160, 20, 40, 40], "#0064c8");
+await make("Alpha locked", { alphaLock: true }, [20, 160, 50, 50], "#640064");
+await make("Channels off", { channels: [true, false, true, true] }, [60, 60, 40, 40], "#808080");
+const grouped = await make("In group", {}, [80, 120, 70, 70], "#c8c800");
+await run("painting.layerGroup", { layer: grouped.id });
+const inPass = await make("In pass-through", {}, [120, 200, 60, 40], "#3c3c3c");
+await run("painting.layerGroup", { layer: inPass.id });
+s = await state();
+const passGroup = s.layers.find((l) => l.kind === "group" && s.layers.some((c) => c.parent === l.id && c.name === "In pass-through"));
+await run("painting.layerSet", { layer: passGroup.id, passThrough: true, name: "Pass-through group" });
+// (masks: transparency, selection, filter, colorize, transform, colour overlay)
+const masked = async (target, mask, extra = {}) => {
+  await run("painting.layerPick", { layer: target });
+  await run("painting.select", { shape: { kind: "rect", x: 20, y: 20, w: 60, h: 50 } });
+  await run("painting.maskNew", { mask, ...extra });
+  await run("painting.selectNone");
+};
+await masked(ink.id, "transparency");
+await masked(first.id, "selection");
+await masked(grouped.id, "filter", { filter: { id: "blur", values: { halfWidth: 3, halfHeight: 3 } } });
+await masked((await layer("Locked")).id, "colorize");
+await masked(inPass.id, "transform", { transform: { dx: 10, dy: 5, sx: 1.1, sy: 0.9, angle: 15 } });
+await masked((await layer("Alpha locked")).id, "overlay", { fill: "#00ff00" });
+// (layers of other kinds: fill, filter, clone, file, vector)
+await run("painting.layerPick", { layer: ink.id });
+await run("painting.layerKind", { kind: "fill", fill: "#3080c0" });
+await run("painting.layerKind", { kind: "filter", filter: { id: "desaturate", values: {} } });
+await run("painting.layerKind", { kind: "clone", source: ink.id });
+if (picture) await run("painting.layerKind", { kind: "file", file: picture });
+await run("painting.select", { shape: { kind: "rect", x: 30, y: 200, w: 60, h: 30 } });
+await run("painting.selectToShape");
+await run("painting.selectNone");
+await run("painting.saveAs", { name: "c-every-kind.kra" });
+await keep("c-every-kind.kra", "c-every-kind.kra");
+console.log("canvast's own layers:", JSON.stringify((await state()).layers.map((l) => [l.name, l.kind, l.masks?.map((m) => m.mask)])));
+await run("painting.docClose", { discard: true });
+// (opened again, changed and saved over)
+await openIt(await hashOf("c-every-kind.kra"), "c-every-kind.kra");
+await paintOn((await layer("Paper")).id, 200, 100, 20, 20, "#123456");
+await run("painting.layerDelete", { layer: (await layer("Hidden sketch")).id });
+await run("painting.save");
+await saved();
+await keep("c-every-kind.kra", "c-every-kind.saved.kra");
+await run("painting.docClose", { discard: true });
+// (one saved as .ora first, then as .kra)
+await run("painting.new", { width: 128, height: 128 });
+await until(async () => (await state())?.layers?.length > 0, "a new painting");
+await paintOn((await state()).layers[0].id, 10, 10, 50, 50, "#ff0000");
+await make("Second", {}, [40, 40, 50, 50], "#0000ff");
+await run("painting.saveAs", { name: "c-from-ora.ora" });
+await until(() => hashOf("c-from-ora.ora"), "the .ora saved");
+await run("painting.saveAs", { name: "c-from-ora.kra" });
+await keep("c-from-ora.kra", "c-from-ora.kra");
+await close();

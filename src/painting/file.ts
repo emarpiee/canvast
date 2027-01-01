@@ -5,6 +5,7 @@ import { readAssistants, writeAssistants } from "./assistants";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, readGrid, readGuides } from "./guides";
 import { readCompositions, type Composition } from "./compositions";
 import { readRefs, type RefImage } from "./ref-images";
+import { profileName } from "./kra-profile";
 
 /** Where canvast keeps a painting's grid and guides in its file (other programs skip it). */
 export const GRID_PART = "canvast/grid.json";
@@ -17,6 +18,9 @@ export const ASSISTANTS_PART = "canvast/assistants.json";
 /** Its reference images, and the pictures of those kept with it (a linked one only names its library item). */
 export const REFERENCES_PART = "canvast/references.json";
 const refPicturePart = (key: string): string => `canvast/reference_images/${key}.png`;
+/** The colour profile of the .kra file it came from (`Painting.profile`), when not canvast's sRGB: its bytes, and its name beside them. */
+export const PROFILE_PART = "canvast/profile.icc";
+const PROFILE_NAME_PART = "canvast/profile.json";
 
 /**
  * A painting to and from an OpenRaster file's parts. The host zips and unzips (it has a ZIP writer of its own); here are only the
@@ -144,6 +148,7 @@ export async function extraParts(p: Painting): Promise<Part[]> {
   parts.push({ name: INFO_PART, data: new Blob([JSON.stringify(p.info)], { type: "application/json" }) });
   if (p.compositions.length) parts.push({ name: COMPOSITIONS_PART, data: new Blob([JSON.stringify(p.compositions)], { type: "application/json" }) });
   if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
+  if (p.profile) parts.push({ name: PROFILE_PART, data: new Blob([p.profile.icc as BlobPart]) }, { name: PROFILE_NAME_PART, data: new Blob([JSON.stringify({ name: p.profile.name })], { type: "application/json" }) });
   if (p.refImages.length) {
     parts.push({ name: REFERENCES_PART, data: new Blob([JSON.stringify(p.refImages)], { type: "application/json" }) });
     const keys = new Set(p.refImages.filter((r) => !r.link).map((r) => r.key));
@@ -223,7 +228,22 @@ export async function readExtraParts(get: (name: string) => Promise<Blob | null>
       /* (unreadable: none) */
     }
   }
+  // (its colour profile, where it keeps one: a part that is not a profile is left out)
+  let profile: Painting["profile"] = null;
+  const pj = await get(PROFILE_PART);
+  if (pj) {
+    const icc = new Uint8Array(await pj.arrayBuffer());
+    let name = profileName(icc);
+    try {
+      const nj = await get(PROFILE_NAME_PART), n = nj ? (JSON.parse(await nj.text()) as { name?: unknown }).name : null;
+      if (typeof n === "string" && n.length && n.length <= 400) name = n;
+    } catch {
+      /* (unreadable: the profile's own name) */
+    }
+    if (name && profileName(icc) !== null) profile = { name, icc };
+  }
   return (p) => {
+    p.profile = profile;
     p.refImages = refs;
     for (const [k, v] of refPics) p.refPictures.set(k, v);
     if (grid) (p.grid = grid.grid), (p.guides = grid.guides);

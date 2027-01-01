@@ -9,15 +9,19 @@ export const ZIPS = {
   aes256: "UEsDBBQAAAAAACxPcF0AAAAAAAAAAAAAAAAGAAAAY29taWMvUEsDBBQAAAAAACxPcF0AAAAAAAAAAAAAAAAMAAAAY29taWMvcGFnZXMvUEsDBDMAAQBjACxPcF0AAAAAOQAAAGgBAAASAAsAY29taWMvcGFnZXMvMTAucG5nAZkHAAIAQUUDCAA7Sd9nInriJHJiKfFPM6H6pNd6vvNkT8WUYgs3to/A/vDDapJNinND4aKs+6RatpL/Fo81JcRF4Z1QSwMEMwABAGMALE9wXQAAAAAlAAAACQAAABEACwBjb21pYy9wYWdlcy8yLnBuZwGZBwACAEFFAwAAB4DLhXinb2qJX5S9yZgukzueUic4ynNbRsAzAzqGSX4jtZw2KVBLAwQzAAEAYwAsT3BdAAAAAD8AAADCAQAAEAALAGNvbWljL3JlYWRtZS50eHQBmQcAAgBBRQMIABOLIuy+YzsarrfFuVaV7/ePpnxnNqMhgpr09p/Eqc1G2i6pzDNbGOUJoYSJs+NnKJU26LnIxvPjvYnj010ASVBLAQI/AxQAAAAAACxPcF0AAAAAAAAAAAAAAAAGACQAAAAAAAAAEIDtQQAAAABjb21pYy8KACAAAAAAAAEAGAAzoYDSbXXdAQAAAAAAAAAAAAAAAAAAAABQSwECPwMUAAAAAAAsT3BdAAAAAAAAAAAAAAAADAAkAAAAAAAAABCA7UEkAAAAY29taWMvcGFnZXMvCgAgAAAAAAABABgAM6GA0m113QEAAAAAAAAAAAAAAAAAAAAAUEsBAj8DMwABAGMALE9wXQAAAAA5AAAAaAEAABIALwAAAAAAAAAggKSBTgAAAGNvbWljL3BhZ2VzLzEwLnBuZwoAIAAAAAAAAQAYADOhgNJtdd0BAAAAAAAAAAAAAAAAAAAAAAGZBwACAEFFAwgAUEsBAj8DMwABAGMALE9wXQAAAAAlAAAACQAAABEALwAAAAAAAAAggKSBwgAAAGNvbWljL3BhZ2VzLzIucG5nCgAgAAAAAAABABgAM6GA0m113QEAAAAAAAAAAAAAAAAAAAAAAZkHAAIAQUUDAABQSwECPwMzAAEAYwAsT3BdAAAAAD8AAADCAQAAEAAvAAAAAAAAACCApIEhAQAAY29taWMvcmVhZG1lLnR4dAoAIAAAAAAAAQAYADOhgNJtdd0BAAAAAAAAAAAAAAAAAAAAAAGZBwACAEFFAwgAUEsFBgAAAAAFAAUAAAIAAJkBAAAAAA==",
 };
 
-/** A stored ZIP's files packed again as the original painting app packs its .kra: in their order, "mimetype" stored, every other file deflated. */
-export function deflatedZip(zip: Buffer): Buffer {
+/**
+ * A stored ZIP's files packed again as the original painting app packs its .kra: in their order, "mimetype" stored, every other file
+ * deflated; `edit` may change a file's bytes on the way, or leave it out (null).
+ */
+export function deflatedZip(zip: Buffer, edit?: (name: string, data: Buffer) => Buffer | null): Buffer {
   const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   const count = zip.readUInt16LE(end + 10);
   const files: Array<{ name: Buffer; data: Buffer }> = [];
   for (let p = zip.readUInt32LE(end + 16), i = 0; i < count; i++) {
     const size = zip.readUInt32LE(p + 20), nameLen = zip.readUInt16LE(p + 28), at = zip.readUInt32LE(p + 42);
     const start = at + 30 + zip.readUInt16LE(at + 26) + zip.readUInt16LE(at + 28);
-    files.push({ name: zip.subarray(p + 46, p + 46 + nameLen), data: zip.subarray(start, start + size) });
+    const name = zip.subarray(p + 46, p + 46 + nameLen), data = zip.subarray(start, start + size), out = edit ? edit(name.toString(), data) : data;
+    if (out) files.push({ name, data: out });
     p += 46 + nameLen + zip.readUInt16LE(p + 30) + zip.readUInt16LE(p + 32);
   }
   const locals: Buffer[] = [], dir: Buffer[] = [];

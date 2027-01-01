@@ -169,3 +169,18 @@ describe("the original's own file: CMYK and Lab colours", () => {
     expect([...out]).toEqual([0, 255, 255, 128]);
   });
 });
+
+describe("the original's own file: colour profiles", () => {
+  it("canvast's sRGB profile is an ICC profile named as the original names it; other bytes are not a profile", async () => {
+    const { SRGB_PROFILE_NAME, profileName, sameProfile, srgbProfile } = await import("../../src/painting/kra-profile");
+    const icc = srgbProfile();
+    expect(icc.length).toBe(9080);
+    expect(String.fromCharCode(...icc.subarray(36, 40))).toBe("acsp");
+    expect(profileName(icc)).toBe(SRGB_PROFILE_NAME);
+    expect(sameProfile(icc, srgbProfile())).toBe(true);
+    expect(profileName(new Uint8Array(200))).toBeNull();
+    const other = icc.slice();
+    other[5000] = other[5000]! ^ 1;
+    expect(sameProfile(icc, other)).toBe(false);
+  });
+});

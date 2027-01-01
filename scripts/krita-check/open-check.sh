@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Each .kra in a folder opened in the original painting app's own window, as a person opens it (on a screen of its own, Xvfb), to see
+# whether it shows its "There were problems opening" window: <file>.open.txt gets the windows it showed (their titles; that window is
+# titled with the app's name alone, the painting's own window with the file's name) and <file>.open.png a picture of the screen.
+# Usage: open-check.sh <the app's unpacked AppImage folder> <folder of .kra files>
+set -u
+APP=$1
+DIR=$2
+Xvfb :77 -screen 0 1600x1000x24 >/dev/null 2>&1 &
+XPID=$!
+export DISPLAY=:77
+sleep 2
+for f in "$DIR"/*.kra; do
+  b=$(basename "$f")
+  export HOME=$(mktemp -d)
+  "$APP/AppRun" --nosplash "$f" >"$f.open.log" 2>&1 &
+  KPID=$!
+  # (until the painting's window is up, at most 90 s; then a moment for its messages)
+  for i in $(seq 1 90); do
+    sleep 1
+    if xdotool search --onlyvisible --name "$b" >/dev/null 2>&1; then break; fi
+  done
+  sleep 8
+  : >"$f.open.txt"
+  for w in $(xdotool search --onlyvisible --name '.' 2>/dev/null); do
+    echo "window: $(xdotool getwindowname "$w" 2>/dev/null)" >>"$f.open.txt"
+  done
+  import -window root "$f.open.png" 2>/dev/null || true
+  kill $KPID 2>/dev/null
+  sleep 2
+  kill -9 $KPID 2>/dev/null
+  pkill -9 -f "usr/bin/krita" 2>/dev/null
+  echo "$b: $(tr '\n' '|' <"$f.open.txt")"
+done
+kill $XPID 2>/dev/null
+exit 0

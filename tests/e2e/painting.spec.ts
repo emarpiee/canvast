@@ -4301,6 +4301,12 @@ test.describe("the Painting view", () => {
     expect(/nodetype="clonelayer"[^>]*clonefromuuid="([^"]+)"/.exec(doc)![1]).toBe(/uuid="([^"]+)"/.exec(inkTag)![1]);
     expect(await part(`canvast/layers/${/filename="([^"]+)"/.exec(fill)![1]}.filterconfig`)).toMatch(/<RGB [^>]*r="0\.188235"[^>]*\/>/);
     expect(await part(`canvast/layers/${/filename="([^"]+)"/.exec(inkTag)![1]}`)).toMatch(/^VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\n/);
+    // (the colour profile of the image and beside every paint layer's pixels, as the original writes them: it reads one for each paint
+    // layer and warns for each one missing)
+    const paintFiles = [...doc.matchAll(/<layer [^>]*nodetype="paintlayer"[^>]*filename="([^"]+)"/g)].map((m) => m[1]!);
+    expect(paintFiles.length).toBe(3);
+    for (const f of [...paintFiles.map((f) => `canvast/layers/${f}.icc`), "canvast/annotations/icc"]) expect(await part(f), f).toContain("sRGB-elle-V2-srgbtrc.icc");
+    expect(doc).toMatch(/<IMAGE [^>]*profile="sRGB-elle-V2-srgbtrc\.icc"/);
     // (its layer style in the file's style library, which the layer names by the style's uuid)
     const styleId = /layerstyle="\{([^}]+)\}"/.exec(inkTag)![1]!;
     expect(await part("canvast/annotations/layerstyles.asl")).toContain("8BSL");
@@ -4506,8 +4512,10 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docClose", { discard: true });
     await command(p, "painting.open", { hash: kra2 });
     await expect.poll(async () => (await state(p)).layers.find((l) => l.kind === "file")).toMatchObject({ file: png });
-    // a .kra the original made (its files deflated): changed and saved over, its backup kept, and opened again with the change
-    const there = deflatedZip(Buffer.from((await p.evaluate((h) => window.__canvastDebug.originalBytes(h), (await named("red dot.kra"))!))!));
+    // a .kra the original made (its files deflated): changed and saved over, its backup kept, and opened again with the change; one
+    // saved by an older canvast, without the colour profiles, gets them back when saved again
+    const redDot = Buffer.from((await p.evaluate((h) => window.__canvastDebug.originalBytes(h), (await named("red dot.kra"))!))!);
+    const there = deflatedZip(redDot, (n, d) => (n.endsWith(".icc") || n === "canvast/annotations/icc" ? null : d));
     await p.evaluate(() => window.__canvastDebug.setView("assets"));
     await p.getByTestId("assets-import-input").setInputFiles({ name: "painted there.kra", mimeType: "application/x-krita", buffer: there });
     await expect.poll(() => named("painted there.kra")).toBeTruthy();
@@ -4528,6 +4536,30 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).name).toBe("painted there.kra");
     s = await state(p);
     expect((await pixel(p, 35, 15, s.layers.find((l) => l.name === changed)!.id))!.slice(0, 4)).toEqual([0, 255, 0, 255]);
+    const filePart = (h: string, n: string): Promise<string | null> => p.evaluate(([x, y]) => window.__canvastDebug.paintingFilePart(x, y), [h, n] as const);
+    const thereDoc = (await filePart(resaved, "maindoc.xml"))!, thereFiles = [...thereDoc.matchAll(/<layer [^>]*nodetype="paintlayer"[^>]*filename="([^"]+)"/g)].map((m) => m[1]!);
+    expect(thereFiles.length).toBeGreaterThan(0);
+    for (const f of thereFiles) expect(await filePart(resaved, `canvast/layers/${f}.icc`), f).toContain("sRGB-elle-V2-srgbtrc.icc");
+    // (one the original made in 8-bit RGBA under another profile: its pixels read as they are, so saved back under that profile, the
+    // image's and each paint layer's, with its name)
+    const other = (b: Buffer): Buffer => Buffer.from(b.toString("latin1").replaceAll("sRGB-elle-V2-srgbtrc.icc", "Other-test-RGB-elle.icc"), "latin1");
+    const otherKra = deflatedZip(redDot, (n, d) => (n === "maindoc.xml" || n.endsWith(".icc") || n === "canvast/annotations/icc" ? other(d) : d));
+    await command(p, "painting.docClose", { discard: true });
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
+    await p.getByTestId("assets-import-input").setInputFiles({ name: "other profile.kra", mimeType: "application/x-krita", buffer: otherKra });
+    await expect.poll(() => named("other profile.kra")).toBeTruthy();
+    await command(p, "go.painting");
+    await command(p, "painting.open", { hash: (await named("other profile.kra"))! });
+    await expect.poll(async () => (await state(p)).name).toBe("other profile.kra");
+    await command(p, "painting.saveAs", { name: "other profile again.kra" });
+    await expect.poll(() => named("other profile again.kra")).toBeTruthy();
+    const again = (await named("other profile again.kra"))!, againDoc = (await filePart(again, "maindoc.xml"))!;
+    expect(againDoc).toMatch(/<IMAGE [^>]*profile="Other-test-RGB-elle\.icc"/);
+    for (const f of [...[...againDoc.matchAll(/<layer [^>]*nodetype="paintlayer"[^>]*filename="([^"]+)"/g)].map((m) => `canvast/layers/${m[1]!}.icc`), "canvast/annotations/icc"]) {
+      const icc = await filePart(again, f);
+      expect(icc, f).toContain("Other-test-RGB-elle.icc");
+      expect(icc, f).not.toContain("sRGB-elle-V2-srgbtrc.icc");
+    }
     // a hidden item's painting: its Save As, version, autosave copy and export are hidden too, a copy of the painting's too
     await command(p, "painting.docClose", { discard: true });
     await p.evaluate(() => window.__canvastDebug.setView("assets"));
