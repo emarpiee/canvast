@@ -204,25 +204,40 @@ function cmykToRgb(c: number, m: number, y: number, k: number, out: Uint8Clamped
 }
 
 /**
- * One colour space's pixel to RGBA bytes: the spaces read are 8 and 16 bit RGB and grey (their channels blue first, as the original keeps
- * them), 16 and 32 bit float RGB (red first, linear), Lab and CMYK at 8, 16 and 32 bits (turned into sRGB; CMYK plainly, without
- * its profile); null: a space this does not read (XYZ, YCbCr…).
+ * Whether a colour profile's values are linear light (the original's `…-g10` profiles, its default for 16-bit and float RGB and for
+ * 16-bit grey) or on a tone curve (sRGB's, gamma 2.2 or 1.8, Rec. 709): by its name, as the original names its own; null: not known.
  */
-export function pixelReader(space: string): { size: number; read(d: Uint8Array, i: number, out: Uint8ClampedArray, o: number): void } | null {
+export function profileTone(name: string | undefined): "linear" | "curve" | null {
+  if (!name) return null;
+  if (/(^|[-_ ])g10([-_ .]|$)|linear|scrgb|lcms-builtin-srgb_g100/i.test(name)) return "linear";
+  if (/srgbtrc|g22|g18|rec709|srgb/i.test(name)) return "curve";
+  return null;
+}
+/**
+ * One colour space's pixel to RGBA bytes: the spaces read are 8 and 16 bit RGB and grey (their channels blue first, as the original keeps
+ * them), 16 and 32 bit float RGB (red first), Lab and CMYK at 8, 16 and 32 bits (turned into sRGB; CMYK plainly, without its profile);
+ * null: a space this does not read (XYZ, YCbCr…). `tone` is the file's profile's (profileTone): 16-bit RGB and grey of a linear profile
+ * are put on sRGB's curve, float RGB of a curved one is taken as it is (float is linear when it is not known); 8-bit RGB stays as it is
+ * (its profile is kept with it).
+ */
+export function pixelReader(space: string, tone: "linear" | "curve" | null = null): { size: number; read(d: Uint8Array, i: number, out: Uint8ClampedArray, o: number): void } | null {
   const v = (d: Uint8Array, i: number): DataView => new DataView(d.buffer, d.byteOffset + i);
+  // (an integer channel of `max` as a byte, through sRGB's curve when its values are linear; a float channel likewise)
+  const int = (x: number, max: number): number => (tone === "linear" ? encodeSrgb(x / max) : max === 255 ? x : x >> 8);
+  const flt = (x: number): number => (tone === "curve" ? unit(x) : encodeSrgb(x));
   switch (space) {
     case "RGBA":
       return { size: 4, read: (d, i, out, o) => ((out[o] = d[i + 2]!), (out[o + 1] = d[i + 1]!), (out[o + 2] = d[i]!), (out[o + 3] = d[i + 3]!)) };
     case "RGBA16":
-      return { size: 8, read: (d, i, out, o) => { const x = v(d, i); out[o] = x.getUint16(4, true) >> 8; out[o + 1] = x.getUint16(2, true) >> 8; out[o + 2] = x.getUint16(0, true) >> 8; out[o + 3] = x.getUint16(6, true) >> 8; } };
+      return { size: 8, read: (d, i, out, o) => { const x = v(d, i); out[o] = int(x.getUint16(4, true), 0xffff); out[o + 1] = int(x.getUint16(2, true), 0xffff); out[o + 2] = int(x.getUint16(0, true), 0xffff); out[o + 3] = x.getUint16(6, true) >> 8; } };
     case "RGBAF16":
-      return { size: 8, read: (d, i, out, o) => { const x = v(d, i); out[o] = encodeSrgb(half(x.getUint16(0, true))); out[o + 1] = encodeSrgb(half(x.getUint16(2, true))); out[o + 2] = encodeSrgb(half(x.getUint16(4, true))); out[o + 3] = unit(half(x.getUint16(6, true))); } };
+      return { size: 8, read: (d, i, out, o) => { const x = v(d, i); out[o] = flt(half(x.getUint16(0, true))); out[o + 1] = flt(half(x.getUint16(2, true))); out[o + 2] = flt(half(x.getUint16(4, true))); out[o + 3] = unit(half(x.getUint16(6, true))); } };
     case "RGBAF32":
-      return { size: 16, read: (d, i, out, o) => { const x = v(d, i); out[o] = encodeSrgb(x.getFloat32(0, true)); out[o + 1] = encodeSrgb(x.getFloat32(4, true)); out[o + 2] = encodeSrgb(x.getFloat32(8, true)); out[o + 3] = unit(x.getFloat32(12, true)); } };
+      return { size: 16, read: (d, i, out, o) => { const x = v(d, i); out[o] = flt(x.getFloat32(0, true)); out[o + 1] = flt(x.getFloat32(4, true)); out[o + 2] = flt(x.getFloat32(8, true)); out[o + 3] = unit(x.getFloat32(12, true)); } };
     case "GRAYA":
-      return { size: 2, read: (d, i, out, o) => ((out[o] = out[o + 1] = out[o + 2] = d[i]!), (out[o + 3] = d[i + 1]!)) };
+      return { size: 2, read: (d, i, out, o) => ((out[o] = out[o + 1] = out[o + 2] = int(d[i]!, 255)), (out[o + 3] = d[i + 1]!)) };
     case "GRAYAU16":
-      return { size: 4, read: (d, i, out, o) => { const x = v(d, i); out[o] = out[o + 1] = out[o + 2] = x.getUint16(0, true) >> 8; out[o + 3] = x.getUint16(2, true) >> 8; } };
+      return { size: 4, read: (d, i, out, o) => { const x = v(d, i); out[o] = out[o + 1] = out[o + 2] = int(x.getUint16(0, true), 0xffff); out[o + 3] = x.getUint16(2, true) >> 8; } };
     case "LABAU8":
       return { size: 4, read: (d, i, out, o) => (labToRgb((100 * d[i]!) / 255, abOf(d[i + 1]!, 0x80, 0xff), abOf(d[i + 2]!, 0x80, 0xff), out, o), (out[o + 3] = d[i + 3]!)) };
     case "LABA":

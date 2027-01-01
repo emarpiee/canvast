@@ -148,10 +148,37 @@ describe("the original's own file: a vector layer as its shape layer", () => {
   it("keeps the shapes, in points over the whole image (300 dpi: 600 px = 144 pt)", async () => {
     const { shapeLayerSvg } = await import("../../src/painting/kra");
     const out = shapeLayerSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" width="600" height="300">\n<path d="M0 0H10"/></svg>', 600, 300, 300)!;
-    expect(out).toContain('width="144pt" height="72pt" viewBox="0 0 144 72"');
-    expect(out).toContain('<g transform="scale(0.24)">\n<path d="M0 0H10"/></g>');
+    expect(out).toContain('width="144pt" height="72pt" viewBox="0 0 600 300">\n<path d="M0 0H10"/></svg>');
+    // (no group round the shapes: the original would keep one, and each shape would be in it)
+    expect(out).not.toContain("<g");
     expect(out).not.toContain("xlink");
     expect(shapeLayerSvg("not svg", 10, 10, 72)).toBeNull();
+  });
+  it("in the painting's pixels whatever its own viewBox (the canvas writes 0 0 1000 1000 over a 256 px painting)", async () => {
+    const { shapeLayerSvg } = await import("../../src/painting/kra");
+    /** Where a point of its own units lands, in points, as the original reads the outer viewBox over the width and height. */
+    const at = (svg: string, u: number, v: number): [number, number] => {
+      const o = /<svg\b[^>]*>/.exec(svg)![0], n = (a: string) => +/([\d.]+)pt/.exec(new RegExp(`${a}="([^"]*)"`).exec(o)![1]!)![1]!;
+      const [x, y, w, h] = /viewBox="([^"]*)"/.exec(o)![1]!.split(" ").map(Number);
+      return [((u - x!) * n("width")) / w!, ((v - y!) * n("height")) / h!];
+    };
+    // (a rectangle at 30,200 px, as the canvas writes it: 117.1875 = 30 × 1000/256; at 72 dpi a pixel is a point)
+    const out = shapeLayerSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="256" height="256"><path d="M117.1875 781.25H351.5625"/></svg>', 256, 256, 72)!;
+    expect(at(out, 117.1875, 781.25).map((x) => +x.toFixed(6))).toEqual([30, 200]);
+    expect(at(out, 351.5625, 781.25)[0]).toBeCloseTo(90, 6);
+    // (a moved viewBox, at 300 dpi: 10 px from its corner is 2.4 pt)
+    const moved = shapeLayerSvg('<svg viewBox="-10 -20 200 100" width="100px" height="50px"><path d="M10 20H30"/></svg>', 100, 50, 300)!;
+    expect(at(moved, 10, -20).map((x) => +x.toFixed(6))).toEqual([2.4, 0]);
+  });
+});
+
+describe("the original's own file: a fill layer's colour", () => {
+  it("is read with either quote (a fill layer made by a script keeps single ones)", async () => {
+    const { hexOfKoColor } = await import("../../src/painting/kra");
+    expect(hexOfKoColor(`<!DOCTYPE color><color><RGB r='0.2' g='0.5' b='0.8' space='sRGB-elle-V2-srgbtrc.icc'/></color>`)).toBe("#3380cc");
+    expect(hexOfKoColor('<!DOCTYPE color>\n<color channeldepth="U8"><RGB space="sRGB-elle-V2-srgbtrc.icc" r="1" g="0" b="0.5"/></color>')).toBe("#ff0080");
+    expect(hexOfKoColor(`<color><Gray g='0.5'/></color>`)).toBe("#808080");
+    expect(hexOfKoColor("<color><CMYK c='1'/></color>")).toBeNull();
   });
 });
 
@@ -167,5 +194,42 @@ describe("the original's own file: CMYK and Lab colours", () => {
     }
     pixelReader("CMYK")!.read(new Uint8Array([255, 0, 0, 0, 128]), 0, out, 0);
     expect([...out]).toEqual([0, 255, 255, 128]);
+  });
+});
+
+describe("the original's own file: colour profiles", () => {
+  it("canvast's sRGB profile is an ICC profile named as the original names it; other bytes are not a profile", async () => {
+    const { SRGB_PROFILE_NAME, profileName, sameProfile, srgbProfile } = await import("../../src/painting/kra-profile");
+    const icc = srgbProfile();
+    expect(icc.length).toBe(9080);
+    expect(String.fromCharCode(...icc.subarray(36, 40))).toBe("acsp");
+    expect(profileName(icc)).toBe(SRGB_PROFILE_NAME);
+    expect(sameProfile(icc, srgbProfile())).toBe(true);
+    expect(profileName(new Uint8Array(200))).toBeNull();
+    const other = icc.slice();
+    other[5000] = other[5000]! ^ 1;
+    expect(sameProfile(icc, other)).toBe(false);
+  });
+});
+
+describe("the original's own file: 16-bit and float tone", () => {
+  it("a linear profile's 16-bit RGB and grey go on sRGB's curve; float of a curved profile is taken as it is", async () => {
+    const { pixelReader: px, profileTone } = await import("../../src/painting/kra-tiles");
+    expect(profileTone("sRGB-elle-V2-g10.icc")).toBe("linear");
+    expect(profileTone("Gray-D50-elle-V2-g10.icc")).toBe("linear");
+    expect(profileTone("sRGB-elle-V2-srgbtrc.icc")).toBe("curve");
+    expect(profileTone("Chemical proof")).toBeNull();
+    const out = new Uint8ClampedArray(4), u16 = new Uint8Array(8), dv = new DataView(u16.buffer);
+    [0x3333, 0x3333, 0x3333, 0xffff].forEach((v, k) => dv.setUint16(k * 2, v, true));
+    px("RGBA16", "linear")!.read(u16, 0, out, 0);
+    expect([...out]).toEqual([124, 124, 124, 255]);
+    px("RGBA16", "curve")!.read(u16, 0, out, 0);
+    expect([...out]).toEqual([51, 51, 51, 255]);
+    const f = new Uint8Array(16), fv = new DataView(f.buffer);
+    [0.2, 0.2, 0.2, 1].forEach((v, k) => fv.setFloat32(k * 4, v, true));
+    px("RGBAF32", "curve")!.read(f, 0, out, 0);
+    expect([...out]).toEqual([51, 51, 51, 255]);
+    px("RGBAF32")!.read(f, 0, out, 0);
+    expect([...out]).toEqual([124, 124, 124, 255]);
   });
 });

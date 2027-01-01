@@ -23,7 +23,7 @@ export interface ColorizeMeta {
   /** Limit to layer bounds. */
   limit: boolean;
   /** How the colouring goes with the line art: behind it (line art with clear parts) or multiplied (line art on white). */
-  op: "behind" | "multiply";
+  op: "behind" | "multiply" | "normal";
 }
 export const COLORIZE_DEFAULTS: ColorizeMeta = { strokes: [], edit: true, showColoring: true, edgeDetection: false, edgeSize: 4, fuzzyRadius: 15, cleanUp: 0.7, limit: false, op: "behind" };
 
@@ -46,7 +46,7 @@ export function cleanColorize(o: Partial<Record<keyof ColorizeMeta, unknown>> | 
     fuzzyRadius: n(v.fuzzyRadius, 0, 500, d.fuzzyRadius),
     cleanUp: n(v.cleanUp, 0, 1, d.cleanUp),
     limit: v.limit === true,
-    op: v.op === "multiply" ? "multiply" : "behind",
+    op: v.op === "multiply" || v.op === "normal" ? v.op : "behind",
   };
 }
 

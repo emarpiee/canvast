@@ -560,6 +560,11 @@ export class Painting {
   resolution = 72;
   /** The colour under every layer, straight RGBA 0..255 (clear at first): what the original calls the image's background colour, its projection's default pixel. */
   background: Rgba = [0, 0, 0, 0];
+  /**
+   * The colour profile of a .kra file it was opened from, when the file keeps 8-bit RGBA under another profile than canvast's sRGB (its
+   * pixels are read as they are, so they are written back under it): its name, as the original names it, and its bytes. Null: sRGB.
+   */
+  profile: { name: string; icc: Uint8Array } | null = null;
   // (versions are kept as plain pixels in memory, not as canvases: the browser may throw a canvas's pixels away when the graphics card
   // runs short, and a version must never change; a layer's canvas that loses its pixels is drawn again from them)
   private readonly bank = new TileBank<ImageData>(undefined, (t) => t.data.byteLength);
@@ -1978,6 +1983,7 @@ export class Painting {
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
       p.background = [...this.background];
+      p.profile = this.profile;
       const [sx, sy] = this.grid.spacing, wrap = (v: number, s: number): number => ((v % s) + s) % s;
       p.grid = { ...this.grid, spacing: [sx, sy], offset: [wrap(this.grid.offset[0] + shift[0], sx), wrap(this.grid.offset[1] + shift[1], sy)] };
       p.guides = guides ? { ...this.guides, ...guides } : { ...this.guides, h: this.guides.h.map((y) => y + shift[1]), v: this.guides.v.map((x) => x + shift[0]) };
@@ -2976,7 +2982,7 @@ export class Painting {
         }
         if (cz.showColoring && st?.coloring) {
           cx.globalAlpha = m.opacity;
-          cx.globalCompositeOperation = cz.op === "behind" ? "destination-over" : "multiply";
+          cx.globalCompositeOperation = cz.op === "behind" ? "destination-over" : cz.op === "normal" ? "source-over" : "multiply";
           cx.drawImage(st.coloring, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
           cx.globalAlpha = 1;
           cx.globalCompositeOperation = "source-over";
