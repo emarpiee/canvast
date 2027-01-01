@@ -4500,8 +4500,15 @@ test.describe("the Painting view", () => {
     const shapeFile = /nodetype="shapelayer" filename="([^"]+)"/.exec((await file("maindoc.xml"))!)?.[1];
     expect(shapeFile).toBeTruthy();
     const svg = (await file(`${/<IMAGE name="([^"]+)"/.exec((await file("maindoc.xml"))!)![1]}/layers/${shapeFile}.shapelayer/content.svg`))!;
-    expect(svg).toContain('viewBox="0 0 40 30"');
+    // (over the whole painting in points; its own units by the outer viewBox, which the original takes onto each shape, no group round
+    // them: the selection's outline lands at 10,5, 20 wide, as in canvast; it landed 25 times too big and off the picture)
+    expect(svg).toContain('width="40pt" height="30pt"');
     expect(svg).toContain("<path");
+    expect(svg).not.toContain("<g");
+    const [vx, vy, vw, vh] = /viewBox="([^"]+)"/.exec(svg)![1]!.split(" ").map(Number), [x0, y0, x1] = /d="M([\d.]+) ([\d.]+)C[\d. ]*? ([\d.]+) [\d.]+C/.exec(svg)!.slice(1).map(Number);
+    const pt = (u: number, v: number): number[] => [+(((u - vx!) * 40) / vw!).toFixed(3), +(((v - vy!) * 30) / vh!).toFixed(3)];
+    expect(pt(x0!, y0!)).toEqual([10, 5]);
+    expect(pt(x1!, y0!)[0]).toBeCloseTo(30, 3);
     // (the original's own shape layer, as it writes one (a rectangle moved by a transform, its namespaces and doctype): opened as a vector
     // layer with the shape, drawn where it was, and saved back as a shape layer)
     const krita = '<?xml version="1.0" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 20010904//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd">\n<!-- Created using the original -->\n<svg xmlns="http://www.w3.org/2000/svg" \n    xmlns:xlink="http://www.w3.org/1999/xlink"\n    xmlns:krita="http://krita.org/namespaces/svg/krita"\n    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"\n    width="40pt"\n    height="30pt"\n    viewBox="0 0 40 30">\n<defs/>\n<rect id="shape0" transform="translate(5, 5)" fill="#ff8800" stroke="#000000" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2" width="20" height="10"/>\n</svg>\n';
