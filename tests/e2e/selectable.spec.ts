@@ -89,105 +89,124 @@ async function tour(app: App): Promise<string[]> {
   };
   const menu = (): Locator => p.locator('[role="menu"], .pop-menu').filter({ visible: true }).last();
 
-  // ---- the canvas: a shape (vectors), its bars, its context menu
-  await command(p, "tool.shape");
-  await app.drag({ x: 500, y: 320 }, { x: 640, y: 440 });
-  await expect.poll(() => p.evaluate(() => window.__canvastDebug.selection().length)).toBe(1);
-  await look("the canvas, a shape selected");
-  await dialogOf("export.open", "Export…");
-  await dialogOf("macro.edit", "a macro's editor");
-  await p.mouse.click(570, 380, { button: "right" });
-  await expect(menu(), "the canvas's context menu").toBeVisible();
-  await look("the canvas's context menu", menu());
-  await p.keyboard.press("Escape");
-  // a vector path with the node tool
-  await command(p, "tool.node");
-  await look("the canvas, the node tool on a shape");
-  // comics: a speech balloon and a page
-  await command(p, "tool.balloon");
-  await app.drag({ x: 450, y: 460 }, { x: 540, y: 520 });
-  await look("the canvas, a speech balloon");
-  await p.keyboard.press("Escape");
-  await command(p, "tool.sheet");
-  await app.drag({ x: 720, y: 180 }, { x: 900, y: 300 });
-  await look("the canvas, a comic page");
-  await command(p, "tool.select");
-  // the command palette
-  await p.keyboard.press("Control+Enter");
-  const palette = p.getByTestId("command-palette");
-  await expect(palette).toBeVisible();
-  await p.locator(".palette-input").fill("zoom");
-  await look("the command palette", palette.locator(".palette-list, [role=listbox]").first());
-  await p.keyboard.press("Escape");
-  // the workspace menu (boards and canvases)
-  await p.getByTestId("workspace-nav").click();
-  await expect(p.getByTestId("workspace-menu")).toBeVisible();
-  await look("the workspace menu", p.getByTestId("workspace-menu"));
-  await p.keyboard.press("Escape");
-  // panels of the canvas
-  for (const panel of ["panel.layers", "panel.bookmarks", "panel.styles"]) {
-    await command(p, panel);
-    await look(`the canvas, ${panel}`);
-    await command(p, panel);
-  }
-  await command(p, "activity.show");
-  await look("Activity", p.getByTestId("activity"));
-  await p.getByTestId("activity").locator("[data-clear]").click();
-  await look("Activity, Clear…", p.locator("dialog[open]").last(), true);
-  await p.keyboard.press("Escape");
-  await command(p, "activity.close");
-
-  // ---- the Library: an item, its details, its context menu, its dialogs
-  await command(p, "go.library");
-  await p.getByTestId("assets-import-input").setInputFiles({ name: "words.png", mimeType: "image/png", buffer: makePng(16, 12, () => [40, 120, 200, 255]) });
-  const card = p.getByTestId("asset-card").first();
-  await card.click();
-  await look("the Library, an item's details", p.getByTestId("asset-metadata").locator("xpath=.."));
-  await card.click({ button: "right" });
-  await expect(menu(), "an item's context menu").toBeVisible();
-  await look("the Library, an item's context menu", menu());
-  await p.keyboard.press("Escape");
-  for (const [id, what] of [["library.rename", "Rename"], ["library.renameAll", "Rename them"], ["library.organize", "Organize"]] as const) await dialogOf(id, what);
-
-  // ---- the notes and the boards
-  await command(p, "go.notes");
-  await command(p, "notes.newNote");
-  await look("the notes, a new note");
-  await command(p, "go.kanban");
-  await look("the boards");
-
-  // ---- every page of Settings
-  const tabs = await p.evaluate(() => window.__canvastDebug.commandList().map((c) => c.id).filter((id) => id.startsWith("settings.tab:")));
-  expect(tabs.length).toBeGreaterThan(3);
-  for (const id of tabs) {
-    await command(p, id);
-    await look(`Settings, ${id.slice("settings.tab:".length)}`, p.locator(".set-panels").filter({ visible: true }).first());
-  }
-
-  // ---- the painting view: every panel, a pie held open, and the close dialog of a painting with changes
-  await command(p, "go.painting");
-  await command(p, "painting.new", { width: 800, height: 600 });
-  await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as { open?: boolean } | null)?.open === true)).toBe(true);
-  const panels = await p.evaluate(() => Object.keys((window.__canvastDebug.painting() as unknown as { panels: Record<string, boolean> }).panels));
-  for (const panel of panels) {
-    await command(p, "painting.showPanel", { panel, on: true });
-    await look(`the painting view, its ${panel} panel`);
-  }
-  await command(p, "painting.quick", { id: "pie.blends", down: true });
-  const pie = p.getByTestId("painting-pie");
-  await expect(pie, "a pie held open").toBeVisible();
-  await look("the painting view, a pie", pie);
-  await command(p, "painting.quick", { id: "pie.blends", down: false });
-  // (a change, so closing asks: Save or Discard)
-  await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 20, h: 30 } });
-  await command(p, "painting.fill", { colour: "#0000ff" });
-  await command(p, "painting.selectNone");
-  await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as { unsaved?: boolean } | null)?.unsaved === true)).toBe(true);
-  await p.evaluate(() => void window.__canvastDebug.runCommand("painting.docClose"));
-  const ask = p.getByTestId("choose-dialog");
-  await expect(ask, "closing a painting with changes asks").toBeVisible();
-  await look("the painting view, Close with changes", ask, true);
-  await ask.getByTestId("choose-cancel").click();
+  // (each part on its own: one that cannot be opened is named, and the others are still looked at)
+  const broken: string[] = [];
+  const part = async (name: string, fn: () => Promise<void>): Promise<void> => {
+    try {
+      await fn();
+    } catch (e) {
+      broken.push(`${name}: ${String((e as Error).message ?? e).split("\n")[0]}`);
+      for (let i = 0; i < 3; i++) await p.keyboard.press("Escape").catch(() => undefined);
+      await p.mouse.up().catch(() => undefined);
+    }
+  };
+  await part("the canvas: a shape (vectors), its bars, its context menu", async () => {
+    await command(p, "tool.shape");
+    await app.drag({ x: 500, y: 320 }, { x: 640, y: 440 });
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.selection().length)).toBe(1);
+    await look("the canvas, a shape selected");
+    await dialogOf("export.open", "Export…");
+    await dialogOf("macro.edit", "a macro's editor");
+    await p.mouse.click(570, 380, { button: "right" });
+    await expect(menu(), "the canvas's context menu").toBeVisible();
+    await look("the canvas's context menu", menu());
+    await p.keyboard.press("Escape");
+  });
+  await part("a vector path with the node tool", async () => {
+    await command(p, "tool.node");
+    await look("the canvas, the node tool on a shape");
+  });
+  await part("comics: a speech balloon and a page", async () => {
+    await command(p, "tool.balloon");
+    await app.drag({ x: 450, y: 460 }, { x: 540, y: 520 });
+    await look("the canvas, a speech balloon");
+    await p.keyboard.press("Escape");
+    await command(p, "tool.sheet");
+    await app.drag({ x: 720, y: 180 }, { x: 900, y: 300 });
+    await look("the canvas, a comic page");
+    await command(p, "tool.select");
+  });
+  await part("the command palette", async () => {
+    await p.keyboard.press("Control+Enter");
+    const palette = p.getByTestId("command-palette");
+    await expect(palette).toBeVisible();
+    await p.locator(".palette-input").fill("zoom");
+    await look("the command palette", palette.locator(".palette-list, [role=listbox]").first());
+    await p.keyboard.press("Escape");
+  });
+  await part("the workspace menu (boards and canvases)", async () => {
+    await p.getByTestId("workspace-nav").click();
+    await expect(p.getByTestId("workspace-menu")).toBeVisible();
+    await look("the workspace menu", p.getByTestId("workspace-menu"));
+    await p.keyboard.press("Escape");
+  });
+  await part("panels of the canvas", async () => {
+    for (const panel of ["panel.layers", "panel.bookmarks", "panel.styles"]) {
+      await command(p, panel);
+      await look(`the canvas, ${panel}`);
+      await command(p, panel);
+    }
+    await command(p, "activity.show");
+    await look("Activity", p.getByTestId("activity"));
+    await p.getByTestId("activity").locator("[data-clear]").click();
+    await look("Activity, Clear…", p.locator("dialog[open]").last(), true);
+    await p.keyboard.press("Escape");
+    await command(p, "activity.close");
+  });
+  await part("the Library: an item, its details, its context menu, its dialogs", async () => {
+    await command(p, "go.library");
+    await p.getByTestId("assets-import-input").setInputFiles({ name: "words.png", mimeType: "image/png", buffer: makePng(16, 12, () => [40, 120, 200, 255]) });
+    const card = p.getByTestId("asset-card").first();
+    await card.click();
+    await look("the Library, an item's details", p.getByTestId("asset-metadata").locator("xpath=.."));
+    await card.click({ button: "right" });
+    await expect(menu(), "an item's context menu").toBeVisible();
+    await look("the Library, an item's context menu", menu());
+    await p.keyboard.press("Escape");
+    for (const [id, what] of [["library.rename", "Rename"], ["library.renameAll", "Rename them"], ["library.organize", "Organize"]] as const) await dialogOf(id, what);
+  });
+  await part("the notes and the boards", async () => {
+    await command(p, "go.notes");
+    await command(p, "notes.newNote");
+    await look("the notes, a new note");
+    await command(p, "go.kanban");
+    await look("the boards");
+  });
+  await part("every page of Settings", async () => {
+    const tabs = await p.evaluate(() => window.__canvastDebug.commandList().map((c) => c.id).filter((id) => id.startsWith("settings.tab:")));
+    expect(tabs.length).toBeGreaterThan(3);
+    for (const id of tabs) {
+      await command(p, id);
+      await look(`Settings, ${id.slice("settings.tab:".length)}`, p.locator(".set-panels").filter({ visible: true }).first());
+    }
+  });
+  await part("the painting view: every panel, a pie held open, and the close dialog of a painting with changes", async () => {
+    await command(p, "go.painting");
+    await command(p, "painting.new", { width: 800, height: 600 });
+    await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as { open?: boolean } | null)?.open === true)).toBe(true);
+    const panels = await p.evaluate(() => Object.keys((window.__canvastDebug.painting() as unknown as { panels: Record<string, boolean> }).panels));
+    for (const panel of panels) {
+      await command(p, "painting.showPanel", { panel, on: true });
+      await look(`the painting view, its ${panel} panel`);
+    }
+    await command(p, "painting.quick", { id: "pie.blends", down: true });
+    const pie = p.getByTestId("painting-pie");
+    await expect(pie, "a pie held open").toBeVisible();
+    await look("the painting view, a pie", pie);
+    await command(p, "painting.quick", { id: "pie.blends", down: false });
+  });
+  await part("(a change, so closing asks: Save or Discard)", async () => {
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 20, h: 30 } });
+    await command(p, "painting.fill", { colour: "#0000ff" });
+    await command(p, "painting.selectNone");
+    await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as { unsaved?: boolean } | null)?.unsaved === true)).toBe(true);
+    await p.evaluate(() => void window.__canvastDebug.runCommand("painting.docClose"));
+    const ask = p.getByTestId("choose-dialog");
+    await expect(ask, "closing a painting with changes asks").toBeVisible();
+    await look("the painting view, Close with changes", ask, true);
+    await ask.getByTestId("choose-cancel").click();
+  });
+  if (broken.length) found.push(...broken.map((b) => `could not open ${b}`));
   return found;
 }
 
