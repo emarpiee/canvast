@@ -6789,6 +6789,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fill", { colour: "#00ff00" });
     await command(p, "painting.selectNone");
     await command(p, "painting.tool", { tool: "transform" });
+    await expect.poll(async () => JSON.stringify({ tf: ((await state(p)) as unknown as { transform: { bounds: unknown } | null }).transform?.bounds ?? null, layers: (await state(p)).layers, active: (await state(p)).active })).toContain('"tf":{"x0":100,"y0":100,"x1":300,"y1":200}');
     const over = async (x: number, y: number): Promise<void> => {
       const q = await screenOf(p, x, y);
       await hover(q.x, q.y);
