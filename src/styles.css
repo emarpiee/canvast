@@ -583,6 +583,7 @@ input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub
 
 .hud-zoom {
   all: unset;
+  -webkit-user-select: none; user-select: none; /* (all: unset put it back to auto: ADR 0214) */
   cursor: text;
   border-radius: var(--r-xs);
   padding: 0 var(--s-2);
@@ -633,6 +634,7 @@ input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub
 .hud-diag[hidden] { display: none; }
 .hud-save {
   all: unset;
+  -webkit-user-select: none; user-select: none; /* (all: unset put it back to auto: ADR 0214) */
   cursor: pointer;
   border-radius: var(--r-xs);
 }

@@ -103,11 +103,11 @@ async function tour(app: App): Promise<string[]> {
   await look("the canvas, the node tool on a shape");
   // comics: a speech balloon and a page
   await command(p, "tool.balloon");
-  await app.drag({ x: 300, y: 200 }, { x: 420, y: 280 });
+  await app.drag({ x: 450, y: 460 }, { x: 540, y: 520 });
   await look("the canvas, a speech balloon");
   await p.keyboard.press("Escape");
   await command(p, "tool.sheet");
-  await app.drag({ x: 700, y: 180 }, { x: 900, y: 420 });
+  await app.drag({ x: 720, y: 180 }, { x: 900, y: 300 });
   await look("the canvas, a comic page");
   await command(p, "tool.select");
   // the command palette

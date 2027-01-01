@@ -6,6 +6,7 @@
 //   same      the stylesheet's selectable rule is SELECTABLE of src/ui/selectable.ts, word for word
 //   rules     no other rule, in the stylesheet or in a package's styles kept in its source, makes words selectable (user-select other than
 //             none), unless it is one of ALLOWED below: each a text field or an editor, with why
+//   reset     a rule with `all: unset` (initial, revert) sets user-select: none again: the reset puts it back to auto
 //   inline    no code sets user-select other than none on an element (style.userSelect, setProperty, a style="" attribute)
 //   marked    every data-selectable says why (data-selectable="<why>"), so a place made selectable on purpose is never a blank opt-out
 // `npm run build`, `npm run release` and CI run it: words that can be selected by mistake are never built or released.
@@ -67,6 +68,12 @@ for (const f of files) {
     const shown = norm(selector.split(SELECTABLE).join("SELECTABLE"));
     if (ALLOWED.some(([file, s]) => file === rel && s === shown)) continue;
     problems.push(`${at(f, text, m.index)}: \`${shown.slice(0, 120)}\` makes words selectable (user-select: ${m[1]}): only a text field, an editor or a place of SELECTABLE (src/ui/selectable.ts) can be; add it to ALLOWED in scripts/check-selectable.mjs only if it is one, with why`);
+  }
+  // reset: `all: unset` (initial, revert) puts user-select back to auto, which a modal dialog takes as text: the rule sets none again
+  for (const m of text.matchAll(/(?<![\w-])all\s*:\s*(unset|initial|revert|revert-layer)/g)) {
+    const end = text.indexOf("}", m.index);
+    const open = text.lastIndexOf("{", m.index);
+    if (!/user-select\s*:\s*none/.test(text.slice(open, end))) problems.push(`${at(f, text, m.index)}: \`all: ${m[1]}\` puts user-select back to auto (selectable in a modal dialog): set \`-webkit-user-select: none; user-select: none;\` in the same rule`);
   }
   // inline: code setting it on an element
   for (const m of text.matchAll(/\.(?:webkitU|u)serSelect\s*=\s*["'`]([a-z-]*)["'`]|setProperty\(\s*["'](?:-webkit-)?user-select["']\s*,\s*["']([a-z-]*)["']/g)) {
