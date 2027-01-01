@@ -49,6 +49,8 @@ with zipfile.ZipFile(src) as a, zipfile.ZipFile(dst, "w") as b:
     for i in a.infolist():
         if not (i.filename.endswith(".icc") or i.filename.endswith("/annotations/icc")):
             b.writestr(i, a.read(i.filename))' "$WORK/all/c-every-kind.saved.kra" "$WORK/all/control-no-profiles.kra"
+# (canvast's own picture of each of its files, to hold against the original's picture of it)
+for f in "$WORK"/all/c-*.kra; do python3 -I -c 'import sys, zipfile; open(sys.argv[2], "wb").write(zipfile.ZipFile(sys.argv[1]).read("mergedimage.png"))' "$f" "$f.canvast.png"; done
 echo "== the original opens each one in its window"
 "$HERE/open-check.sh" "$APP" "$WORK/all"
 echo "== the original describes each one"

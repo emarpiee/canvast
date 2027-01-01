@@ -90,6 +90,8 @@ for (const f of files) {
     const shapes = flat(d.nodes).filter(([, n]) => n.shapes).map(([name, n]) => `${name}: ${n.shapes.map((x) => `${x.type}${x.text ? " (text)" : ""} ${x.box.join(",")}`).join(" | ") || "no shapes"}`);
     if (shapes.length) row.shapes = shapes;
   }
+  // (canvast's own files: the original's picture of it against canvast's own)
+  if (f.startsWith("c-") && d && !d.error) row.picture = await picDiff(`${f}.canvast.png`, `${f}.png`, []);
   // (canvast's own files: what the original reads in them, each node's kind and name, a style where it sees one)
   if (f.startsWith("c-") && d && !d.error) row.reads = flat(d.nodes).map(([name, n]) => `${name} (${n.type}${n.style ? ", styled" : ""}${n.visible ? "" : ", hidden"})`);
   rows.push(row);
