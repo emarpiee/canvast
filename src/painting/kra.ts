@@ -4,7 +4,7 @@ import { compositeId, layerBlendId } from "./composite-ops";
 import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
 import { ASSISTANTS_PART, GRID_PART, INFO_PART, OPEN_CANCELLED, PROFILE_PART, extraParts, readExtraParts, withVectors, type OpenSteps, type Part } from "./file";
-import { TILE, pixelReader, readTiles, writeTiles, writeTilesSoon, type Tile } from "./kra-tiles";
+import { TILE, pixelReader as spaceReader, profileTone, readTiles, writeTiles, writeTilesSoon, type Tile } from "./kra-tiles";
 import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
 import { paramsXml } from "./preset";
 import { paramsOf } from "./brush-file";
@@ -31,7 +31,9 @@ const bytesOf = async (b: Blob | null): Promise<Uint8Array | null> => (b ? new U
 
 /** Its channel flags as the original writes them: one character a channel, in its pixel order (blue, green, red, alpha), 0 for off. */
 const flags = (rgba: readonly boolean[]): string => [rgba[2], rgba[1], rgba[0], rgba[3]].map((on) => (on === false ? "0" : "1")).join("");
-const readFlags = (s: string | undefined): boolean[] => {
+/** Its channel flags read back as red, green, blue, alpha: in RGB (blue first); in another space (CMYK, grey, Lab) only its alpha, the last. */
+const readFlags = (s: string | undefined, space = "RGBA"): boolean[] => {
+  if (s && !/^RGBA/.test(space)) return [true, true, true, s[s.length - 1] !== "0"];
   const f = (s ?? "").padEnd(4, "1");
   return [f[2] !== "0", f[1] !== "0", f[0] !== "0", f[3] !== "0"];
 };
@@ -245,7 +247,7 @@ function colorizeMask(m: LayerMeta, keys: Canvas, coloring: Canvas | null, devic
   });
   device("colorize-coloring", writeTiles(4, coloring ? [...rgbaTiles(coloring)] : []), new Uint8Array(4));
   text("content.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE doc>\n<colorize>\n <keystrokes type="array">\n${items.join("")} </keystrokes>\n</colorize>\n`);
-  return `colorspacename="RGBA" compositeop="${cz.op === "multiply" ? "multiply" : "behind"}" edit-keystrokes="${cz.edit ? 1 : 0}" show-coloring="${cz.showColoring ? 1 : 0}" use-edge-detection="${cz.edgeDetection ? 1 : 0}" edge-detection-size="${cz.edgeSize}" fuzzy-radius="${cz.fuzzyRadius}" cleanup="${Math.round(cz.cleanUp * 100)}" limit-to-device="${cz.limit ? 1 : 0}"`;
+  return `colorspacename="RGBA" compositeop="${cz.op}" edit-keystrokes="${cz.edit ? 1 : 0}" show-coloring="${cz.showColoring ? 1 : 0}" use-edge-detection="${cz.edgeDetection ? 1 : 0}" edge-detection-size="${cz.edgeSize}" fuzzy-radius="${cz.fuzzyRadius}" cleanup="${Math.round(cz.cleanUp * 100)}" limit-to-device="${cz.limit ? 1 : 0}"`;
 }
 
 /** The parts of a .kra file of the painting, `mimetype` first; `extras` (canvast's own, as its timelapse) at the end. */
@@ -436,6 +438,9 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
   if (W > 8192 || H > 8192) return `It is ${W} × ${H} px; paintings here are at most 8192 px a side.`;
   const name = image.attrs["name"] ?? "";
   const space = image.attrs["colorspacename"] ?? "RGBA";
+  // (its pixels as the image's profile has them: linear light, as the original's 16-bit and float RGB are at first, put on sRGB's curve)
+  const tone = profileTone(image.attrs["profile"]);
+  const pixelReader = (sp: string): ReturnType<typeof spaceReader> => spaceReader(sp, tone);
   const res = Number(image.attrs["x-res"]);
   const extras = await readExtraParts(get);
   // (its document information: canvast's own where it wrote it, else the original's)
@@ -660,7 +665,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       if (c) kx.drawImage(c, 0, 0);
     }
     const id = own(a["canvast-id"], "m"), n = (k: string, d: number): number => num(a[k], d);
-    const colorize = cleanColorize({ strokes, edit: a["edit-keystrokes"] !== "0", showColoring: a["show-coloring"] !== "0", edgeDetection: a["use-edge-detection"] === "1", edgeSize: n("edge-detection-size", 4), fuzzyRadius: n("fuzzy-radius", 15), cleanUp: n("cleanup", 70) / 100, limit: a["limit-to-device"] === "1", op: a["compositeop"] === "multiply" ? "multiply" : "behind" });
+    const colorize = cleanColorize({ strokes, edit: a["edit-keystrokes"] !== "0", showColoring: a["show-coloring"] !== "0", edgeDetection: a["use-edge-detection"] === "1", edgeSize: n("edge-detection-size", 4), fuzzyRadius: n("fuzzy-radius", 15), cleanUp: n("cleanup", 70) / 100, limit: a["limit-to-device"] === "1", op: a["compositeop"] === "multiply" || a["compositeop"] === "normal" ? a["compositeop"] : "behind" });
     pixels.set(id, squaresOf(keys));
     const col = await device(`${dir}/colorize-coloring`, ox, oy, false);
     // (a colouring never made, all clear, is left to its Update)
@@ -679,12 +684,12 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     } catch {
       /* (plain pixels) */
     }
-    const ch = readFlags(a["channelflags"]), blend = layerBlendId(a["compositeop"] ?? "normal");
+    const ch = readFlags(a["channelflags"], a["colorspacename"] ?? space), blend = layerBlendId(a["compositeop"] ?? "normal");
     const base = {
       name: (a["name"] ?? "").slice(0, 120) || "Layer",
       visible: a["visible"] !== "0",
       locked: a["locked"] === "1",
-      alphaLock: readFlags(a["channellockflags"])[3] === false,
+      alphaLock: readFlags(a["channellockflags"], a["colorspacename"] ?? space)[3] === false,
       opacity: Math.max(0, Math.min(1, num(a["opacity"], 255) / 255)),
       blend: knownLayerBlend(blend) ? blend : "normal",
       ...(num(a["colorlabel"], 0) >= 1 && num(a["colorlabel"], 0) <= 8 ? { label: Math.round(num(a["colorlabel"], 0)) } : {}),

@@ -184,3 +184,25 @@ describe("the original's own file: colour profiles", () => {
     expect(sameProfile(icc, other)).toBe(false);
   });
 });
+
+describe("the original's own file: 16-bit and float tone", () => {
+  it("a linear profile's 16-bit RGB and grey go on sRGB's curve; float of a curved profile is taken as it is", async () => {
+    const { pixelReader: px, profileTone } = await import("../../src/painting/kra-tiles");
+    expect(profileTone("sRGB-elle-V2-g10.icc")).toBe("linear");
+    expect(profileTone("Gray-D50-elle-V2-g10.icc")).toBe("linear");
+    expect(profileTone("sRGB-elle-V2-srgbtrc.icc")).toBe("curve");
+    expect(profileTone("Chemical proof")).toBeNull();
+    const out = new Uint8ClampedArray(4), u16 = new Uint8Array(8), dv = new DataView(u16.buffer);
+    [0x3333, 0x3333, 0x3333, 0xffff].forEach((v, k) => dv.setUint16(k * 2, v, true));
+    px("RGBA16", "linear")!.read(u16, 0, out, 0);
+    expect([...out]).toEqual([124, 124, 124, 255]);
+    px("RGBA16", "curve")!.read(u16, 0, out, 0);
+    expect([...out]).toEqual([51, 51, 51, 255]);
+    const f = new Uint8Array(16), fv = new DataView(f.buffer);
+    [0.2, 0.2, 0.2, 1].forEach((v, k) => fv.setFloat32(k * 4, v, true));
+    px("RGBAF32", "curve")!.read(f, 0, out, 0);
+    expect([...out]).toEqual([51, 51, 51, 255]);
+    px("RGBAF32")!.read(f, 0, out, 0);
+    expect([...out]).toEqual([124, 124, 124, 255]);
+  });
+});

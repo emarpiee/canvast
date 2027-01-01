@@ -2982,7 +2982,7 @@ export class Painting {
         }
         if (cz.showColoring && st?.coloring) {
           cx.globalAlpha = m.opacity;
-          cx.globalCompositeOperation = cz.op === "behind" ? "destination-over" : "multiply";
+          cx.globalCompositeOperation = cz.op === "behind" ? "destination-over" : cz.op === "normal" ? "source-over" : "multiply";
           cx.drawImage(st.coloring, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
           cx.globalAlpha = 1;
           cx.globalCompositeOperation = "source-over";
