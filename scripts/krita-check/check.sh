@@ -32,6 +32,13 @@ cp "$WORK"/made/k-*.kra "$WORK/all/"
 # (the picture of canvast's file layer where that layer finds it, beside the painting, by its name in the Library)
 cp "$WORK/made/file-layer-picture.png" "$WORK/all/file layer picture.png"
 grep -a -o 'source="[^"]*"' "$WORK"/all/c-every-kind.kra | head -3
+# (the control: canvast's file with its colour profiles taken out, as canvast wrote them before; the original must warn of it)
+python3 -I -c 'import sys, zipfile
+src, dst = sys.argv[1:3]
+with zipfile.ZipFile(src) as a, zipfile.ZipFile(dst, "w") as b:
+    for i in a.infolist():
+        if not (i.filename.endswith(".icc") or i.filename.endswith("/annotations/icc")):
+            b.writestr(i, a.read(i.filename))' "$WORK/all/c-every-kind.saved.kra" "$WORK/all/control-no-profiles.kra"
 echo "== the original opens each one in its window"
 "$HERE/open-check.sh" "$APP" "$WORK/all"
 echo "== the original describes each one"

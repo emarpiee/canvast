@@ -48,6 +48,12 @@ const files = readdirSync(dir).filter((f) => f.endsWith(".kra")).sort();
 for (const f of files) {
   const w = warned(f), d = read(`${f}.json`);
   const row = { file: f, openChecked: w.checked, warned: w.warned, windows: w.windows, opened: !!d && !d.error };
+  // (the control, canvast's file without its colour profiles, must make the original warn: else the check sees nothing)
+  if (f.startsWith("control-")) {
+    if (w.checked && !w.warned) problems.push(`${f}: the control did not make the original warn, so this check cannot see a warning`);
+    rows.push(row);
+    continue;
+  }
   if (w.warned) problems.push(`${f}: the original showed a message when opening it (${w.windows.join(", ")})`);
   if (!row.opened) problems.push(`${f}: the original could not open it`);
   // (one of the original's files saved by canvast: against the original's own)
