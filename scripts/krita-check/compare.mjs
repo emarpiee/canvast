@@ -45,7 +45,16 @@ const picDiff = async (a, b, skip) => {
         if (!at) at = [X, Y, [...p.d.slice(i, i + 4)], [...q.d.slice(i, i + 4)]];
       }
     }
-    return { differ: n, big, of: p.w * p.h, box: big ? box : null, at };
+    // (where each draws anything but the colour of its top left corner: the two boxes show a shift)
+    const ink = (d) => {
+      const b = [1e9, 1e9, -1, -1];
+      for (let i = 0; i < d.length; i += 4) if ([0, 1, 2, 3].some((k) => Math.abs(d[i + k] - d[k]) > 64)) {
+        const X = (i / 4) % p.w, Y = Math.floor(i / 4 / p.w);
+        b[0] = Math.min(b[0], X), b[1] = Math.min(b[1], Y), b[2] = Math.max(b[2], X), b[3] = Math.max(b[3], Y);
+      }
+      return b[2] < 0 ? null : b;
+    };
+    return { differ: n, big, of: p.w * p.h, box: big ? box : null, at, inks: big ? [ink(p.d), ink(q.d)] : null };
   }, [x, y, skip]);
 };
 
@@ -128,7 +137,7 @@ for (const f of files) {
 }
 await browser.close();
 const md = ["# The original painting app opening canvast's .kra files", "", "| File | Opened | Warned | What the original reads differently | Merged picture |", "| --- | --- | --- | --- | --- |"];
-for (const r of rows) md.push(`| ${r.file} | ${r.opened ? "yes" : "NO"} | ${!r.openChecked ? "not checked" : r.warned ? "**YES**" : "no"} | ${(r.changes ?? []).concat(r.pixels ?? []).join("<br>") || (r.changes ? "nothing" : "")} | ${r.picture ? (r.picture.size ? `size ${r.picture.size}` : `${r.picture.differ} of ${r.picture.of} px differ (${r.picture.big} by more than a quarter${r.picture.box ? `, in ${r.picture.box}, first at ${JSON.stringify(r.picture.at)}` : ""})`) : ""} |`);
+for (const r of rows) md.push(`| ${r.file} | ${r.opened ? "yes" : "NO"} | ${!r.openChecked ? "not checked" : r.warned ? "**YES**" : "no"} | ${(r.changes ?? []).concat(r.pixels ?? []).join("<br>") || (r.changes ? "nothing" : "")} | ${r.picture ? (r.picture.size ? `size ${r.picture.size}` : `${r.picture.differ} of ${r.picture.of} px differ (${r.picture.big} by more than a quarter${r.picture.box ? `, in ${r.picture.box}, first at ${JSON.stringify(r.picture.at)}; drawn in ${JSON.stringify(r.picture.inks)}` : ""})`) : ""} |`);
 for (const r of rows) if (r.reads) md.push("", `${r.file}, as the original reads it: ${r.reads.join("; ")}`);
 for (const r of rows) if (r.shapes) md.push("", `${r.file}, its vector layers' shapes: ${r.shapes.join(" ;; ")}`);
 md.push("", ...problems.map((p) => `- ${p}`));

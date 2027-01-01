@@ -44,10 +44,12 @@ const koColor = (hex: string): string => {
   return `<!DOCTYPE color>\n<color channeldepth="U8"><RGB space="sRGB-elle-V2-srgbtrc.icc" r="${r}" g="${g}" b="${b}"/></color>`;
 };
 /** Its colour XML read back as #rrggbb (RGB or grey; null: neither). */
-const hexOfKoColor = (xml: string): string | null => {
+/** The colour of the original's colour XML (RGB or grey, either quote), as "#rrggbb"; null when it is neither. */
+export const hexOfKoColor = (xml: string): string | null => {
   const ch = (k: string, tag: string): number | null => {
-    const m = new RegExp(`<${tag}\\b[^>]*\\b${k}="([^"]*)"`).exec(xml);
-    return m && Number.isFinite(Number(m[1])) ? Math.round(255 * Math.max(0, Math.min(1, Number(m[1])))) : null;
+    // (either quote: the original's own colour XML uses double ones, a script's string often single)
+    const m = new RegExp(`<${tag}\\b[^>]*\\b${k}\\s*=\\s*(["'])([^"']*)\\1`).exec(xml);
+    return m && m[2]!.trim() !== "" && Number.isFinite(Number(m[2])) ? Math.round(255 * Math.max(0, Math.min(1, Number(m[2])))) : null;
   };
   const r = ch("r", "RGB"), g = ch("g", "RGB"), b = ch("b", "RGB"), grey = ch("g", "Gray");
   const hex = (v: number): string => v.toString(16).padStart(2, "0");

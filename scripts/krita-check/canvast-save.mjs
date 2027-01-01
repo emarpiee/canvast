@@ -168,7 +168,8 @@ const vectorPaintings = {
     item({ kind: "path", name: "Polygon", shape: "polygon", sub: [{ n: [...c6(20, 200), ...c6(60, 140), ...c6(100, 200)], closed: true }], fill: "#ffcc00", stroke: "#333333", width: 1 }),
     item({ kind: "path", name: "Dashed", sub: [{ n: [...c6(140, 240), ...c6(250, 240)], closed: false }], fill: null, stroke: "#000000", width: 3, dash: [2, 1] }),
     item({ kind: "path", name: "Gradient", shape: "rect", sub: [{ n: rectN(120, 150, 120, 40), closed: true }], fill: { type: "linear", x0: 0, y0: 0.5, x1: 1, y1: 0.5, stops: [{ o: 0, c: "#ff0000" }, { o: 1, c: "#0000ff" }] }, stroke: null, width: 1 }),
-    item({ kind: "stroke", name: "Pen line", points: [20, 60, 40, 80, 60, 70, 90, 90], width: 5, color: "#884400" }),
+    // (a pen line as the pen draws one: a point every 2 px along a wave)
+    item({ kind: "stroke", name: "Pen line", points: Array.from({ length: 41 }, (_, i) => [20 + i * 2, 75 + 12 * Math.sin(i / 6)]).flat(), width: 5, color: "#884400" }),
   ],
   "c-text.kra": () => [item({ kind: "text", name: "Text", ax: "20p0", ay: "110p0", md: "Hello text", w: 160, size: 24, color: "#000000" })],
 };

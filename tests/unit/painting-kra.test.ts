@@ -172,6 +172,16 @@ describe("the original's own file: a vector layer as its shape layer", () => {
   });
 });
 
+describe("the original's own file: a fill layer's colour", () => {
+  it("is read with either quote (a fill layer made by a script keeps single ones)", async () => {
+    const { hexOfKoColor } = await import("../../src/painting/kra");
+    expect(hexOfKoColor(`<!DOCTYPE color><color><RGB r='0.2' g='0.5' b='0.8' space='sRGB-elle-V2-srgbtrc.icc'/></color>`)).toBe("#3380cc");
+    expect(hexOfKoColor('<!DOCTYPE color>\n<color channeldepth="U8"><RGB space="sRGB-elle-V2-srgbtrc.icc" r="1" g="0" b="0.5"/></color>')).toBe("#ff0080");
+    expect(hexOfKoColor(`<color><Gray g='0.5'/></color>`)).toBe("#808080");
+    expect(hexOfKoColor("<color><CMYK c='1'/></color>")).toBeNull();
+  });
+});
+
 describe("the original's own file: CMYK and Lab colours", () => {
   it("read as RGB: Lab exactly (D50), CMYK plainly", async () => {
     const { pixelReader } = await import("../../src/painting/kra-tiles");
