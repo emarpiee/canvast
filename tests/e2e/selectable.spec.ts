@@ -167,7 +167,7 @@ async function tour(app: App): Promise<string[]> {
   });
   await part("the notes and the boards", async () => {
     await command(p, "go.notes");
-    await command(p, "notes.newNote");
+    await command(p, "library.newNote");
     await look("the notes, a new note");
     await command(p, "go.kanban");
     await look("the boards");

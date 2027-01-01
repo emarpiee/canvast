@@ -32,6 +32,11 @@ const describe = (el: Element | null): string => {
   return `${named.tagName.toLowerCase()}${a("data-testid") ? `[${a("data-testid")}]` : ""}${cls}${a("aria-label") ? ` "${a("aria-label")!.slice(0, 40)}"` : ""}${inBox}`;
 };
 
+const userSelect = (el: Element): string => {
+  const cs = getComputedStyle(el) as CSSStyleDeclaration & { webkitUserSelect?: string };
+  return cs.userSelect || cs.webkitUserSelect || "";
+};
+
 /** The words of a selection that are outside the places above (empty: none), each with where it is, at most `max`. */
 export function strayWords(sel: Selection | null, max = 5): string[] {
   if (!sel || sel.isCollapsed || !sel.rangeCount) return [];
@@ -49,16 +54,12 @@ export function strayWords(sel: Selection | null, max = 5): string[] {
       if (!words || selectableRoot(t)) continue;
       const p = t.parentElement;
       if (!p || p.closest("script, style, template, [hidden]")) continue;
+      if (userSelect(p) === "none") continue; // (in the range, as Select all's is, but not selected: the browser leaves it out)
       out.push(`"${words.slice(0, 40)}" (${describe(p)})`);
     }
   }
   return out;
 }
-
-const userSelect = (el: Element): string => {
-  const cs = getComputedStyle(el) as CSSStyleDeclaration & { webkitUserSelect?: string };
-  return cs.userSelect || cs.webkitUserSelect || "";
-};
 
 /** Whether the words of `el` could be selected by a drag or a double click although they are not in a place above: why, or "". */
 export function selectableByMistake(el: Element | null): string {
