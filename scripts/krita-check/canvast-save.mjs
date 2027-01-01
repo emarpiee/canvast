@@ -147,6 +147,34 @@ await run("painting.save");
 await saved();
 await keep("c-every-kind.kra", "c-every-kind.saved.kra");
 await run("painting.docClose", { discard: true });
+// (canvast's own vector layer of shapes and text: a rectangle, an ellipse, an open line, a curve and a text, as the app keeps its items)
+await run("painting.new", { width: 256, height: 256 });
+await until(async () => (await state())?.layers?.length > 0, "a new painting");
+await paintOn((await state()).layers[0].id, 0, 0, 256, 256, "#ffffff");
+await run("painting.vectorLayerNew", { name: "Canvast shapes" });
+const K = 0.5522847498, c6 = (x, y) => [x, y, x, y, x, y];
+const ell = (x, y, w, h) => { const rx = w / 2, ry = h / 2, cx = x + rx, cy = y + ry, kx = rx * K, ky = ry * K; return [cx, y, cx - kx, y, cx + kx, y, x + w, cy, x + w, cy - ky, x + w, cy + ky, cx, y + h, cx + kx, y + h, cx - kx, y + h, x, cy, x, cy + ky, x, cy - ky]; };
+const item = (k, extra) => ({ id: `c${k}${Date.now().toString(36)}`, ax: "0p0", ay: "0p0", unit: 0, z: k, opacity: 1, attachmentTargetId: null, ...extra });
+const items = [
+  item(1, { kind: "path", name: "Rectangle", sub: [{ n: [...c6(10, 10), ...c6(70, 10), ...c6(70, 40), ...c6(10, 40)], closed: true }], fill: "#ff8800", stroke: "#000000", width: 2 }),
+  item(2, { kind: "path", name: "Ellipse", sub: [{ n: ell(160, 10, 60, 30), closed: true }], fill: "#00aa44", stroke: null, width: 1 }),
+  item(3, { kind: "path", name: "Line", sub: [{ n: [...c6(10, 240), ...c6(120, 240)], closed: false }], fill: null, stroke: "#0000cc", width: 4 }),
+  item(4, { kind: "path", name: "Curve", sub: [{ n: [80, 100, 80, 100, 100, 50, 160, 100, 140, 50, 160, 100], closed: false }], fill: null, stroke: "#cc0000", width: 3 }),
+  item(5, { kind: "text", name: "Text", ax: "20p0", ay: "110p0", md: "Hello text", w: 160, size: 24, color: "#000000" }),
+];
+const vl = (await state()).layers.find((l) => l.kind === "vector");
+await run("painting.vectorItems", { layer: vl.id, items: JSON.stringify(items) });
+console.log("canvast's vector layer:", JSON.stringify((await state()).layers.filter((l) => l.kind === "vector").map((l) => [l.name, l.items])));
+await run("painting.saveAs", { name: "c-vectors.kra" });
+await keep("c-vectors.kra", "c-vectors.kra");
+await run("painting.docClose", { discard: true });
+// (the original's vector file opened again after canvast saved it: what canvast reads of it)
+const kv = await hashOf("k-rgba8-vectors.edited.kra");
+if (kv) {
+  await openIt(kv, "k-rgba8-vectors.edited.kra");
+  console.log("k-rgba8-vectors.edited.kra opens again as:", JSON.stringify((await state()).layers.map((l) => [l.name, l.kind, ...(l.kind === "vector" ? [`${l.items} items`] : [])])));
+  await run("painting.docClose", { discard: true });
+}
 // (one saved as .ora first, then as .kra)
 await run("painting.new", { width: 128, height: 128 });
 await until(async () => (await state())?.layers?.length > 0, "a new painting");

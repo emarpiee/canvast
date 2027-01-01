@@ -143,6 +143,38 @@ def main(args):
             rect(doc, node, x, y, w, h, c)
         doc.setColorSpace(model, depth, "")
         save(doc, os.path.join(folder, name + ".kra"))
+    # (vector layers of every kind of shape the original draws, and text, each its own layer too)
+    doc = app.createDocument(SIZE, SIZE, "vectors", "RGBA", "U8", "", 72.0)
+    root = doc.rootNode()
+    paper = doc.createNode("Paper", "paintlayer")
+    rect(doc, paper, 0, 0, SIZE, SIZE, [255, 255, 255, 255])
+    root.addChildNode(paper, None)
+    head = '<svg xmlns="http://www.w3.org/2000/svg" width="256pt" height="256pt" viewBox="0 0 256 256">'
+    kinds = {
+        "Rectangle": '<rect x="10" y="10" width="60" height="30" fill="#ff8800" stroke="#000000" stroke-width="2"/>',
+        "Rounded rectangle": '<rect x="80" y="10" width="60" height="30" rx="8" ry="8" fill="#0088ff"/>',
+        "Ellipse": '<ellipse cx="190" cy="25" rx="30" ry="15" fill="#00aa44"/>',
+        "Circle": '<circle cx="40" cy="80" r="20" fill="#aa00aa" stroke="#000000" stroke-width="3"/>',
+        "Curve path": '<path d="M 80 100 C 100 50 140 50 160 100 S 220 150 240 100" fill="none" stroke="#cc0000" stroke-width="4"/>',
+        "Polygon": '<polygon points="20,200 60,140 100,200" fill="#ffcc00" stroke="#333333" stroke-width="1"/>',
+        "Polyline": '<polyline points="120,150 140,190 160,150 180,190" fill="none" stroke="#000000" stroke-width="2"/>',
+        "Line": '<line x1="190" y1="140" x2="250" y2="200" stroke="#0000cc" stroke-width="5"/>',
+        "Dashed": '<path d="M 10 240 L 120 240" stroke="#000000" stroke-width="3" stroke-dasharray="8,4" fill="none"/>',
+        "Gradient": '<defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect x="140" y="220" width="100" height="25" fill="url(#g1)"/>',
+    }
+    allv = doc.createVectorLayer("All shapes")
+    root.addChildNode(allv, None)
+    allv.addShapesFromSvg(head + "".join(kinds.values()) + "</svg>")
+    for name, el in kinds.items():
+        v = doc.createVectorLayer(name)
+        v.setVisible(False)
+        root.addChildNode(v, None)
+        v.addShapesFromSvg(head + el + "</svg>")
+    txt = doc.createVectorLayer("Text")
+    root.addChildNode(txt, None)
+    txt.addShapesFromSvg(head + '<text x="20" y="130" style="font-size:24px;fill:#000000;font-family:sans-serif">Hello text</text></svg>')
+    print("vector shapes:", [(n.name(), len(n.shapes())) for n in root.childNodes() if n.type() == "vectorlayer"], flush=True)
+    save(doc, os.path.join(folder, "k-rgba8-vectors.kra"))
     # (8-bit RGBA under another profile than the default: assigned, not converted)
     others = [p for p in app.profiles("RGBA", "U8") if "srgbtrc" not in p.lower() and "elle" in p.lower()]
     if others:

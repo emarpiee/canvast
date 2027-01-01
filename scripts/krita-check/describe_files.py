@@ -22,6 +22,12 @@ def node_info(n):
         d["passThrough"] = n.passThroughMode()
     if n.type() in ("paintlayer", "transparencymask", "selectionmask", "filtermask") and b.width() > 0 and b.height() > 0:
         d["pixels"] = hashlib.md5(bytes(n.pixelData(b.x(), b.y(), b.width(), b.height()))).hexdigest()
+    if n.type() == "vectorlayer":
+        d["shapes"] = []
+        for sh in n.shapes():
+            bb = sh.boundingBox()
+            svg = sh.toSvg() if hasattr(sh, "toSvg") else ""
+            d["shapes"].append({"type": sh.type(), "text": "<text" in svg, "box": [round(bb.x()), round(bb.y()), round(bb.width()), round(bb.height())]})
     d["children"] = [node_info(c) for c in n.childNodes()]
     return d
 
