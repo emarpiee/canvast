@@ -6710,35 +6710,28 @@ test.describe("the Painting view", () => {
     await tool("colorize");
     await is("pointer");
     // the shapes and fills: their own pictures, and their eraser ones while the brush erases; Bezier curve and Freehand path the arrow
-    for (const [t, n] of [["line", "line"], ["rectangle", "rectangle"], ["oval", "ellipse"], ["polygon", "polygon"], ["polyline", "polyline"], ["gradient", "gradient"], ["fill", "fill"]] as const) {
-      await tool(t);
-      await is(`tool_${n}_cursor`);
-      await eraser(true);
-      await hover();
-      await is(`tool_${n}_eraser_cursor`);
+    // (a brush picked takes up the brush tool: the tool picked again after it)
+    for (const [t, n] of [["line", "line"], ["rectangle", "rectangle"], ["oval", "ellipse"], ["polygon", "polygon"], ["polyline", "polyline"], ["gradient", "gradient"], ["fill", "fill"], ["bezier", ""], ["path", ""]] as const) {
       await eraser(false);
-    }
-    for (const t of ["bezier", "path"]) {
       await tool(t);
-      await is("default");
+      await is(n ? `tool_${n}_cursor` : "default");
       await eraser(true);
-      await hover();
-      await is("cursor-eraser");
-      await eraser(false);
+      await tool(t);
+      await is(n ? `tool_${n}_eraser_cursor` : "cursor-eraser");
     }
     // Enclose and fill: its method's picture (the selection tools'), its eraser ones; the Brush method, the brush's cursor (none)
-    await command(p, "painting.tool", { tool: "enclose" });
     for (const [m, n] of [["rect", "rectangular"], ["ellipse", "elliptical"], ["path", "polygonal"], ["lasso", "outline"]] as const) {
       await command(p, "painting.encloseOptions", { method: m });
-      await hover();
+      await eraser(false);
+      await tool("enclose");
       await is(`tool_${n}_selection_cursor`);
       await eraser(true);
-      await hover();
+      await tool("enclose");
       await is(`tool_${n}_selection_enclose_eraser_cursor`);
-      await eraser(false);
     }
+    await eraser(false);
     await command(p, "painting.encloseOptions", { method: "brush" });
-    await hover();
+    await tool("enclose");
     await is("none");
     // the selection tools: each its own picture, with the action its keys pick (Shift adds, Alt takes away, both intersect, Ctrl and
     // Alt the symmetric difference, Ctrl replaces), else its Action
