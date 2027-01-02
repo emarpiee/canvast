@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.604 — Saving a big painting is faster, with a notice (2027-01-03)
+
+- **Fixed:** saving a big painting as `.kra`, and its autosave copy, packed every layer again on one core, with the painting slow meanwhile: the layers are now packed on the computer's other cores, and a layer or mask that did not change since the last save is taken as that save packed it. ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** saving as `.ora` made every layer's and mask's picture again at each save: one whose pixels did not change since is kept as it was. ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** an autosave read a whole layer with no kept squares (a filter or vector layer's picture) at once, a short stop while painting: it is read a band at a time. ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** a notice while a painting saves (Save, Save As, the File menu's saves) and while it is exported: what it does, the time after a few seconds, gone when done or saying why it was not saved; an autosave shows one only when it takes more than three seconds. ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/kra-pack.ts (new): a square packed as the original's tile (BGRA or a mask's byte), pure; src/painting/save-pool.ts (new): the save helpers (the painting worker's bundle, `pack` jobs of 48 squares, one core kept for the page; the page packs when there is none), `squaresDevice`/`partOf` keep a layer's part by its squares' signature (a kept square never changes), `pictureDevice` reads a picture in bands. `writeTilesSoon` removed (unit test now checks the pool's bytes against `writeTiles`).
+- src/storage/zip.ts: `crc32Blob` keeps each Blob's CRC (a Blob never changes), so an unchanged layer is not read again for the ZIP.
+- src/ui/painting-host.ts: `stepClock` (the open's and the save's notice words), save/export/autosave notices.
+- scripts/bench-kra/run.mjs: save, save after a stroke, autosave, a stroke while saving, Save As .ora and .psd (Bench KRA 53319255097 on 1.4.603 at 2480×3508: .kra save 2.0–15.4 s, .ora 1.5–34.5 s, .psd over 256 MiB refused for the adjustments part).
+
 ## 1.4.603 — Recent sizes can be cleared (2027-01-02)
 
 - **Added:** New painting's Recent tab has Delete (the size picked) and Clear (all of them). ([The Painting view](MANUAL.md#the-painting-view))

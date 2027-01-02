@@ -1,10 +1,12 @@
-import { TILE as SQ, tileKey, tileOf } from "./tiles";
+import { TILE as SQ, tileKey } from "./tiles";
 import { Painting, ctxOf, makeCanvas, squaresOf, squaresOfImage, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
 import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
 import { ASSISTANTS_PART, GRID_PART, INFO_PART, OPEN_CANCELLED, PROFILE_PART, extraParts, readExtraParts, withVectors, type OpenSteps, type Part } from "./file";
-import { TILE, pixelReader as spaceReader, profileTone, readTiles, writeTiles, writeTilesSoon, type Tile } from "./kra-tiles";
+import { TILE, deviceBlob, pixelReader as spaceReader, profileTone, readTiles, writeTiles, type Tile } from "./kra-tiles";
+import { RGBA } from "./kra-pack";
+import { keepOnly, partOf, pictureDevice, squaresDevice } from "./save-pool";
 import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
 import { paramsXml } from "./preset";
 import { paramsOf } from "./brush-file";
@@ -133,48 +135,14 @@ function tilesOf(c: Canvas, pixelSize: number, byte: (px: Uint8ClampedArray, i: 
       }
   })();
 }
-/** A pixel's bytes in a tile of the original, and whether it counts as nothing there: for a paint layer (BGRA) and for a mask (one byte,
- *  its brightness times its alpha, as canvast reads a mask). */
-type TileBytes = { size: number; byte: (px: Uint8ClampedArray, i: number, out: Uint8Array, o: number) => void; empty: (px: Uint8ClampedArray, i: number) => boolean };
-const RGBA: TileBytes = { size: 4, byte: (d, i, o, k) => ((o[k] = d[i + 2]!), (o[k + 1] = d[i + 1]!), (o[k + 2] = d[i]!), (o[k + 3] = d[i + 3]!)), empty: (d, i) => d[i + 3] === 0 };
-const MASK: TileBytes = { size: 1, byte: (d, i, o, k) => (o[k] = Math.round((d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114) * (d[i + 3]! / 255))), empty: (d, i) => d[i + 3] === 0 || d[i]! + d[i + 1]! + d[i + 2]! === 0 };
-/**
- * A pixel layer's or mask's tiles of the original straight from its kept squares (each of `SQ` px, cut in the original's tiles), never its
- * whole picture made and read back, one row of squares at a time, in the file's order (top row first, each from the left): the same bytes
- * as `tilesOf` of its picture.
- */
-function* squareTiles(squares: ReadonlyArray<[string, ImageData]>, t: TileBytes): Generator<Tile> {
-  const rows = new Map<number, Array<[number, ImageData]>>();
-  for (const [key, img] of squares) {
-    const [sx, sy] = tileOf(key);
-    rows.set(sy, [...(rows.get(sy) ?? []), [sx, img]]);
-  }
-  for (const sy of [...rows.keys()].sort((a, b) => a - b)) {
-    const band: Tile[] = [];
-    for (const [sx, img] of rows.get(sy)!) {
-      const d = img.data, W = img.width, H = img.height;
-      for (let oy = 0; oy < H; oy += TILE)
-        for (let ox = 0; ox < W; ox += TILE) {
-          const data = new Uint8Array(TILE * TILE * t.size);
-          let any = false;
-          for (let y = 0; y < TILE && oy + y < H; y++)
-            for (let x = 0; x < TILE && ox + x < W; x++) {
-              const i = ((oy + y) * W + ox + x) * 4;
-              if (!t.empty(d, i)) any = true;
-              t.byte(d, i, data, (y * TILE + x) * t.size);
-            }
-          if (any) band.push({ x: sx * SQ + ox, y: sy * SQ + oy, data });
-        }
-    }
-    yield* band.sort((a, b) => a.y - b.y || a.x - b.x);
-  }
-}
 const rgbaTiles = (c: Canvas): Iterable<Tile> => tilesOf(c, RGBA.size, RGBA.byte, RGBA.empty);
-const maskTiles = (c: Canvas): Iterable<Tile> => tilesOf(c, MASK.size, MASK.byte, MASK.empty);
-/** A mask's (or a layer's own selection's) tiles: from its squares when they are what it shows, else from its picture. */
-const maskTilesOf = (p: Painting, id: string): Iterable<Tile> => {
+/** A whole picture's pixels as a device file, read a band at a time and packed by the save helpers. */
+const pictureFile = (c: Canvas, kind: "rgba" | "mask"): Promise<Blob> => pictureDevice((y, h) => ctxOf(c).getImageData(0, y, c.width, h), c.width, c.height, kind);
+/** A mask's (or a layer's own selection's) device file: from its squares when they are what it shows (as the last save packed them when
+ *  they did not change), else from its picture. */
+const maskFile = (p: Painting, id: string): Promise<Blob> => {
   const sq = p.squares(id);
-  return sq ? squareTiles(sq, MASK) : maskTiles(p.pictureOf(id)!);
+  return sq ? squaresDevice(p, id, sq, "mask") : pictureFile(p.pictureOf(id)!, "mask");
 };
 
 /** An SVG drawn over a w × h canvas (as an image: it loads nothing from elsewhere); null when it cannot be read. */
@@ -281,8 +249,8 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
   // them: it reads a paint layer's for each one and warns when it is missing)
   const icc = p.profile?.icc ?? srgbProfile(), iccName = p.profile?.name ?? SRGB_PROFILE_NAME;
   const profileOf = (name: string): void => void pixels.push({ name, data: new Blob([icc as BlobPart]) });
-  const device = (file: string, bytes: Uint8Array, defaultPixel: Uint8Array): void => {
-    pixels.push({ name: path(file), data: new Blob([bytes as BlobPart]) }, { name: `${path(file)}.defaultpixel`, data: new Blob([defaultPixel as BlobPart]) });
+  const device = (file: string, bytes: Uint8Array | Blob, defaultPixel: Uint8Array): void => {
+    pixels.push({ name: path(file), data: bytes instanceof Blob ? bytes : new Blob([bytes as BlobPart]) }, { name: `${path(file)}.defaultpixel`, data: new Blob([defaultPixel as BlobPart]) });
   };
   // (its layer styles, as the original keeps them: one style library in the file, each layer naming its style by its uuid)
   const styles: NamedStyle[] = [];
@@ -329,7 +297,7 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
           profileOf(path(`${mf}.colorizemask/${path(`${mf}.icc`)}`));
           continue;
         }
-        device(`${mf}.pixelselection`, await writeTilesSoon(1, maskTilesOf(p, m.id)), new Uint8Array([0]));
+        device(`${mf}.pixelselection`, await maskFile(p, m.id), new Uint8Array([0]));
         const mtype = m.mask === "selection" ? "selectionmask" : m.mask === "filter" ? "filtermask" : "transparencymask";
         if (m.mask === "filter") pixels.push({ name: path(`${mf}.filterconfig`), data: new Blob([filterConfig(m.filter!)]) });
         rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="${mtype}" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="${m.locked ? 1 : 0}" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"${m.mask === "selection" ? ' active="1"' : ""}${m.mask === "filter" ? ` filtername="${esc(m.filter!.id)}" filterversion="${esc(m.filter!.raw && !filterDef(m.filter!.id) ? m.filter!.raw.version : "1")}"` : ""}/>\n`);
@@ -347,7 +315,7 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
       const xml = type === "generatorlayer" && !n.gen ? paramsXml({ color: koColor(n.fill ?? "#ffffff") }) : filterConfig(f);
       pixels.push({ name: path(`${file}.filterconfig`), data: new Blob([xml]) });
       // (its own pixels, where it shows, when it was painted on; else everywhere)
-      if (n.tiles && p.hasPicture(n.id)) device(`${file}.pixelselection`, await writeTilesSoon(1, maskTilesOf(p, n.id)), new Uint8Array([0]));
+      if (n.tiles && p.hasPicture(n.id)) device(`${file}.pixelselection`, await maskFile(p, n.id), new Uint8Array([0]));
       else device(`${file}.pixelselection`, writeTiles(1, []), new Uint8Array([255]));
       const what = type === "adjustmentlayer" ? `filtername="${esc(f.id)}" filterversion="${esc(f.raw && !filterDef(f.id) ? f.raw.version : "1")}"` : `generatorname="${esc(n.gen ? n.gen.id.replace(/^gen:/, "") : "color")}" generatorversion="1"`;
       return `${pad}<layer ${attrs} ${what}${masks ? `>\n${masks}${pad}</layer>\n` : "/>\n"}`;
@@ -368,11 +336,11 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
     // (another kind of layer, a file layer or a vector layer without its SVG, is written as its picture too, so the original shows it)
     // (a pixel layer from its squares; the app given a moment between layers, so writing a large file never stops it)
     // (its pixels outside the painting with them, as the original keeps a layer's)
+    // (packed on the other cores, and a layer whose squares did not change since the last save taken as that save packed it)
     const sq = n.kind === "paint" ? p.squaresAndBeyond(n.id) : null;
     const c = sq ? null : n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
-    device(file, await writeTilesSoon(4, sq ? squareTiles(sq, RGBA) : c ? rgbaTiles(c) : []), new Uint8Array(4));
+    device(file, sq ? await squaresDevice(p, n.id, sq, "rgba") : c ? await pictureFile(c, "rgba") : deviceBlob(4, []), new Uint8Array(4));
     profileOf(path(`${file}.icc`));
-    await new Promise((r) => setTimeout(r, 0));
     const lockAlpha = n.kind === "paint" ? ` channellockflags="${n.alphaLock ? "1110" : "1111"}" onionskin="0"` : "";
     return masks ? `${pad}<layer ${attrs}${lockAlpha}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${attrs}${lockAlpha}/>\n`;
   };
@@ -389,15 +357,22 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
   parts.push(...pixels);
   if (styles.length) parts.push({ name: `${IMAGE_NAME}/annotations/layerstyles.asl`, data: new Blob([writeAsl(styles) as BlobPart]) });
   // (canvast's own: the pictures of the masks the original does not have, as OpenRaster keeps them, and its extras)
-  for (const n of p.all())
+  // (each as the last save made it when its squares did not change since: a big painting's many masks, each its whole picture made and
+  // packed at every save, took most of its time)
+  const ids = new Set<string>();
+  for (const n of p.all()) {
+    ids.add(n.id);
     for (const m of n.masks ?? []) {
-      const mc = m.tiles ? p.pictureOf(m.id) : undefined;
-      if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });
-      // (the app given a moment between masks: a big painting's many masks, each its whole picture, stopped it at every autosave)
+      ids.add(m.id);
+      const mc = m.tiles ? (p.squares(m.id) ?? p.pictureOf(m.id)) : undefined;
+      if (mc) parts.push({ name: layerFile(m.id), data: await partOf(p, `${m.id}|png`, p.squares(m.id), () => png(p.pictureOf(m.id)!)) });
+      // (the app given a moment between masks)
       if (mc) await new Promise((r) => setTimeout(r, 0));
       const coloring = m.colorize ? p.colorizing.get(m.id)?.coloring : null;
       if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
     }
+  }
+  keepOnly(p, ids);
   parts.push(...(await extraParts(p)));
   parts.push({ name: "mergedimage.png", data: await png(p.comp) });
   parts.push({ name: "preview.png", data: await png(p.picture(256)) });

@@ -6,6 +6,7 @@ import { GRID_DEFAULTS, GUIDES_DEFAULTS, readGrid, readGuides } from "./guides";
 import { readCompositions, type Composition } from "./compositions";
 import { readRefs, type RefImage } from "./ref-images";
 import { profileName } from "./kra-profile";
+import { keepOnly, partOf } from "./save-pool";
 
 /** Where canvast keeps a painting's grid and guides in its file (other programs skip it). */
 export const GRID_PART = "canvast/grid.json";
@@ -50,20 +51,29 @@ export async function withVectors<T>(p: Painting, make: () => Promise<T>): Promi
 }
 async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
   const parts: Part[] = [{ name: "mimetype", data: new Blob([ORA_MIME]) }, { name: "stack.xml", data: new Blob([stackXml(p.width, p.height, p.nodes, p.active, p.resolution, p.background)], { type: "text/xml" }) }];
+  // (a layer's or mask's own pixels as the last save made their picture when its squares did not change since: a save after a stroke
+  // makes again only the pictures of what the stroke changed)
+  const own = (id: string, key: string): Promise<Blob> => partOf(p, key, p.squares(id), () => png(p.pictureOf(id)!));
+  const ids = new Set<string>();
   for (const n of p.all()) {
-    const c = n.kind === "paint" ? p.pictureOf(n.id) : n.kind !== "group" ? p.layerPicture(n.id) : undefined;
-    if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
+    ids.add(n.id);
+    if (n.kind === "paint") {
+      if (p.squares(n.id) || p.pictureOf(n.id)) parts.push({ name: layerFile(n.id), data: await own(n.id, `${n.id}|png`) });
+    } else if (n.kind !== "group") {
+      const c = p.layerPicture(n.id);
+      if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
+    }
     // (a fill or filter layer's own pixels, where it shows)
-    const own = n.kind !== "paint" && n.tiles ? p.pictureOf(n.id) : undefined;
-    if (own) parts.push({ name: layerFile(`${n.id}s`), data: await png(own) });
+    if (n.kind !== "paint" && n.tiles && p.pictureOf(n.id)) parts.push({ name: layerFile(`${n.id}s`), data: await own(n.id, `${n.id}|own`) });
     for (const m of n.masks ?? []) {
-      const mc = m.tiles ? p.pictureOf(m.id) : undefined;
-      if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });
+      ids.add(m.id);
+      if (m.tiles && (p.squares(m.id) || p.pictureOf(m.id))) parts.push({ name: layerFile(m.id), data: await own(m.id, `${m.id}|png`) });
       // (a colorize mask's colouring, so it is there again without an Update)
       const coloring = m.colorize ? p.colorizing.get(m.id)?.coloring : null;
       if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
     }
   }
+  keepOnly(p, ids);
   parts.push(...(await extraParts(p)));
   parts.push({ name: "mergedimage.png", data: await png(p.comp) });
   parts.push({ name: "Thumbnails/thumbnail.png", data: await png(p.picture(256)) });

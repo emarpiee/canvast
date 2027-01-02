@@ -2,6 +2,7 @@
  * A dab worker (`dab-pool.ts`): its own instance of the compiled stamp, laying the squares of a big dab it is given, straight into the
  * stroke's squares the page shares with it; then it counts itself done. The same code as the page's (`stampWith`): the same values.
  */
+import { packSquares, type PackDone, type PackJob } from "./kra-pack";
 import { StampViews, stampWith, type NativeLay, type NativeTexture, type NativeTip, type StampExports } from "./native-stamp";
 
 /** One square's part of the dab: its square (and its colours), the square's corner, and the part. */
@@ -27,7 +28,18 @@ let views: StampViews | null = null;
 const tables = new Map<number, Float32Array>();
 const scope = self as unknown as { onmessage: ((e: MessageEvent<DabJob>) => void) | null };
 scope.onmessage = (e) => {
-  const j = e.data;
+  const j = e.data as DabJob & { pack?: PackJob };
+  // (a save helper's job (save-pool.ts): squares packed as the original's tiles, sent back)
+  if (j.pack) {
+    const post = (self as unknown as { postMessage(m: PackDone, t?: Transferable[]): void }).postMessage.bind(self);
+    try {
+      const out = packSquares(j.pack.squares, j.pack.kind);
+      post({ pack: j.pack.id, out }, out.map((o) => o.buffer as ArrayBuffer));
+    } catch (err) {
+      post({ pack: j.pack.id, error: String(err) });
+    }
+    return;
+  }
   if (j.module) views = new StampViews(new WebAssembly.Instance(j.module).exports as unknown as StampExports);
   for (const [id, v] of j.tables ?? []) tables.set(id, v);
   for (const id of j.drop ?? []) tables.delete(id);

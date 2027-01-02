@@ -57,9 +57,19 @@ const breathe = (): Promise<void> =>
     ch.port2.postMessage(0);
   });
 
+/** The CRC-32 of each Blob already read (a Blob never changes): a painting's layers that did not change since its last save are the same
+ *  Blobs in the next file, and are not read again. */
+const crcs = new WeakMap<Blob, number>();
 /** CRC-32 of a Blob, read in chunks (never the whole Blob at once), pausing every few ms so a big one never stalls a frame. */
 export async function crc32Blob(b: Blob): Promise<number> {
   if (b.size === 0) return 0;
+  const had = crcs.get(b);
+  if (had !== undefined) return had;
+  const c = await crc32Stream(b);
+  crcs.set(b, c);
+  return c;
+}
+async function crc32Stream(b: Blob): Promise<number> {
   let c = 0;
   let since = performance.now();
   const reader = b.stream().getReader();

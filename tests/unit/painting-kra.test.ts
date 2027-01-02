@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { lzfCompress, lzfDecompress, pixelReader, readTiles, writeTiles, writeTilesSoon, TILE } from "../../src/painting/kra-tiles";
+import { deviceBlob, lzfCompress, lzfDecompress, pixelReader, readTiles, writeTiles, TILE } from "../../src/painting/kra-tiles";
+import { squaresDevice } from "../../src/painting/save-pool";
 
 describe("the original's own file: tiles", () => {
   it("LZF packs and unpacks to the same bytes: runs, noise and long repeats", () => {
@@ -25,10 +26,30 @@ describe("the original's own file: tiles", () => {
     expect([...back.tiles[0]!.data]).toEqual([...flat]);
     expect([...back.tiles[1]!.data]).toEqual([...noisy]);
   });
-  it("written a few tiles at a time (the app given a moment between them), the same bytes as at once", async () => {
-    const tiles = Array.from({ length: 40 }, (_, k) => ({ x: (k % 8) * TILE, y: Math.floor(k / 8) * TILE, data: new Uint8Array(TILE * TILE * 4).map((_, i) => (k % 3 ? (i * (k + 7) * 2654435761) >>> 24 : k * 5)) }));
-    expect([...(await writeTilesSoon(4, tiles))]).toEqual([...writeTiles(4, tiles)]);
-    expect([...(await writeTilesSoon(1, []))]).toEqual([...writeTiles(1, [])]);
+  it("packed square by square by the save helpers (none here: the page packs them), the same bytes as at once; an unchanged layer is not packed again", async () => {
+    // (squares of RGBA pixels, some empty, an edge one smaller than a tile: their tiles as BGRA, empty ones left out)
+    const sq = (k: number, w = 64, h = 64): ImageData => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).map((_, i) => (k % 4 === 3 ? 0 : (i * (k + 7) * 2654435761) >>> 24)) }) as unknown as ImageData;
+    const squares: Array<[string, ImageData]> = Array.from({ length: 60 }, (_, k) => [`${k % 8},${Math.floor(k / 8)}`, k === 58 ? sq(k, 20, 30) : sq(k)]);
+    const tiles = [...squares]
+      .map(([key, img]) => ({ key: key.split(",").map(Number), img }))
+      .sort((a, b) => a.key[1]! - b.key[1]! || a.key[0]! - b.key[0]!)
+      .flatMap(({ key, img }) => {
+        const data = new Uint8Array(TILE * TILE * 4);
+        let any = false;
+        for (let y = 0; y < img.height; y++)
+          for (let x = 0; x < img.width; x++) {
+            const i = (y * img.width + x) * 4, o = (y * TILE + x) * 4;
+            (data[o] = img.data[i + 2]!), (data[o + 1] = img.data[i + 1]!), (data[o + 2] = img.data[i]!), (data[o + 3] = img.data[i + 3]!);
+            if (img.data[i + 3]) any = true;
+          }
+        return any ? [{ x: key[0]! * TILE, y: key[1]! * TILE, data }] : [];
+      });
+    const owner = {}, blob = await squaresDevice(owner, "L1", squares, "rgba");
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([...writeTiles(4, tiles)]);
+    expect(await squaresDevice(owner, "L1", [...squares], "rgba")).toBe(blob);
+    const changed = squares.map(([k, v], i): [string, ImageData] => [k, i === 5 ? sq(99) : v]);
+    expect(await squaresDevice(owner, "L1", changed, "rgba")).not.toBe(blob);
+    expect([...new Uint8Array(await deviceBlob(1, []).arrayBuffer())]).toEqual([...writeTiles(1, [])]);
   });
   it("its 8-bit RGB is blue first; grey and float spaces read; XYZ is not read", () => {
     const out = new Uint8ClampedArray(4);

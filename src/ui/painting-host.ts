@@ -768,19 +768,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const kra = recovered || /\.kra$/i.test(rec.name), psd = !recovered && /\.ps[db]$/i.test(rec.name), clip = !recovered && /\.clip$/i.test(rec.name), pic = !recovered && OPENS_PICTURE.test(rec.name);
     // (a notice from the start: the file's name, the step in words and how far it is from the layers and bands counted, the time after a
     // few seconds; Cancel where the reading can stop between two layers, a .kra or .ora, nothing made or changed yet)
-    const stoppable = !psd && !clip && !pic, began = performance.now(), opening = { stop: false, progress: null as Progress | null };
-    let fraction: number | null = null, step = `reading the file (${fmtBytes(rec.blob.size)})`;
-    const tell = (): void => {
-      const s = Math.floor((performance.now() - began) / 1000);
-      opening.progress?.update(fraction, s >= 3 ? `${step}, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : step);
-    };
+    const stoppable = !psd && !clip && !pic, opening = { stop: false, progress: null as Progress | null };
     opening.progress = d.progress?.(`Opening “${name}”`, stoppable ? { label: "Cancel", command: "painting.cancelOpen", run: () => void commands.press("painting.cancelOpen", {}, "ui") } : undefined) ?? null;
     openingNow = opening;
-    tell();
-    const clock = setInterval(tell, 1000);
+    const clock = stepClock(opening.progress, `reading the file (${fmtBytes(rec.blob.size)})`);
     const steps = {
-      layer: (n: number, total: number) => ((fraction = 0.8 * ((n - 1) / Math.max(1, total))), (step = `layer ${n} of ${total}`), tell()),
-      picture: (n: number, total: number) => ((fraction = 0.8 + 0.2 * (n / Math.max(1, total))), (step = "drawing the picture"), tell()),
+      layer: (n: number, total: number) => clock.step(`layer ${n} of ${total}`, 0.8 * ((n - 1) / Math.max(1, total))),
+      picture: (n: number, total: number) => clock.step("drawing the picture", 0.8 + 0.2 * (n / Math.max(1, total))),
       cancelled: () => opening.stop,
     };
     let p: import("../painting").Painting | string;
@@ -796,7 +790,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     } catch (e) {
       p = e instanceof Error ? e.message : String(e);
     } finally {
-      clearInterval(clock);
+      clock.stop();
       if (openingNow === opening) openingNow = null;
       if (!opening.stop) opening.progress?.done();
     }
@@ -1004,6 +998,22 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
    * An opened picture is written over only with `replace`: else the painting is saved beside it as an OpenRaster file.
    */
   async function saveNow(a: PaintingApp, as?: string, backup?: string, replace?: boolean): Promise<string | null> {
+    if (!a.painting) return null;
+    // (a notice while it saves, as the original shows its saving: the step and, after a few seconds, the time; gone when saved, or it says why not)
+    const name = as ?? a.name, progress = d.progress?.(`Saving “${name}”`) ?? null, clock = stepClock(progress, "packing the layers");
+    try {
+      const h = await saveSteps(a, clock.step, as, backup, replace);
+      if (h) progress?.done();
+      else progress?.fail(`“${name}” was not saved.`);
+      return h;
+    } catch (e) {
+      progress?.fail(`“${name}” was not saved: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    } finally {
+      clock.stop();
+    }
+  }
+  async function saveSteps(a: PaintingApp, step: (what: string) => void, as?: string, backup?: string, replace?: boolean): Promise<string | null> {
     const p = a.painting;
     if (!p) return null;
     const pkg = await import("../painting");
@@ -1043,6 +1053,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       d.say(`This browser cannot write ${pt?.toUpperCase()} pictures: save it as .kra or .ora.`);
       return null;
     }
+    step(`keeping it (${fmtBytes(blob.size)})`);
     const file = new File([blob], target, { type: mime });
     let h: string | null;
     const hash = a.tag;
@@ -1082,6 +1093,26 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (gone.length) await session.deleteAssets(gone, true);
     return h;
   }
+  /**
+   * A progress notice's words kept current: the step, and after a few seconds the time it has taken (m:ss), each second; `step` names
+   * the next one (with how far it is, when known); `stop` ends the clock (the notice is closed by its own `done` or `fail`).
+   */
+  function stepClock(progress: Progress | null, first: string): { step(what: string, fraction?: number | null): void; stop(): void } {
+    const began = performance.now();
+    let what = first, fraction: number | null = null;
+    const tell = (): void => {
+      const s = Math.floor((performance.now() - began) / 1000);
+      progress?.update(fraction, s >= 3 ? `${what}, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : what);
+    };
+    tell();
+    const timer = setInterval(tell, 1000);
+    return {
+      step: (w, f = null) => ((what = w), (fraction = f), tell()),
+      stop: () => clearInterval(timer),
+    };
+  }
+  /** An autosave shows its notice only when it takes longer than this. */
+  const AUTOSAVE_QUIET_MS = 3000;
   /** A painting's autosave copy's name, as the original's: its file's name and "-autosave.kra". */
   const autoName = (name: string): string => `${name}-autosave.kra`;
   /** The library item of that name in a folder (none: anywhere), or undefined. */
@@ -1131,9 +1162,20 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const a = app, p = a?.painting;
     if (!a || !p || !a.unsaved || autoAt.get(p) === p.revision) return;
     const rev = p.revision, pkg = await import("../painting");
-    const file = new File([await writeZip((await pkg.kraParts(p, [], await kraWrite(a))).map((x) => ({ name: x.name, data: x.data })))], autoName(a.name), { type: pkg.KRA_MIME });
-    await internal("the painting's autosave copy (Settings > Painting > Autosave every)", () => keepCopy(a, file));
-    autoAt.set(p, rev);
+    // (quiet, as the original's, unless it takes long: then its notice, gone when it is kept)
+    let shown: Progress | null = null;
+    const slow = setTimeout(() => (shown = d.progress?.(`Autosaving “${a.name}”`) ?? null), AUTOSAVE_QUIET_MS);
+    try {
+      const file = new File([await writeZip((await pkg.kraParts(p, [], await kraWrite(a))).map((x) => ({ name: x.name, data: x.data })))], autoName(a.name), { type: pkg.KRA_MIME });
+      await internal("the painting's autosave copy (Settings > Painting > Autosave every)", () => keepCopy(a, file));
+      autoAt.set(p, rev);
+      (shown as Progress | null)?.done();
+    } catch (e) {
+      (shown as Progress | null)?.fail(`The autosave copy of “${a.name}” was not kept: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    } finally {
+      clearTimeout(slow);
+    }
   }
   /** A picture of the painting as a file in the library (by `name`, cleaned, with the type's extension), tagged; its item, or null when it could not be made. */
   async function keepPicture(a: PaintingApp, pic: HTMLCanvasElement | OffscreenCanvas, name: string, tag: string, type: "png" | "jpeg" | "webp" = "png", quality?: number, dpi?: number): Promise<{ hash: string; name: string; where: string } | null> {
@@ -1159,8 +1201,22 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     // (a JPEG has no transparency; a PNG or WebP without its alpha channel is filled too)
     if (type === "jpeg" || o["alpha"] === false) pic = onColour(pic, typeof o["background"] === "string" && /^#[0-9a-f]{6}$/i.test(o["background"]) ? o["background"] : "#ffffff");
     const res = typeof o["resolution"] === "number" && o["resolution"] > 0 && type === "png" ? o["resolution"] : undefined;
-    const kept = await keepPicture(ap, pic, typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : baseName(ap), "painting", type, type === "png" ? undefined : quality ?? 80, res);
-    if (!kept) return { ok: false, error: `This browser cannot write ${type.toUpperCase()} pictures.` };
+    const name = typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : baseName(ap);
+    const progress = d.progress?.(`Exporting “${name}”`) ?? null, clock = stepClock(progress, `making the ${type.toUpperCase()} picture`);
+    let kept: Awaited<ReturnType<typeof keepPicture>>;
+    try {
+      kept = await keepPicture(ap, pic, name, "painting", type, type === "png" ? undefined : quality ?? 80, res);
+    } catch (e) {
+      progress?.fail(`“${name}” was not exported: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    } finally {
+      clock.stop();
+    }
+    if (!kept) {
+      progress?.fail(`This browser cannot write ${type.toUpperCase()} pictures.`);
+      return { ok: false, error: `This browser cannot write ${type.toUpperCase()} pictures.` };
+    }
+    progress?.done();
     // (Also save: the painting kept too, with its layers, as the original's "Also save your image as" its own file)
     if (o["alsoSave"] === true) await commands.press("painting.save");
     d.say(`“${kept.name}” saved to ${kept.where}`);
