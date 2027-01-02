@@ -6519,6 +6519,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
       runAfter(l);
     }
   }
+  /** A lifted stroke not kept yet (painting in full, or waiting its turn) thrown away, its preview with it; the next one begun. */
+  function takeBackStroke(l: Live): Done {
+    turns.splice(turns.indexOf(l), 1);
+    const was = finishing === l;
+    if (was) finishing = null;
+    cancelPaint(l);
+    l.s?.cancel();
+    const box = l.preBox;
+    // (what its preview painted on the small copy: the copy made again)
+    if (l.pre) (dropPreview(l), dropCopy());
+    dropPreview(l);
+    if (box) painting?.recompose(box);
+    runAfter(l);
+    if (was) nextTurn();
+    redraw();
+    return { ok: true, what: "Stroke" };
+  }
   function cancelStroke(): void {
     if (!live) return;
     const l = live;
@@ -8217,6 +8234,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (while strokes still paint, it waits its turn behind them, the app going on: a Delete or an Undo right after a big stroke finished
       // that stroke at once, holding the app for seconds; a stroke begun after it waits for it)
       const last = turns.at(-1);
+      // (Undo while the last stroke is still painted in full after its preview: that stroke taken back at once, as the original cancels a
+      // stroke still being worked out; it was painted to its end first, 15 to 30 s for a big textured brush)
+      if (a === "undo" && last && last !== live && !runningAfter) return takeBackStroke(last);
       if (last && a !== "stroke" && !runningAfter && SEES_PAINTING.has(a) === false) {
         if (!(a === "clear" && clearAtOnce(str(o["layer"]) ?? painting?.active ?? ""))) {
           return { ok: true, wait: new Promise<Done>((done) => afterStrokes.push({ after: last, run: () => done(act(a, o, allowPaint)) })) };

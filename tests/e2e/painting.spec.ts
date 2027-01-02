@@ -202,19 +202,22 @@ test.describe("the Painting view", () => {
     // (and a big one, its dabs over many squares, each laid and shown in parts)
     expect(await p.evaluate((pts) => window.__canvastDebug.paintingStrokePieces(pts as number[][], "airbrush", 600), curve), "airbrush 600").toBe(0);
     await command(p, "painting.brush", { id: "round-hard" });
-    // a big slow brush dragged fast: what waits is still painted after the pen goes up, and Undo pressed at once first keeps the
-    // stroke, then takes it back (the step before it stays)
+    // a big slow brush dragged fast: what waits is still painted after the pen goes up, and Undo pressed at once takes that stroke back
+    // at once, as the original cancels a stroke still being worked out (never kept, so no redo of it); the step before it stays
     await command(p, "painting.brush", { id: "wet" });
     await command(p, "painting.size", { px: 600 });
     const strokesWas = (await state(p)).strokes, w0 = await screenOf(p, 200, 450), w1 = await screenOf(p, 600, 450);
+    const at450 = (await pixel(p, 400, 450, s0.active))![3];
     await p.mouse.move(w0.x, w0.y);
     await p.mouse.down();
     await p.mouse.move(w1.x, w1.y, { steps: 30 });
     await p.mouse.up();
     await p.keyboard.press("Control+z");
-    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
-    expect((await state(p)).redo).toBe("Stroke");
+    await expect.poll(async () => (await state(p)).strokes, { timeout: 2_000 }).toBe(strokesWas);
+    await expect.poll(async () => (await pixel(p, 400, 450, s0.active))![3]).toBe(at450);
+    expect((await state(p)).redo).not.toBe("Stroke");
     expect((await pixel(p, 400, 300, s0.active))![3]).toBe(255);
+    expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), "a stroke taken back before it was kept").toEqual({ pixels: 0, box: null });
     // a second stroke begun while the first still paints its rest waits for it, its pen kept (finishing the rest at once held the app):
     // both are painted and kept, in order, then both undone
     const queuedWas = await pixel(p, 400, 120, s0.active), qa = await screenOf(p, 200, 120), qb = await screenOf(p, 600, 120);

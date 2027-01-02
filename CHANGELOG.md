@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.618 — Undo right after a big stroke (2027-01-03)
+
+- **Fixed:** Undo pressed right after a big stroke waited until the stroke was painted in full (15 to 30 seconds with a big textured or impasto brush) before taking it back; it now takes the stroke back at once, as the original cancels a stroke still being worked out (such a stroke cannot be redone) ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/app.ts `act`: `undo` while the newest turn is lifted but not kept runs `takeBackStroke` (cancels its paint and session, drops its preview and the small copy, draws its box again, runs what waited for it, begins the next turn).
+- tests/e2e/painting.spec.ts: the quick Undo after a wet 600 px stroke takes it back within 2 s, no redo, staleness 0.
+
 ## 1.4.617 — Saving no longer shares its time with the preview (2027-01-03)
 
 - **Fixed:** saving a big painting right after a stroke took about twice as long: the quick preview's small copy for the next stroke was being made at the same time, taking about half of the app's time; it now waits while a save runs (a stroke meanwhile goes on without a preview, as a small brush's does) ([The Painting view](MANUAL.md#the-painting-view))
