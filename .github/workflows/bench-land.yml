@@ -8,6 +8,16 @@ on:
   push:
     branches: ["bench/land*"]
   workflow_dispatch:
+    inputs:
+      size:
+        description: "The painting's size, W x H px (the default: A4 at 300 dpi)"
+        default: "2480x3508"
+      filters:
+        description: "Filter layers over the one painted (ids, comma between), none by default"
+        default: ""
+      sizes:
+        description: "Brush sizes, px"
+        default: "300,600,1000"
 
 permissions:
   contents: read
@@ -33,7 +43,12 @@ jobs:
       - if: matrix.app == 'desktop'
         run: sudo apt-get update && sudo apt-get install -y xvfb && npm run build:desktop
       - name: Land
+        env:
+          FILTERS: ${{ inputs.filters }}
+          SIZES: ${{ inputs.sizes || '300,600,1000' }}
+          PSIZE: ${{ inputs.size || '2480x3508' }}
         run: |
+          export W=${PSIZE%x*} H=${PSIZE#*x}
           if [ "${{ matrix.app }}" = desktop ]; then
             PROF=1 LABEL=desktop ELECTRON_DISABLE_SANDBOX=1 timeout 8000 xvfb-run -a node scripts/bench-land.mjs desktop || echo "=== ended: $?"
           else

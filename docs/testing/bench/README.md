@@ -12,7 +12,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | [brushes-start](#brushes-start) | 4 | 2026-12-27 | 2026-12-27 |
 | [compare](#compare) | 33 | 2026-12-26 | 2026-12-28 |
 | [kra](#kra) | 33 | 2026-12-25 | 2027-01-02 |
-| [land](#land) | 2 | 2027-01-02 | 2027-01-02 |
+| [land](#land) | 3 | 2027-01-02 | 2027-01-02 |
 | [library](#library) | 73 | 2026-10-29 | 2026-12-24 |
 | [paint](#paint) | 78 | 2026-12-24 | 2026-12-29 |
 | [sqlite](#sqlite) | 1 | 2026-10-29 | 2026-10-29 |
@@ -160,6 +160,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | --- | --- | --- | --- | --- | --- | --- |
 | 2027-01-02 15:45 | 1.4.602 | browser desktop | bench/land1 | [53319588054](https://github.com/emarpiee/canvast/actions/runs/53319588054) | ✅ | 48 |
 | 2027-01-02 16:10 | 1.4.604 | desktop browser | bench/land1 | [53322546287](https://github.com/emarpiee/canvast/actions/runs/53322546287) | ✅ | 48 |
+| 2027-01-02 16:27 | 1.4.606 | browser desktop | bench/land1 | [53324685969](https://github.com/emarpiee/canvast/actions/runs/53324685969) | ✅ | 48 |
 
 ## library
 

@@ -59,6 +59,10 @@ try {
   }
   await run("painting.layerNew");
   await run("painting.colour", { hex: "#3060c0" });
+  // (FILTERS=blur,smalltiles: filter layers over the one painted, as a person's colour grading over their painting)
+  const paintOn = (await state()).active;
+  for (const id of (process.env.FILTERS ?? "").split(",").filter(Boolean)) await run("painting.layerKind", { kind: "filter", filter: { id, values: {} } });
+  if (process.env.FILTERS) await run("painting.layerPick", { layer: paintOn });
   console.log("painting", W, "x", H, "layers", (await state()).layers.length, "shown by", (await state()).view);
   const box = await page.locator(".pt-stage").boundingBox();
   for (const preview of PREVIEWS) {
