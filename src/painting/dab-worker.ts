@@ -20,7 +20,7 @@ export interface DabJob {
   dab?: [n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number];
   size?: number;
   parts?: DabPart[];
-  /** Counted up by one when the parts are laid (−1 at the start: a part it could not lay, the page lays them all again). */
+  /** Shared with the page and the other helpers: [squares laid, 1 when one could not be, the next square to take]. */
   done?: Int32Array;
 }
 
@@ -48,9 +48,10 @@ scope.onmessage = (e) => {
   const tex = j.texture ? ({ ...j.texture, v: tables.get(j.texture.v)! } as NativeTexture) : null;
   const lay: NativeLay = { ...j.lay, texture: tex };
   const [n, cx, cy, cos, sin, fx, fy] = j.dab;
-  let ok = true;
-  for (const [t, c, bx, by, xa, ya, xb, yb] of j.parts) if (!stampWith(views, tip, t, j.size!, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, c)) ok = false;
-  if (!ok) Atomics.store(j.done, 1, 1);
-  Atomics.add(j.done, 0, 1);
-  Atomics.notify(j.done, 0);
+  // (the next square no one took yet, until none is left: one laid by whoever is free)
+  for (let i = Atomics.add(j.done, 2, 1); i < j.parts.length; i = Atomics.add(j.done, 2, 1)) {
+    const [t, c, bx, by, xa, ya, xb, yb] = j.parts[i]!;
+    if (!stampWith(views, tip, t, j.size!, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, c)) Atomics.store(j.done, 1, 1);
+    Atomics.add(j.done, 0, 1);
+  }
 };

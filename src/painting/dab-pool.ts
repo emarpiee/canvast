@@ -79,11 +79,13 @@ function idOf(v: Float32Array, ws: Worker[]): number {
   return id;
 }
 
-let done: Int32Array | null = null;
 /**
  * A dab's parts laid by the helpers and the page together, each square by one of them. False: not shared (too few parts, no helpers,
  * or the compiled stamp cannot lay this dab), nothing laid: the caller lays them as before. Whether it can is the same for every
  * square of a dab (its tip, its colours), so the page lays the first itself and shares the rest only when that one was laid.
+ * Each takes the next square not taken yet (a count they share) until none is left, the page too: a helper that wakes late finds less
+ * to do, never holds the page up. Given fixed shares, the page laid its own, then waited for the slowest helper, spinning: once a dab's
+ * filled squares cost little (1.4.606), the desktop app's big brushes were no faster than the page alone.
  */
 export function layShared(tip: NativeTip, parts: DabPart[], size: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, lay: NativeLay): boolean {
   if (!dabPool.on || parts.length < LEAST_PARTS) return false;
@@ -92,12 +94,9 @@ export function layShared(tip: NativeTip, parts: DabPart[], size: number, n: num
   const [t0, c0, bx0, by0, xa0, ya0, xb0, yb0] = parts[0]!;
   if (!nativeStamp(tip, t0, size, bx0, by0, xa0, ya0, xb0, yb0, n, cx, cy, cos, sin, fx, fy, lay, c0)) return false;
   const rest = parts.slice(1), k = Math.min(ws.length, rest.length - 1);
-  // (round the squares go, so each gets a share across the dab, its middle squares, the fullest, spread among them)
-  const share: DabPart[][] = Array.from({ length: k + 1 }, () => []);
-  rest.forEach((p, i) => share[i % (k + 1)]!.push(p));
-  done ??= new Int32Array(new SharedArrayBuffer(8));
-  Atomics.store(done, 0, 0);
-  Atomics.store(done, 1, 0);
+  // (the dab's own count, so a helper still at an older dab's never takes one of this dab's squares: [squares laid, one failed, the next
+  // to take])
+  const done = new Int32Array(new SharedArrayBuffer(12));
   const tex = lay.texture;
   const job: Omit<DabJob, "parts"> = {
     tip: { kind: tip.kind, p: [...tip.p], table: tip.table ? idOf(tip.table, ws) : 0, rgb: tip.rgb ? idOf(tip.rgb, ws) : 0 },
@@ -107,11 +106,15 @@ export function layShared(tip: NativeTip, parts: DabPart[], size: number, n: num
     size,
     done,
   };
-  for (let i = 0; i < k; i++) ws[i]!.postMessage({ ...job, parts: share[i + 1]! } satisfies DabJob);
-  // (the page lays its own share meanwhile, then waits for the others: the dab's time shared)
-  for (const [t, c, bx, by, xa, ya, xb, yb] of share[0]!) nativeStamp(tip, t, size, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, c);
+  for (let i = 0; i < k; i++) ws[i]!.postMessage({ ...job, parts: rest } satisfies DabJob);
+  // (the page takes squares meanwhile, then waits only for those still being laid)
+  for (let i = Atomics.add(done, 2, 1); i < rest.length; i = Atomics.add(done, 2, 1)) {
+    const [t, c, bx, by, xa, ya, xb, yb] = rest[i]!;
+    nativeStamp(tip, t, size, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, c);
+    Atomics.add(done, 0, 1);
+  }
   const start = performance.now();
-  while (Atomics.load(done, 0) < k) {
+  while (Atomics.load(done, 0) < rest.length) {
     if (performance.now() - start > 5000) {
       // (a helper gone: the page alone from now on)
       for (const w of ws) w.terminate();

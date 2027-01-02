@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.610 — Big brushes faster in the desktop app (2027-01-03)
+
+- **Fixed:** in the desktop app a big brush's marks were no faster than in the browser: each core had a fixed share of a mark and the screen's core waited for the slowest; now each takes the next part not taken yet, so none waits, the same pixels ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/dab-pool.ts `layShared` and dab-worker.ts: squares taken from a count shared per dab (`done`: [laid, failed, next]) instead of fixed round-robin shares; the page waits only for squares in flight.
+
 ## 1.4.609 — Big brushes preview on every painting (2027-01-03)
 
 - **Fixed:** a painting with a filter layer reading the whole picture, a mask or style reading all of a layer, or layers holding more than about 256 MB had no quick preview for big brushes, the Move tool, the Transform tool or the Filter window: every painting now has the small copy, made a few squares at a time while the app is free (a very big file's made smaller), its filter layers, filter masks and layer styles drawn on it with their sizes made as small, as the original's Instant Preview does ([The Painting view](MANUAL.md#the-painting-view))
