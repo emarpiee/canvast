@@ -55,6 +55,11 @@ jobs:
           done
       - if: always()
         run: grep -E "^(RESULT|FAILED|LAYERS)" results.txt || true
+      - name: What each case spent its time on
+        if: always()
+        run: |
+          v=${VERSIONS%% *}; v=${v%:*}
+          for f in *.cpuprofile; do echo "=== PROFILE $f"; CANVAST_BUILD_DIR=/tmp/src-$v/dist node scripts/bench-profile.mjs "$f" 30 || true; done
       - if: always()
         uses: actions/upload-artifact@v4
         with:
