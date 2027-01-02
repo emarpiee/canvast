@@ -51,7 +51,13 @@ jobs:
             v=${x%:*}
             [ -d /tmp/desk-$v ] || continue
             echo "=== $v"
-            PROF=${PROF:-} LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 3000 xvfb-run -a node scripts/bench-tools.mjs desktop | tee -a results.txt || echo "=== $v ended: $?"
+            PROF=1 LABEL=$v CANVAST_DESKTOP_DIR=/tmp/desk-$v timeout 3000 xvfb-run -a node scripts/bench-tools.mjs desktop | tee -a results.txt || echo "=== $v ended: $?"
           done
       - if: always()
         run: grep -E "^(RESULT|FAILED|LAYERS)" results.txt || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tools-profiles
+          path: "*.cpuprofile"
+          if-no-files-found: ignore
