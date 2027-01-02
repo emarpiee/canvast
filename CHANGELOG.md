@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.614 — Saving groups of filter layers without a stop (2027-01-03)
+
+- **Fixed:** saving a painting as .psd or .ora stopped the app for seconds when a group held many filter layers: the whole group was drawn in one go; its layers are now drawn one at a time, with a moment between, the same pixels ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/engine.ts `eachLayerPicture`: a visible, not pass-through group holding a wanted layer has its children drawn first (recursively, a clipping unit at a time, a breath between) on a sheet of its own (`visit.inside`); `layerImageOwn` draws the group from that sheet when its box is the whole painting. Bench run 53326246904 ("adjustments": the .psd's 11 s stop, all 11 filters in one group).
+- tests/e2e/painting.spec.ts: the .psd round trip puts its layers in a group first.
+
 ## 1.4.613 — Clear and Colour Balance work less (2027-01-03)
 
 - **Fixed:** Clear on a layer holding a part of a big painting kept and drew all of the painting again, with every filter layer over it; it now works only where the layer held pixels ([The Painting view](MANUAL.md#the-painting-view))

@@ -4604,6 +4604,11 @@ test.describe("the Painting view", () => {
     await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 20, h: 30 } });
     await command(p, "painting.fill", { colour: "#ffffff" });
     await command(p, "painting.selectNone");
+    // (all in a group, as many files are: the save draws the group's layers one at a time and takes the filter layer's picture on the way)
+    const grey = (await state(p)).layers.find((l) => l.name === "Grey")!.id;
+    await command(p, "painting.layerGroup", { layer: grey });
+    await command(p, "painting.layersMove", { ids: (await state(p)).layers.filter((l) => !l.parent && l.kind !== "group").map((l) => l.id), target: grey, where: "below" });
+    expect((await state(p)).layers.filter((l) => !l.parent).map((l) => l.kind)).toEqual(["group"]);
     const shown = (await pixel(p, 5, 25))!;
     expect(shown[0] === shown[1] && shown[1] === shown[2]).toBe(true);
     await command(p, "painting.saveAs", { name: "red dot.psd" });

@@ -2067,21 +2067,33 @@ export class Painting {
   async eachLayerPicture(want: (n: LayerMeta) => boolean, got: (n: LayerMeta, c: Canvas) => unknown): Promise<Set<string>> {
     const given = new Set<string>();
     if (![...walk(this.nodes)].some(want)) return given;
-    const full = { x0: 0, y0: 0, x1: this.width, y1: this.height }, under = makeCanvas(this.width, this.height), ux = ctxOf(under), list = [...this.nodes];
+    const full = { x0: 0, y0: 0, x1: this.width, y1: this.height }, sheets: Canvas[] = [];
     let waits: unknown[] = [];
-    const visit: NonNullable<Painting["visit"]> = { want, fresh: null, got: (n, c) => (given.add(n.id), waits.push(got(n, c))) };
-    try {
+    const visit: NonNullable<Painting["visit"]> = { want, fresh: null, got: (n, c) => (given.add(n.id), waits.push(got(n, c))), inside: new Map() };
+    // (a group drawn with a layer wanted in it has its layers drawn first, a layer at a time on a sheet of its own, with a moment between:
+    // the group is then drawn from that sheet; a group of many filter layers drawn in one go stopped the app for seconds)
+    const ahead = (n: LayerMeta): boolean =>
+      n.kind === "group" && n.visible && n.opacity > 0 && !this.peek.has(n.id) && !(n.passThrough && !n.masks?.some((m) => m.visible)) && [...walk(n.children ?? [])].some(want);
+    const pass = async (cx: Ctx, list: readonly LayerMeta[]): Promise<void> => {
       for (let k = 0; k < list.length; ) {
         // (a layer and the layers clipped to it drawn together, as `drawStack` draws them)
         let e = k + 1;
         if (this.clipToLayer && !list[k]!.inherit) while (e < list.length && (list[e]!.inherit || list[e]!.kind === "mask")) e++;
-        const unit = list.slice(k, e), editing = this.vectorEditing;
+        const unit = list.slice(k, e);
         k = e;
+        for (const g of unit) {
+          if (!ahead(g)) continue;
+          const c = makeCanvas(this.width, this.height);
+          sheets.push(c);
+          await pass(ctxOf(c), g.children ?? []);
+          visit.inside.set(g.id, c);
+        }
+        const editing = this.vectorEditing;
         this.vectorEditing = null; // (as `layerPicture`: a vector layer being edited is left out of the view only)
         this.visit = visit;
         visit.fresh = unit;
         try {
-          this.drawStack(ux, unit, full);
+          this.drawStack(cx, unit, full);
         } finally {
           this.visit = null;
           this.vectorEditing = editing;
@@ -2090,13 +2102,18 @@ export class Painting {
         waits = [];
         await new Promise((r) => setTimeout(r, 0));
       }
+    };
+    const under = makeCanvas(this.width, this.height);
+    sheets.push(under);
+    try {
+      await pass(ctxOf(under), [...this.nodes]);
     } finally {
-      freeCanvas(under);
+      for (const c of sheets) freeCanvas(c);
     }
     return given;
   }
   /** While `eachLayerPicture` runs a pass: what it wants, and the list being drawn on a sheet of its own (its layers' pictures are as `layerPicture` makes them). */
-  private visit: { want: (n: LayerMeta) => boolean; got: (n: LayerMeta, c: Canvas) => void; fresh: readonly LayerMeta[] | null } | null = null;
+  private visit: { want: (n: LayerMeta) => boolean; got: (n: LayerMeta, c: Canvas) => void; fresh: readonly LayerMeta[] | null; inside: Map<string, Canvas> } | null = null;
 
   /** A copy of a layer (and what is in it), with new ids, holding the same squares. */
   copyNode(n: LayerMeta, name = n.name): LayerMeta {
@@ -3015,8 +3032,11 @@ export class Painting {
     if (n.kind === "paint") src = this.pixels(n.id, b, made);
     else if (n.kind === "group") {
       const [c, cx] = sheet();
-      const kids = n.children ?? [], lv = this.keepId ? this.innerFor(n, this.keepId, true) : null;
-      if (lv) {
+      const kids = n.children ?? [], pre = this.visit?.inside.get(n.id), lv = this.keepId ? this.innerFor(n, this.keepId, true) : null;
+      if (pre && b.x0 === 0 && b.y0 === 0 && b.x1 === this.width && b.y1 === this.height) {
+        // (a pass of `eachLayerPicture`: its layers drawn already, a layer at a time, their pictures taken)
+        cx.drawImage(pre, 0, 0);
+      } else if (lv) {
         // (a stroke's step inside this group: its layers under the painted one drawn once, then only the painted one and those over it)
         this.underIn(lv, b, kids);
         cx.drawImage(lv.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
