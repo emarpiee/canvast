@@ -618,7 +618,7 @@ export class Painting {
   private deferDraw = false;
   /** What is still to be drawn in full, a band at a time (`drawingLater`): the box, the layers that see the change (null: not known), the
    *  rows done so far from the top. */
-  private pending: { box: Box; readers: Set<LayerMeta> | null; y: number } | null = null;
+  private pending: { box: Box; readers: Set<LayerMeta> | null; y: number; raw: Box | null } | null = null;
   private pendingWait = 0;
   /** For tests: where the picture is still to be drawn in bands (null: nowhere). */
   get pendingBox(): Box | null {
@@ -642,10 +642,10 @@ export class Painting {
     }
   }
   /** A box left to the bands (grown by what the change reaches: `b`, its `readers`). */
-  private defer(b: Box, readers: ReadonlySet<LayerMeta> | null): void {
+  private defer(b: Box, readers: ReadonlySet<LayerMeta> | null, raw: Box | null = null): void {
     const q = this.pending;
     if (!q) {
-      this.pending = { box: { ...b }, readers: readers ? new Set(readers) : null, y: b.y0 };
+      this.pending = { box: { ...b }, readers: readers ? new Set(readers) : null, y: b.y0, raw: raw && { ...raw } };
       return;
     }
     // (what is left, with the new box, drawn from its top again)
@@ -653,6 +653,7 @@ export class Painting {
     q.box = box;
     q.y = box.y0;
     q.readers = q.readers && readers ? new Set([...q.readers, ...readers]) : null;
+    q.raw = q.raw && raw ? unite(q.raw, raw) : null;
   }
   /** One band of what is left drawn in full, the next one after a moment for the app. */
   private drawBand(): void {
@@ -664,8 +665,10 @@ export class Painting {
     do {
       const band = { x0: q.box.x0, y0: q.y, x1: q.box.x1, y1: Math.min(q.box.y1, (Math.floor(q.y / BLOCK) + 1) * BLOCK) };
       // (a filter reading all of what is under it: all of it at once, as it reads past any band)
-      if (this.wide(q.readers)) band.y1 = q.box.y1;
-      this.drawComp(band, q.readers);
+      // (the change's own box with it: what is kept under such a filter drawn again only there, `drawOverWide`)
+      const all = this.wide(q.readers);
+      if (all) band.y1 = q.box.y1;
+      this.drawComp(band, q.readers, all ? q.raw : null);
       this.onChange(band);
       q.y = band.y1;
     } while (q.y < q.box.y1 && performance.now() - t0 < 12);
@@ -679,7 +682,7 @@ export class Painting {
     if (this.pendingWait) clearTimeout(this.pendingWait), (this.pendingWait = 0);
     if (q.y < q.box.y1) {
       const rest = { ...q.box, y0: q.y };
-      this.drawComp(rest, q.readers);
+      this.drawComp(rest, q.readers, q.y === q.box.y0 ? q.raw : null);
       this.onChange(rest);
     }
     this.donePending(q);
@@ -709,7 +712,13 @@ export class Painting {
     const old = readAll(this.compCanvas), was = old.data, epoch = this.epoch, rough = this.rough, pics = this.beforePics, onChange = this.onChange;
     this.beforePics = null;
     this.onChange = () => {};
-    this.recompose(null);
+    // (made again as all the layers draw it, without what is kept under a filter layer reading all: the same pixels, or they show here)
+    this.plainDraw = true;
+    try {
+      this.recompose(null);
+    } finally {
+      this.plainDraw = false;
+    }
     const now = readAll(this.compCanvas).data, w = this.width;
     ctxOf(this.compCanvas).putImageData(old, 0, 0);
     this.epoch = epoch;
@@ -2016,6 +2025,17 @@ export class Painting {
    * when its picture cannot be drawn in bands (a filter layer reading round it or a transform: drawn whole at once, it would stop the
    * app as long as a big file's picture takes).
    */
+  /** Saves running now (`whileSaving`): the preview's small copy waits meanwhile, so it never takes the app's time from a save. */
+  private savesNow = 0;
+  /** `make` run as a save: the small copy being made waits until it ends (made at the same time, it took about half of a big file's save). */
+  async whileSaving<T>(make: () => Promise<T>): Promise<T> {
+    this.savesNow++;
+    try {
+      return await make();
+    } finally {
+      this.savesNow--;
+    }
+  }
   previewCopyLater(want: number): { copy: Painting; k: number; ready: Promise<Painting> } {
     // (made for every painting, as the original's small planes are: one whose copy's layers would take more than `PREVIEW_MOST` gets it
     // smaller again, down to a sixteenth; its filter layers, masks and styles drawn on it at its size, as the original's are)
@@ -2046,6 +2066,8 @@ export class Painting {
           if (copy.disposed) return;
           if (performance.now() - t0 > 8) {
             await new Promise((r) => setTimeout(r, 0));
+            // (a save goes first: the copy is only for the next stroke's preview)
+            while (this.savesNow && !copy.disposed) await new Promise((r) => setTimeout(r, 100));
             if (copy.disposed) return;
             t0 = performance.now();
           }
@@ -2357,10 +2379,19 @@ export class Painting {
     const ids = from === undefined ? [] : typeof from === "string" ? [from] : from;
     this.drawn = { box: b && !this.wide(readers) ? { ...b } : null, readers: readers ? readers.size : -1, changed: ids.length, names: ids.slice(0, 8).map((id) => this.find(id)?.node.name ?? id) };
     // (a tool's result kept while its preview shows: drawn in bands after it, the preview shown meanwhile)
-    if (this.deferDraw && !this.unready) return this.defer(b ?? { x0: 0, y0: 0, x1: this.width, y1: this.height }, b ? readers : null);
-    this.drawComp(b, readers);
+    if (this.deferDraw && !this.unready) return this.defer(b ?? { x0: 0, y0: 0, x1: this.width, y1: this.height }, b ? readers : null, b ? box : null);
+    const t0 = performance.now(), all = this.wide(readers);
+    this.drawComp(b, readers, box);
+    // (what drawing all of the picture again takes, for a stroke to show it at most every few times that: `drawsAll`)
+    if (all) this.wideMs = performance.now() - t0;
     this.onChange(b);
     if (!this.stand) this.warmUnder();
+  }
+  /** How long the last change that drew all of the picture again took (ms). */
+  wideMs = 0;
+  /** Whether a change of layer `id` draws all of the picture again (a filter layer over it reading all of what is under it). */
+  drawsAll(id: string): boolean {
+    return this.wide(this.readersOf(id));
   }
   /** The picture's pieces as they were before the stroke being painted changed them (null: none kept, as it changed too much). */
   beforePics: Map<string, Canvas> | null = null;
@@ -2406,6 +2437,8 @@ export class Painting {
   }
   /** The pieces `m` put back in the picture (each as it was copied), the box they cover told to the view. */
   private putPieces(m: Map<string, Canvas>): void {
+    // (what is kept under a filter layer reading all is not put back with them: made again at the next change)
+    this.dropWide();
     const x = ctxOf(this.compCanvas);
     let box: Box | null = null;
     // (each piece cleared, then drawn: `copy` would empty the picture round it too)
@@ -2504,10 +2537,10 @@ export class Painting {
     }
     return box;
   }
-  private drawComp(box: Box | null, readers: ReadonlySet<LayerMeta> | null = null): void {
+  private drawComp(box: Box | null, readers: ReadonlySet<LayerMeta> | null = null, raw: Box | null = null): void {
     this.drawing = readers;
     try {
-      this.drawCompIn(box, readers);
+      this.drawCompIn(box, readers, raw);
     } finally {
       this.drawing = null;
     }
@@ -2525,54 +2558,122 @@ export class Painting {
     for (const n of walk(list.slice(0, lv.i))) if (r.has(n)) return false;
     return this.blocksIn(b).every((q) => lv.done.has(`${q.x0},${q.y0}`));
   }
-  private drawCompIn(box: Box | null, readers: ReadonlySet<LayerMeta> | null): void {
+  private drawCompIn(box: Box | null, readers: ReadonlySet<LayerMeta> | null, raw: Box | null): void {
     const wide = this.wide(readers);
     const b = box && !wide ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
     const r = this.rough;
     if (r && b.x0 <= r.x0 && b.y0 <= r.y0 && b.x1 >= r.x1 && b.y1 >= r.y1) this.rough = null;
-    // (a filter layer reading round, as the original's: all drawn as far round the box as the filters reach, on a sheet of its own, and
-    // only the box put on the picture: what is round it is right only for the filters under it)
-    const reach = box && !wide ? this.filterLayersReach() : 0;
+    // (a filter layer reading all of what is under it (Small Tiles): what is under it kept, drawn again only where the change is)
+    const j = wide ? this.wideAt(readers) : -1;
+    if (j > 0) return this.drawOverWide(box && raw, readers, j);
+    this.composeReaching(ctxOf(this.compCanvas), b, this.nodes, !!box && !wide);
+  }
+  /**
+   * The layers of `list` drawn into `x` in the box `b`; `keep`: a change in the box alone (what is kept under the painted layer may be
+   * used). A filter layer reading round, as the original's: all drawn as far round the box as the filters reach, on a sheet of its own,
+   * and only the box put in `x`: what is round it is right only for the filters under it.
+   */
+  private composeReaching(x: Ctx, b: Box, list: readonly LayerMeta[], keep: boolean): void {
+    const reach = keep ? this.filterLayersReach(list) : 0;
     if (reach > 0) {
       const g = { x0: Math.max(0, b.x0 - reach), y0: Math.max(0, b.y0 - reach), x1: Math.min(this.width, b.x1 + reach), y1: Math.min(this.height, b.y1 + reach) };
       const sheet = this.take();
-      this.composeInto(ctxOf(sheet), g, !!box);
-      const x = ctxOf(this.compCanvas), w = b.x1 - b.x0, h = b.y1 - b.y0;
+      this.composeInto(ctxOf(sheet), g, true, list);
+      const w = b.x1 - b.x0, h = b.y1 - b.y0;
       x.clearRect(b.x0, b.y0, w, h);
       x.drawImage(sheet, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
       this.give(sheet);
       return;
     }
-    this.composeInto(ctxOf(this.compCanvas), b, !!box && !wide);
+    this.composeInto(x, b, keep, list);
   }
-  /** How far round a box the shown filter layers read what is under them, all together. */
-  private filterLayersReach(): number {
+  /**
+   * What the background and the layers under the lowest filter layer reading all of what is under it (Small Tiles) make, kept over all
+   * of the painting, as the original keeps each layer's projection: a change under it is drawn again in this only in its own box (and as
+   * far round as the filters under it read), then only that filter layer and those over it over all of the picture. Good while the
+   * layers' look (`epoch`), the background, the layers left out and the clipping stay as they were.
+   */
+  private wideUnder: { id: string; epoch: number; key: string; peek: ReadonlySet<string>; canvas: Canvas } | null = null;
+  /** How many whole-picture drawings started from `wideUnder` (for tests). */
+  wideUsed = 0;
+  /** Set while the picture is made again to be compared (`staleness`): drawn without `wideUnder`, as it was before it. */
+  private plainDraw = false;
+  /**
+   * Where in the painting's list the lowest shown filter layer reading all of what is under it is, when it (and those over it) alone
+   * make a change draw all of the picture again: nothing under it reads all of anything for the change (−1: none, or another reason).
+   */
+  private wideAt(readers: ReadonlySet<LayerMeta> | null): number {
+    if (this.plainDraw || this.visit) return -1;
+    const list = this.nodes;
+    const j = list.findIndex((n) => n.visible && !this.peek.has(n.id) && n.kind === "filter" && !!n.filter && filterReach(this.fx(n.filter)) === Infinity);
+    if (j <= 0 || list[j]!.inherit) return -1;
+    for (const n of walk(list.slice(0, j))) {
+      if (!n.visible) continue;
+      if ((this.needOf(n) === Infinity && (!readers || readers.has(n))) || (n.kind === "filter" && n.filter && filterReach(this.fx(n.filter)) === Infinity)) return -1;
+    }
+    return j;
+  }
+  /**
+   * All of the picture drawn again for a change in `raw` (null: not known, all of what is kept is made again) under a filter layer reading
+   * all (`wideAt`, at `j`): what is kept under it (`wideUnder`) drawn again in the change's box, then it and the layers over it over all of
+   * the picture. The same pixels as all the layers drawn over all of it (`staleness` compares with that).
+   */
+  private drawOverWide(raw: Box | null, readers: ReadonlySet<LayerMeta> | null, j: number): void {
+    const all = { x0: 0, y0: 0, x1: this.width, y1: this.height }, below = this.nodes.slice(0, j), top = this.nodes[j]!;
+    const key = `${this.background.join(",")}|${this.clipToLayer ? 1 : 0}`;
+    let k = this.wideUnder;
+    if (!raw || !k || k.id !== top.id || k.epoch !== this.epoch || k.key !== key || k.peek !== this.peek || k.canvas.width !== this.width || k.canvas.height !== this.height) {
+      const canvas = k && k.canvas.width === this.width && k.canvas.height === this.height ? k.canvas : (k && freeCanvas(k.canvas), makeCanvas(this.width, this.height));
+      k = this.wideUnder = { id: top.id, epoch: this.epoch, key, peek: this.peek, canvas };
+      this.composeInto(ctxOf(canvas), all, false, below);
+    } else {
+      // (in the change's box, as far round as the layers under it that see the change carry it; drawn there even when none does, as a
+      // box drawn again always is)
+      const inBelow = new Set(walk(below)), seen = new Set([...(readers ?? inBelow)].filter((n) => inBelow.has(n)));
+      this.composeReaching(ctxOf(k.canvas), this.grown(raw, seen), below, true);
+      this.wideUsed++;
+    }
+    const x = ctxOf(this.compCanvas);
+    x.save();
+    x.globalCompositeOperation = "copy";
+    x.drawImage(k.canvas, 0, 0);
+    x.restore();
+    this.drawStack(x, this.nodes.slice(j), all);
+  }
+  private dropWide(): void {
+    if (this.wideUnder) freeCanvas(this.wideUnder.canvas);
+    this.wideUnder = null;
+  }
+  /** How far round a box the shown filter layers of `list` read what is under them, all together. */
+  private filterLayersReach(list: readonly LayerMeta[] = this.nodes): number {
     let r = 0;
-    for (const n of walk(this.nodes)) if (n.visible && n.kind === "filter" && n.filter) r += Math.ceil(filterReach(this.fx(n.filter)));
+    for (const n of walk(list)) if (n.visible && n.kind === "filter" && n.filter) r += Math.ceil(filterReach(this.fx(n.filter)));
     return r;
   }
-  /** The layers drawn into `x` in the box `b` (cleared first); `keep`: what is kept under the painted layer may be used. */
-  private composeInto(x: Ctx, b: Box, keep: boolean): void {
+  /** The layers of `list` (the painting's, or those under some of it) drawn into `x` in the box `b` (cleared first); `keep`: what is kept
+   *  under the painted layer may be used. */
+  private composeInto(x: Ctx, b: Box, keep: boolean, list: readonly LayerMeta[] = this.nodes): void {
     this.maskedEra++;
     x.save();
     x.beginPath();
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     x.clip();
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    const at = this.keepId ?? this.held?.top ?? this.active, u = at ? this.underFor(at, true) : null;
-    const kept = keep && this.keepId ? u : keep && u && this.keptOver(u, this.nodes, b) ? u : null;
+    // (what is kept under the painted layer, when that layer is in `list`)
+    const at = this.keepId ?? this.held?.top ?? this.active, u0 = at ? this.underFor(at, true) : null, u = u0 && u0.i <= list.length ? u0 : null;
+    const kept = keep && this.keepId ? u : keep && u && this.keptOver(u, list, b) ? u : null;
     if (kept) {
       this.underIn(kept, b);
       // (a stroke's step: what is under its layer, drawn once, then only its layer and those over it: the same pixels, a few layers)
       x.drawImage(kept.canvas, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
       this.underUsed++;
-      this.drawStack(x, this.nodes.slice(kept.i), b);
+      this.drawStack(x, list.slice(kept.i), b);
     } else {
       this.fillBackground(x, b);
       // (the painting drawn: what is under the painted layer kept on the way where this drawing gets it right, so it is not drawn a second
       // time while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
-      if (u && this.seedUnder(x, u, b, this.nodes)) this.drawStack(x, this.nodes.slice(u.i), b);
-      else this.drawStack(x, this.nodes, b);
+      if (u && this.seedUnder(x, u, b, list)) this.drawStack(x, list.slice(u.i), b);
+      else this.drawStack(x, list, b);
     }
     x.restore();
   }
@@ -3530,6 +3631,7 @@ export class Painting {
   rest(): void {
     if (this.stand) return;
     this.drawPending();
+    this.dropWide();
     for (const id of this.canvases.byUse()) if (!this.dirty.has(id) && this.find(id)?.node.tiles) this.canvases.cool(id);
     for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
     this.under = null;
@@ -3548,6 +3650,7 @@ export class Painting {
     if (this.pendingWait) clearTimeout(this.pendingWait), (this.pendingWait = 0);
     this.pending = null;
     this.dropBefore();
+    this.dropWide();
     clearTimeout(this.poolWait);
     clearTimeout(this.scratchWait);
     // (its pictures given back at once, not when the browser next cleans up)
@@ -4084,6 +4187,23 @@ export class StrokeSession {
    * A square shown is the part its dabs touched: a stroke going across the painting no longer shows the box round all of it each frame.
    */
   present(most = Infinity): number {
+    // (a change of its layer drawing all of the picture again, a filter layer over it reading all: shown at most every few times what
+    // that takes, all of what waits each time, as the original's updates gather while its strokes go on; all of it when asked)
+    if (most !== Infinity && this.p.drawsAll(this.layer.id)) {
+      if (performance.now() - this.allShownAt < 3 * this.p.wideMs) return 0;
+      most = Infinity;
+    }
+    const { px, box } = this.gather(most);
+    if (box) {
+      this.p.recompose(box, false, this.layer.id);
+      this.allShownAt = performance.now();
+    }
+    return px;
+  }
+  /** When the picture was last drawn again for this stroke by `present`. */
+  private allShownAt = 0;
+  /** What waits to be shown put on its layer or sheet (`present`'s pixels, as many as `most`), and the box to make the picture again in. */
+  private gather(most: number): { px: number; box: Box | null } {
     if (this.shapeDue) {
       this.shapeDue = false;
       this.added = null;
@@ -4110,16 +4230,19 @@ export class StrokeSession {
     }
     // (the picture made again once for the squares shown: each time has its own cost, a group's layers fetched again, which grew with
     // the squares)
-    if (all) this.p.recompose(all, false, this.layer.id);
-    return px;
+    return { px, box: all };
   }
   /**
    * The picture made again in `box` as the stroke shows it now, all it painted shown first: from what is kept under its layer, as its
-   * own steps are (a preview's place made again once the stroke was kept drew every layer there again).
+   * own steps are (a preview's place made again once the stroke was kept drew every layer there again). Once, both boxes together: under
+   * a filter layer reading all, each time drew all of the picture.
    */
   showIn(box: Box): void {
-    this.present();
-    this.p.recompose(box, false, this.layer.id);
+    this.p.recompose(unite(this.gather(Infinity).box, box)!, false, this.layer.id);
+  }
+  /** Whether a change of its layer draws all of the picture again (`Painting.drawsAll`). */
+  get drawsAll(): boolean {
+    return this.p.drawsAll(this.layer.id);
   }
   /** Whether painted pixels wait to be shown (`present`). */
   get unseen(): boolean {

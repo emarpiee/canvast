@@ -390,7 +390,13 @@ test.describe("the Painting view", () => {
       await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 2);
       expect(await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews), "strokes under a whole-picture filter previewed").toBeGreaterThan(was);
       expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), "filter layers: pixels left of the preview").toEqual({ pixels: 0, box: null });
-      for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
+      // (what is under Small Tiles kept and drawn again only where a stroke is, as the original keeps a layer's projection: the same
+      // pixels as all the layers drawn again, after the strokes and after an undo of one)
+      expect(await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { under: { wide: number } }).under.wide), "drawn from what is kept under Small Tiles").toBeGreaterThan(0);
+      await p.keyboard.press("Control+z");
+      await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas + 1);
+      expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), "Small Tiles: a stroke taken back").toEqual({ pixels: 0, box: null });
+      for (let i = 0; i < 3; i++) await p.keyboard.press("Control+z");
       await expect.poll(async () => (await state(p)).layers.length).toBe(layersWas);
       expect((await state(p)).strokes).toBe(strokesWas);
     }

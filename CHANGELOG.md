@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.616 — Painting under Small Tiles without the long wait (2027-01-03)
+
+- **Fixed:** on a big painting with a filter layer that reads the whole picture (such as Small Tiles) over the layer painted, every stroke waited for all the layers and filters to be drawn again, twice as it landed, and with Instant Preview off at every step (minutes for a few strokes); what is under that filter is now kept, as the original keeps each layer's picture, so a stroke draws again only its own place there and the filter over the whole picture once as it lands, and with the preview off the picture is shown at most every few times that takes, the same pixels ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/engine.ts `wideUnder`: the background and the painting's layers under the lowest shown top-level filter layer whose reach is `Infinity` (`wideAt`: none under it reads all for the change, not clipped, not in `eachLayerPicture`), kept over the whole painting, keyed by `epoch`, the background, `clipToLayer` and `peek`; `drawOverWide` draws it again in the change's raw box (`recompose` passes it to `drawComp`, the bands keep it in `pending.raw`) grown by the readers under it (`composeReaching`, the old reach-sheet path made a function of a list), copies it and draws that filter layer and those over it. `composeInto` takes a list (what is kept under the painted layer used only when that layer is in it). Dropped by `putPieces`, `rest`, `dispose`. `staleness` draws with `plainDraw` (the old way) to compare; `wideUsed` counts (`under.wide` in the debug state).
+- `StrokeSession.showIn` draws the picture once for both boxes (it drew the stroke's box, then the preview's); `present(most)` under a `drawsAll` layer shows all at most every 3 × `Painting.wideMs`; app.ts `paintQueue` shows the rest at once when a lifted stroke with no preview is all painted.
+- tests/e2e/painting.spec.ts (filter layers block): `under.wide` > 0, staleness 0 after an undo too.
+
 ## 1.4.615 — Move and Transform let go without a stop (2027-01-03)
 
 - **Fixed:** on a big painting of many layers the app stopped about a second when a move was let go, and two to three seconds when a Transform handle was let go or the transform was kept; the full picture is now drawn a strip at a time after it while the quick preview stays shown, as the original finishes it on its worker threads, the same pixels ([The Painting view](MANUAL.md#the-painting-view))

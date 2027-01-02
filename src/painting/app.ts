@@ -5182,7 +5182,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (shown in what is left of the frame's time: as many pixels as showing has been seen to make in it, the rest at the next frames;
     // a big brush's box no longer takes a frame or more to show at each step)
     // (with a preview, the stroke in full is shown only once it is all painted)
-    const s0 = performance.now(), px = all ? l.s.present() : l.pre ? 0 : l.s.present(Math.max(SHOW_LEAST, l.showRate * showMs));
+    // (all painted, lifted, no preview, under a filter layer reading all: the rest shown at once, not at its next turn to draw all again)
+    const last = !l.pre && finishing === l && !l.queue.length && !l.s.busy && l.s.drawsAll;
+    const s0 = performance.now(), px = all || last ? l.s.present() : l.pre ? 0 : l.s.present(Math.max(SHOW_LEAST, l.showRate * showMs));
     const took = performance.now() - s0;
     if (px > SHOW_LEAST && took > 0.5) l.showRate = 0.7 * l.showRate + 0.3 * (px / took);
     if ((l.queue.length || l.s.busy || (l.s.unseen && !l.pre)) && (live === l || finishing === l)) l.frame = l.pre ? paintSoon(() => paintQueue(l)) : requestAnimationFrame(() => paintQueue(l));
@@ -12307,7 +12309,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
         view: !gl ? "2d" : "graphics card",
-        under: { ready: !!p?.underReady, used: p?.underUsed ?? 0, inner: p?.innerUsed ?? 0, maskedMade: p?.maskedMade ?? 0, made: p?.underMade ?? 0, sheetsOut: p?.sheetsOut ?? 0, sheetsMost: p?.sheetsMost ?? 0, drawn: p?.drawn ?? null, picsUsed: p?.picsUsed ?? 0, keptAsShown: p?.keptAsShown ?? 0, smallMade: p?.smallMade ?? 0 },
+        under: { ready: !!p?.underReady, used: p?.underUsed ?? 0, inner: p?.innerUsed ?? 0, maskedMade: p?.maskedMade ?? 0, made: p?.underMade ?? 0, sheetsOut: p?.sheetsOut ?? 0, sheetsMost: p?.sheetsMost ?? 0, drawn: p?.drawn ?? null, picsUsed: p?.picsUsed ?? 0, keptAsShown: p?.keptAsShown ?? 0, smallMade: p?.smallMade ?? 0, wide: p?.wideUsed ?? 0 },
         memory: p?.memoryParts() ?? null,
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
