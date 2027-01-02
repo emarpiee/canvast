@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.611 — Move no longer stalls as it begins (2027-01-03)
+
+- **Fixed:** the Move tool and the Transform tool could stop for a second or more just as a drag began: the quick preview's small copy, asked for while the pen was over the painting, was made at that moment on a busy app; it is now never begun while something is dragged, and these two tools no longer keep the brushes' stroke sheets while the pen hovers ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/app.ts `copyBefore`: returns while `moving` or a Transform handle is dragged (`tfDragged`); `copyWhenFree` takes `scratch()` for freehand tools only. Found in the profile of bench run 53324081500 (1.4.605, Move): `previewCopyLater` 1.39 s ran from the idle callback's timeout right before the first full-size move frame (1.95 s), the 3.35 s frame.
+- scripts/bench-tools.mjs: prints `toolPreviews` (the tools' previews, not the brushes'), keeps a transform with `painting.transformApply` and waits for no transform, sets the view with `viewZoom {fit: "page"}` at each case, hovers 2.5 s before each drag.
+
 ## 1.4.610 — Big brushes faster in the desktop app (2027-01-03)
 
 - **Fixed:** in the desktop app a big brush's marks were no faster than in the browser: each core had a fixed share of a mark and the screen's core waited for the slowest; now each takes the next part not taken yet, so none waits, the same pixels ([The Painting view](MANUAL.md#the-painting-view))

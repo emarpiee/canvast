@@ -92,12 +92,14 @@ try {
   for (const zoom of ZOOMS)
     for (const c of CASES.filter((k) => !ONLY || ONLY.test(k.name))) {
       try {
-        if (zoom === "fit") await run("painting.fit");
+        // (the view set for each case: a key of the last case's could change it)
+        if (zoom === "fit") await run("painting.viewZoom", { fit: "page" });
         else await run("painting.viewZoom", { percent: Number(zoom) });
         const percent = Math.round(((await state()).pose.zoom ?? 0) * 1000) / 10;
         await run("painting.layerPick", { layer: worked });
         const n0 = (await state()).strokes;
         let u0 = (await state()).undo;
+        const tp0 = (await state()).toolPreviews ?? 0;
         // (the result kept: a new undo step named, or a stroke more)
         const kept = () => page.waitForFunction(([n, u]) => { const s = window.__canvastDebug.painting(); return s.strokes > n || (s.undo !== u && !s.transform); }, [n0, u0], { timeout: 120000, polling: 50 }).catch(() => console.log("not kept in 120 s"));
         let extra = {};
@@ -126,6 +128,8 @@ try {
           }
           await wait(2000);
           const s = await screenOf(at.x, at.y);
+          // (the pen over the painting a moment before it goes down, as a person's: the small copy is made while it hovers)
+          for (let ms = 0, h0 = Date.now(); ms < 2500; ms = Date.now() - h0) { await page.mouse.move(s.x + 30 * Math.sin(ms / 300), s.y + 30 * Math.cos(ms / 300)); await wait(50); }
           if (cdp) (await cdp.send("Profiler.enable"), await cdp.send("Profiler.start"));
           await startFrames();
           await page.mouse.move(s.x, s.y);
@@ -136,12 +140,12 @@ try {
           await page.mouse.up();
           await frames2();
           const upMs = Date.now() - up;
-          // (the transform kept, as Enter keeps it; the move is kept as the pen lifts)
+          // (the transform kept, as Enter keeps it, until no transform is left; the move is kept as the pen lifts)
           let keepMs = 0;
           if (c.mode) {
             const k0 = Date.now();
-            await page.keyboard.press("Enter");
-            await kept();
+            await run("painting.transformApply");
+            await page.waitForFunction(() => !window.__canvastDebug.painting()?.transform, null, { timeout: 120000, polling: 50 }).catch(() => console.log("not kept in 120 s"));
             await frames2();
             keepMs = Date.now() - k0;
           } else await kept();
@@ -198,7 +202,7 @@ try {
         }
         const fr = await stopFrames();
         if (cdp) writeFileSync(`tools-${LABEL}-${c.name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
-        console.log("RESULT " + JSON.stringify({ v: LABEL, case: c.name, zoom: percent, ...fr, ...extra, previews: (await state()).previews }));
+        console.log("RESULT " + JSON.stringify({ v: LABEL, case: c.name, zoom: percent, ...fr, ...extra, toolPreviews: ((await state()).toolPreviews ?? 0) - tp0 }));
         // (the painting as it was for the next case)
         await page.keyboard.press("Escape").catch(() => {});
         await run("painting.selectNone").catch(() => {});

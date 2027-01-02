@@ -4983,7 +4983,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function copyBefore(): void {
     const p = painting, tk = toolCopyScale();
     // (never let go while a tool's preview is shown from it)
-    if (!p || live || turns.length || p.onSelection || moving?.small || tf?.small || (tk === null && brush().kind === "clone")) return;
+    // (nor begun while Move or a Transform handle is dragged: that drag's preview was settled as the pen went down, and a copy begun then
+    // (the look at the painting asked while the pen was over it, done at once when the app stayed busy) stopped the drag's first frame
+    // for as long as it took, the longest stall of a move)
+    if (!p || live || turns.length || p.onSelection || moving || tfDragged() || tf?.small || (tk === null && brush().kind === "clone")) return;
     const k = tk ?? previewScaleNow(sizeOf(brush()), brush().id);
     if (pv && !pv.stale && p.follows(pv.p) && (pv.want === k || !k)) return;
     dropCopy();
@@ -5056,6 +5059,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     return null;
   }
+  /** A Transform handle (of any mode) is dragged now. */
+  const tfDragged = (): boolean => !!(tf && (tf.drag || tf.pdrag || tf.wdrag || tf.ldrag || tf.mdrag));
   /** The painting's selection each small copy's was last made from. */
   const smallSel = new WeakMap<Painting, Canvas | null>();
   let copySoon = 0;
@@ -5070,7 +5075,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const idle = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     // (and the stroke's two sheets kept while the pen is over the painting: let go after a rest and made again as the pen went down, every
     // stroke after a rest began late)
-    const run = (): void => void ((copySoon = 0), copyBefore(), !live && !turns.length && painting?.scratch());
+    // (only the brushes' strokes paint on those sheets: Move and Transform never take them)
+    const run = (): void => void ((copySoon = 0), copyBefore(), !live && !turns.length && freehand(tool) && painting?.scratch());
     copySoon = idle ? idle(run, { timeout: 500 }) : (setTimeout(run, 50) as unknown as number);
   }
   /** Points painted on the preview, shown at the next frame. */
