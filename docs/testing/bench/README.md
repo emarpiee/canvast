@@ -17,6 +17,7 @@ Before timing a version, look here: a version already timed by the same benchmar
 | [paint](#paint) | 78 | 2026-12-24 | 2026-12-29 |
 | [sqlite](#sqlite) | 1 | 2026-10-29 | 2026-10-29 |
 | [start](#start) | 10 | 2026-12-27 | 2026-12-28 |
+| [tools](#tools) | 2 | 2027-01-02 | 2027-01-02 |
 
 ## ab
 
@@ -343,3 +344,10 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2026-12-28 00:14 | 1.4.575 | try3 try4 | bench/start8 | [52193459135](https://github.com/emarpiee/canvast/actions/runs/52193459135) | ✅ | 48 |
 | 2026-12-28 00:25 | 1.4.575 | try5 | bench/start9 | [52194713819](https://github.com/emarpiee/canvast/actions/runs/52194713819) | ✅ | 16 |
 | 2026-12-28 00:34 | 1.4.575 | try5 try6 | bench/start10 | [52195809535](https://github.com/emarpiee/canvast/actions/runs/52195809535) | ✅ | 48 |
+
+## tools
+
+| Date | Version | Versions timed | Branch | Run | Result | Rows |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-02 16:05 | 1.4.604 | head | bench/tools1 | [53321951867](https://github.com/emarpiee/canvast/actions/runs/53321951867) | ✅ | 12 |
+| 2027-01-02 16:22 | 1.4.605 | 604 605 | bench/tools2 | [53324081500](https://github.com/emarpiee/canvast/actions/runs/53324081500) | ✅ | 25 |
