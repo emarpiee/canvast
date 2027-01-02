@@ -35,7 +35,13 @@ jobs:
       - name: Land
         run: |
           if [ "${{ matrix.app }}" = desktop ]; then
-            LABEL=desktop ELECTRON_DISABLE_SANDBOX=1 timeout 8000 xvfb-run -a node scripts/bench-land.mjs desktop || echo "=== ended: $?"
+            PROF=1 LABEL=desktop ELECTRON_DISABLE_SANDBOX=1 timeout 8000 xvfb-run -a node scripts/bench-land.mjs desktop || echo "=== ended: $?"
           else
-            LABEL=browser CANVAST_BUILD_DIR=dist timeout 8000 node scripts/bench-land.mjs || echo "=== ended: $?"
+            PROF=1 LABEL=browser CANVAST_BUILD_DIR=dist timeout 8000 node scripts/bench-land.mjs || echo "=== ended: $?"
           fi
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: land-profiles-${{ matrix.app }}
+          path: "*.cpuprofile"
+          if-no-files-found: ignore

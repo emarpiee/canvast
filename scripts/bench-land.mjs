@@ -4,7 +4,7 @@
 // each pen-up until that stroke is kept in full (`land`), the longest of them, and the dropped frames while drawing.
 // Run from the repo root: node scripts/bench-land.mjs [desktop | canvast-x.AppImage]
 // The original's bundles in compare-out/tmp/extra are brought in for the `file:` brushes they hold (scripts/brush-compare/run-krita.sh).
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openApp } from "./lib/bench-app.mjs";
 
@@ -25,6 +25,9 @@ const state = () => page.evaluate(() => window.__canvastDebug.painting());
 const strokes = () => page.evaluate(() => window.__canvastDebug.painting()?.strokes ?? 0);
 try {
   await run("go.painting");
+  // (it opens on its start page: a painting made first, for the brushes panel)
+  await page.getByTestId("painting-view").waitFor({ timeout: 60000 });
+  await run("painting.new", { width: 800, height: 600 });
   await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
   const extra = join("compare-out", "tmp", "extra"), bundles = existsSync(extra) ? readdirSync(extra).filter((f) => f.endsWith(".bundle") && !f.startsWith("cmp-")).map((f) => join(extra, f)) : [];
   const want = BRUSHES.filter((b) => b.startsWith("file:"));
@@ -72,6 +75,10 @@ try {
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
           await wait(3000);
           const before = await strokes();
+          // (PROF=1: where the time went, from the first pen-down until the last stroke landed, for the sizes in PROF_SIZES, fitted, on)
+          const prof = process.env.PROF && preview === "on" && zoom === ZOOMS[0] && (process.env.PROF_SIZES ?? "600").split(",").map(Number).includes(size);
+          const cdp = prof ? await page.context().newCDPSession(page) : null;
+          if (cdp) (await cdp.send("Profiler.enable"), await cdp.send("Profiler.start"));
           await page.evaluate(() => { const w = window, f = []; w.__f = f; const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
           // (three strokes, one after another as a hand draws them: a loop, a zigzag and a wave across the middle of the view)
           const ups = [], t0 = Date.now();
@@ -99,6 +106,7 @@ try {
             while (land.length < Math.min(3, n)) land.push(Date.now() - ups[land.length]);
             if (land.length < 3) await wait(100);
           }
+          if (cdp) writeFileSync(`land-${LABEL}-${brush.replace(/^file:/, "").replace(/[^A-Za-z0-9_.-]+/g, "_")}-${size}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
           const r = { v: LABEL, preview, zoom: percent, brush, size, drawMs, land, worstLand: land.length === 3 ? Math.max(...land) : `over ${LIMIT}`, dropped: gaps.filter((g) => g > 33).length, previews: (await state()).previews };
           console.log("RESULT " + JSON.stringify(r));
           // (the three strokes taken back, the painting as it was for the next case)
