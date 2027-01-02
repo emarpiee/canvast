@@ -4842,16 +4842,6 @@ test.describe("the Painting view", () => {
     await expect(nw).toContainText("1748 × 1240 px");
     await expect(nw.locator("#pt-n-layers")).toHaveValue("3");
     await expect(nw.getByRole("combobox", { name: "Background Contents" })).toHaveValue("transparent");
-    // Recent is cleared by hand: the size picked goes, then all of them; the two first sizes stand in
-    const kept = async (): Promise<number> => (JSON.parse(await p.evaluate(() => window.__canvastDebug.getSetting("painting.newImage") as string)) as { recent: unknown[] }).recent.length;
-    const before = await kept();
-    await nw.getByRole("button", { name: "Delete" }).click();
-    await expect.poll(kept).toBe(before - 1);
-    await expect(nw.getByRole("button", { name: "Delete" })).toBeDisabled();
-    await nw.getByRole("button", { name: "Clear" }).click();
-    await expect.poll(kept).toBe(0);
-    await expect(nw).toContainText("Your Recent Items (2)");
-    await expect(nw.getByRole("button", { name: "Clear" })).toBeDisabled();
     await nw.getByRole("tab", { name: "Saved" }).click();
     await nw.locator('[data-n-card="saved-0"]').click();
     await nw.getByRole("button", { name: "Delete" }).click();
@@ -4860,6 +4850,25 @@ test.describe("the Painting view", () => {
     await nw.locator("[data-i-cancel]").click();
     await expect(tabs).toHaveCount(1);
     expect(JSON.parse(await p.evaluate(() => window.__canvastDebug.getSetting("painting.newImage") as string)).saved).toEqual([]);
+    // Recent is cleared by hand (with two sizes in it): the size picked goes, then all of them; the two first sizes stand in
+    await command(p, "painting.new", { width: 320, height: 240, keep: true });
+    await expect(tabs).toHaveCount(2);
+    await command(p, "painting.docClose", { discard: true });
+    await expect(tabs).toHaveCount(1);
+    await command(p, "painting.new");
+    await expect(nw).toBeVisible();
+    const kept = async (): Promise<number> => (JSON.parse(await p.evaluate(() => window.__canvastDebug.getSetting("painting.newImage") as string)) as { recent: unknown[] }).recent.length;
+    expect(await kept()).toBe(2);
+    await nw.locator('[data-n-card="recent-0"]').click();
+    await nw.getByRole("button", { name: "Delete" }).click();
+    await expect.poll(kept).toBe(1);
+    await expect(nw.getByRole("button", { name: "Delete" })).toBeDisabled();
+    await nw.getByRole("button", { name: "Clear" }).click();
+    await expect.poll(kept).toBe(0);
+    await expect(nw).toContainText("Your Recent Items (2)");
+    await expect(nw.getByRole("button", { name: "Clear" })).toBeDisabled();
+    await nw.locator("[data-i-cancel]").click();
+    await expect(nw).toBeHidden();
   });
 
   test("a checkpoint brings the layer back as it was, and undo brings it back again", async ({ app }) => {
