@@ -103,6 +103,13 @@ class Out {
     for (const c of s) this.u8(c.charCodeAt(0));
   }
   bytes(b: Uint8Array): void {
+    if (b.length >= 1 << 12) {
+      // (a large piece kept as it is, not copied: a layer's channels, a block's parts; copied, a big file was held three times over)
+      if (this.n) (this.parts.push(this.cur.subarray(0, this.n)), (this.cur = new Uint8Array(1 << 16)), (this.n = 0));
+      this.parts.push(b);
+      this.size += b.length;
+      return;
+    }
     this.room(b.length);
     this.cur.set(b, this.n);
     this.n += b.length;
@@ -112,6 +119,14 @@ class Out {
   block(fill: (o: Out) => void, pad = 1): void {
     const o = new Out();
     fill(o);
+    while (o.size % pad) o.u8(0);
+    this.u32(o.size);
+    for (const b of o.done()) this.bytes(b);
+  }
+  /** `block` for a fill that waits (between layers). */
+  async blockLater(fill: (o: Out) => Promise<void>, pad = 1): Promise<void> {
+    const o = new Out();
+    await fill(o);
     while (o.size % pad) o.u8(0);
     this.u32(o.size);
     for (const b of o.done()) this.bytes(b);
@@ -417,8 +432,10 @@ interface WRec {
 }
 
 /** The painting as a .psd file's bytes (8-bit RGB): every layer a pixel layer (another kind as its picture), groups, transparency masks. */
-export const psdBytes = (p: Painting): Promise<Blob> => withVectors(p, async () => writePsd(p));
-function writePsd(p: Painting): Blob {
+export const psdBytes = (p: Painting): Promise<Blob> => withVectors(p, () => writePsd(p));
+/** A moment for the app between two layers, so writing a big file never stops it. */
+const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+async function writePsd(p: Painting): Promise<Blob> {
   const W = p.width, H = p.height, recs: WRec[] = [];
   const pixelRec = (n: LayerMeta, c: Canvas): WRec => {
     const ch = channelsOf(c);
@@ -436,18 +453,23 @@ function writePsd(p: Painting): Blob {
     return rec;
   };
   const empty = (): WRec["chans"] => [-1, 0, 1, 2].map((id) => ({ id, data: new Uint8Array([0, 0]) }));
-  const add = (n: LayerMeta): void => {
+  // (the filter layers' pictures, each made from what is under it, from one pass over the painting, not one pass each)
+  const under = new Map<string, WRec>();
+  await p.eachLayerPicture((n) => n.kind !== "paint" && n.kind !== "group" && n.kind !== "mask" && p.readsUnder(n), (n, c) => void under.set(n.id, withMask(pixelRec(n, c), n)));
+  const add = async (n: LayerMeta): Promise<void> => {
     if (n.kind === "group") {
       recs.push({ name: "</Layer group>", top: 0, left: 0, w: 0, h: 0, key: "norm", opacity: 255, clip: false, flags: 0, chans: empty(), section: { type: 3, key: "norm" } });
-      for (const c of n.children ?? []) add(c);
+      for (const c of n.children ?? []) await add(c);
       const key = n.passThrough ? "pass" : keyOf(n.blend);
       recs.push(withMask({ name: n.name, top: 0, left: 0, w: 0, h: 0, key, opacity: Math.round(n.opacity * 255), clip: !!n.inherit, flags: n.visible ? 0 : 2, chans: empty(), section: { type: 1, key } }, n));
       return;
     }
-    const c = n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
-    if (c) recs.push(withMask(pixelRec(n, c), n));
+    const kept = under.get(n.id), c = kept ? null : n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
+    if (kept) recs.push(kept);
+    else if (c) recs.push(withMask(pixelRec(n, c), n));
+    await breathe();
   };
-  for (const n of p.nodes) add(n);
+  for (const n of p.nodes) await add(n);
   const o = new Out();
   // (header: version 1, four channels in the merged picture, 8 bits, RGB)
   o.text("8BPS"), o.u16(1), o.u32(0), o.u16(0), o.u16(4), o.u32(H), o.u32(W), o.u16(8), o.u16(3);
@@ -458,8 +480,8 @@ function writePsd(p: Painting): Blob {
     const fx = Math.round(p.resolution * 65536);
     r.u32(fx), r.u16(1), r.u16(1), r.u32(fx), r.u16(1), r.u16(1);
   });
-  o.block((lm) => {
-    lm.block((li) => {
+  await o.blockLater(async (lm) => {
+    await lm.blockLater(async (li) => {
       // (a negative count: the merged picture's first alpha channel is its transparency)
       li.u16((-recs.length) & 0xffff);
       for (const rec of recs) {
@@ -487,7 +509,10 @@ function writePsd(p: Painting): Blob {
   });
   // (the merged picture: red, green, blue, alpha, each packed)
   const comp = channelsOfWhole(p.comp), rows: Uint8Array[] = [];
-  for (const plane of comp) for (let y = 0; y < H; y++) rows.push(packBits(plane.subarray(y * W, (y + 1) * W)));
+  for (const plane of comp) {
+    for (let y = 0; y < H; y++) rows.push(packBits(plane.subarray(y * W, (y + 1) * W)));
+    await breathe();
+  }
   o.u16(1);
   for (const r of rows) o.u16(r.length);
   for (const r of rows) o.bytes(r);

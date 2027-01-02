@@ -1952,7 +1952,8 @@ export class Painting {
     if (!f) return out;
     const full = { x0: 0, y0: 0, x1: this.width, y1: this.height };
     const under = makeCanvas(this.width, this.height), ux = ctxOf(under);
-    if (f.node.kind !== "mask") this.drawStack(ux, f.list.slice(0, f.index), full);
+    // (what is under it drawn only for a layer that reads it: a filter layer, or a clone of one; any other's picture is its own)
+    if (f.node.kind !== "mask" && this.readsUnder(f.node)) this.drawStack(ux, f.list.slice(0, f.index), full);
     const made: Canvas[] = [];
     const img = f.node.kind === "mask" ? this.canvases.get(id) ?? null : this.layerImage(f.node, full, ux, made);
     if (img) ctxOf(out).drawImage(img, 0, 0);
@@ -1960,6 +1961,54 @@ export class Painting {
     freeCanvas(under);
     return out;
   }
+
+  /** Whether a layer's picture is made from what is under it (a filter layer, or a clone of one), so `layerPicture` draws that first. */
+  readsUnder(n: LayerMeta, depth = 0): boolean {
+    if (n.kind === "filter") return true;
+    if (n.kind !== "clone" || !n.source || depth > 4) return false;
+    const from = this.find(n.source)?.node;
+    return !!from && from.id !== n.id && from.kind !== "mask" && this.readsUnder(from, depth + 1);
+  }
+  /**
+   * Each layer `want` names, as `layerPicture` makes it, given to `got` (read at once: its sheet is used again after), all from one pass
+   * over the painting: a filter layer's picture is made from all under it, so made one by one, each drew the layers under it again,
+   * the filter layers among them filtering again, for every one. The app is given a moment after each layer at the top, and what
+   * `got` returns is waited for there, so pictures being written do not pile up. Returns the layers given; one the pass cannot see as
+   * `layerPicture` does (hidden, clipped to another, in a pass-through group, a group's picture kept) is left to `layerPicture`.
+   */
+  async eachLayerPicture(want: (n: LayerMeta) => boolean, got: (n: LayerMeta, c: Canvas) => unknown): Promise<Set<string>> {
+    const given = new Set<string>();
+    if (![...walk(this.nodes)].some(want)) return given;
+    const full = { x0: 0, y0: 0, x1: this.width, y1: this.height }, under = makeCanvas(this.width, this.height), ux = ctxOf(under), list = [...this.nodes];
+    let waits: unknown[] = [];
+    const visit: NonNullable<Painting["visit"]> = { want, fresh: null, got: (n, c) => (given.add(n.id), waits.push(got(n, c))) };
+    try {
+      for (let k = 0; k < list.length; ) {
+        // (a layer and the layers clipped to it drawn together, as `drawStack` draws them)
+        let e = k + 1;
+        if (this.clipToLayer && !list[k]!.inherit) while (e < list.length && (list[e]!.inherit || list[e]!.kind === "mask")) e++;
+        const unit = list.slice(k, e), editing = this.vectorEditing;
+        k = e;
+        this.vectorEditing = null; // (as `layerPicture`: a vector layer being edited is left out of the view only)
+        this.visit = visit;
+        visit.fresh = unit;
+        try {
+          this.drawStack(ux, unit, full);
+        } finally {
+          this.visit = null;
+          this.vectorEditing = editing;
+        }
+        await Promise.all(waits);
+        waits = [];
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    } finally {
+      freeCanvas(under);
+    }
+    return given;
+  }
+  /** While `eachLayerPicture` runs a pass: what it wants, and the list being drawn on a sheet of its own (its layers' pictures are as `layerPicture` makes them). */
+  private visit: { want: (n: LayerMeta) => boolean; got: (n: LayerMeta, c: Canvas) => void; fresh: readonly LayerMeta[] | null } | null = null;
 
   /** A copy of a layer (and what is in it), with new ids, holding the same squares. */
   copyNode(n: LayerMeta, name = n.name): LayerMeta {
@@ -2640,13 +2689,18 @@ export class Painting {
       }
       if (!n.visible || this.peek.has(n.id) || n.opacity <= 0 || n.kind === "mask") continue;
       if (n.kind === "group" && n.passThrough && !n.masks?.some((m) => m.visible)) {
-        // (pass-through: its layers drawn straight onto what is under it)
+        // (pass-through: its layers drawn straight onto what is under it; a pass of `eachLayerPicture` does not take them from here)
+        const fresh = this.visit?.fresh ?? null;
+        if (this.visit) this.visit.fresh = null;
         this.drawStack(x, n.children ?? [], b);
+        if (this.visit) this.visit.fresh = fresh;
         continue;
       }
       const made: Canvas[] = [];
       // (a layer with effects is made over the box and their reach round it: its style and its filter masks read the layer there)
       const img = this.layerImage(n, this.needBox(n, b), x, made);
+      // (a pass of `eachLayerPicture`: the layer's picture as `layerPicture` makes it, when all under it in its list is drawn on a sheet of its own)
+      if (img && this.visit && nodes === this.visit.fresh && b.x0 === 0 && b.y0 === 0 && b.x1 === this.width && b.y1 === this.height && this.visit.want(n)) this.visit.got(n, img);
       const flags = img && n.channels?.some((on) => !on) ? n.channels : null;
       const under = flags && w > 0 && h > 0 ? x.getImageData(b.x0, b.y0, w, h) : null;
       // (a layer with effects: its style draws it, as the original's)
@@ -2693,7 +2747,8 @@ export class Painting {
    * it so far). Sheets it makes are put in `made`, to be given back once it is drawn.
    */
   private layerImage(n: LayerMeta, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
-    const kept = this.maskedKey(n);
+    // (a pass of `eachLayerPicture` draws a group holding a layer it wants, not its kept picture)
+    const kept = this.visit && n.kind === "group" && [...walk(n.children ?? [])].some(this.visit.want) ? null : this.maskedKey(n);
     return kept ? this.maskedKept(n, kept, b, under, made) : this.layerImageOwn(n, b, under, made);
   }
   /**
@@ -2889,7 +2944,13 @@ export class Painting {
           this.innerUsed++;
           this.drawStack(cx, kids.slice(seed.i), b);
         } else if (seed && this.seedUnder(cx, seed, b, kids)) this.drawStack(cx, kids.slice(seed.i), b);
-        else this.drawStack(cx, kids, b);
+        else {
+          // (its layers on a sheet of their own: a pass of `eachLayerPicture` takes their pictures as it draws them)
+          const fresh = this.visit?.fresh ?? null;
+          if (this.visit) this.visit.fresh = kids;
+          this.drawStack(cx, kids, b);
+          if (this.visit) this.visit.fresh = fresh;
+        }
       }
       src = c;
     } else if (n.kind === "fill" && n.gen) src = this.fillPicture(n);

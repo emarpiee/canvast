@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.607 — Saving filter layers as .ora and .psd is faster (2027-01-03)
+
+- **Fixed:** saving a painting with several filter layers as `.ora` or `.psd` made each filter layer's picture with every layer under it drawn again, the filter layers among them filtering again, for every one (over 40 s for an A4 painting with eleven): all of them are now made in one pass over the painting, with the same pixels, and the app answers between layers. ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** Save As `.psd` froze the app until the whole file was written, and held the file about three times over in memory as it was put together: it is written a layer at a time with the app answering, and held once. ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/engine.ts: `eachLayerPicture(want, got)` (the pictures `layerPicture` makes, from one pass of `drawStack`: a layer is taken when all under it in its list is drawn on a sheet of its own; hidden, clipped and pass-through ones are left to `layerPicture`), `readsUnder`; `layerPicture` draws what is under a layer only for a filter layer or a clone of one. src/painting/file.ts (`.ora`) and src/painting/psd.ts use it; psd.ts `writePsd` is async and its `Out` keeps large pieces by reference. tests/e2e/painting.spec.ts: a filter layer in the `.psd` save and reopen.
+
 ## 1.4.606 — Big brushes land sooner (2027-01-03)
 
 - **Changed:** a big brush's dabs skip the pixels the dabs before them already filled, where they could change nothing: a big textured or masked brush (such as the original's Impasto) finishes its strokes sooner after the pen lifts, with the same pixels. ([The Painting view](MANUAL.md#the-painting-view))

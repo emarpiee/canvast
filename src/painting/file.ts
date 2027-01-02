@@ -55,13 +55,20 @@ async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
   // makes again only the pictures of what the stroke changed)
   const own = (id: string, key: string): Promise<Blob> => partOf(p, key, p.squares(id), () => png(p.pictureOf(id)!));
   const ids = new Set<string>();
+  // (the filter layers' pictures, each made from what is under it, all from one pass over the painting, not one pass each)
+  const under = new Map<string, Promise<Blob>>();
+  await p.eachLayerPicture((n) => n.kind !== "paint" && n.kind !== "group" && n.kind !== "mask" && p.readsUnder(n), (n, c) => {
+    const b = png(c);
+    under.set(n.id, b);
+    return b;
+  });
   for (const n of p.all()) {
     ids.add(n.id);
     if (n.kind === "paint") {
       if (p.squares(n.id) || p.pictureOf(n.id)) parts.push({ name: layerFile(n.id), data: await own(n.id, `${n.id}|png`) });
     } else if (n.kind !== "group") {
-      const c = p.layerPicture(n.id);
-      if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
+      const made = under.get(n.id), c = made ? null : p.layerPicture(n.id);
+      if (made || c) parts.push({ name: layerFile(n.id), data: await (made ?? png(c!)) });
     }
     // (a fill or filter layer's own pixels, where it shows)
     if (n.kind !== "paint" && n.tiles && p.pictureOf(n.id)) parts.push({ name: layerFile(`${n.id}s`), data: await own(n.id, `${n.id}|own`) });
