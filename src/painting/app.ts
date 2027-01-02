@@ -2566,8 +2566,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     listShown: () => prefs.filterList,
     previewOn: () => prefs.filterPreview,
     quick: (filter, again) => {
-      const k = toolScale("filter"), c = FILTERS[filter]?.lod ? toolCopy(k, again) : null;
-      return c ? (toolShown++, { copy: c, k }) : null;
+      const q = FILTERS[filter]?.lod ? toolCopy(toolScale("filter"), again) : null;
+      return q ? (toolShown++, { copy: q.c, k: q.k }) : null;
     },
     keep: (what, on) => {
       prefs[what] = on;
@@ -4843,7 +4843,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * copy of the painting a half, a quarter or an eighth its size, a dab there as quick as the pen, and shown over the picture; the stroke
    * in full goes on behind it and replaces it once it is all painted. Strokes begun meanwhile are previewed there too, in turn.
    */
-  let pv: { p: Painting; k: number; /** made finer than the brush's own scale (`previewScaleNow`) */ fine: boolean; changed: Box | null; frame: number; ready: boolean; /** its picture made (`ready`) */ done?: Promise<void>; stale?: boolean } | null = null;
+  let pv: { p: Painting; k: number; /** the scale asked for (`k` is smaller when the painting's copy would take too much) */ want: number; /** made finer than the brush's own scale (`previewScaleNow`) */ fine: boolean; changed: Box | null; frame: number; ready: boolean; /** its picture made (`ready`) */ done?: Promise<void>; stale?: boolean } | null = null;
   /** Commands given while strokes still paint, each run once the stroke before it is kept (`after`), before the strokes begun after it. */
   const afterStrokes: Array<{ after: Live; run: () => void }> = [];
   let runningAfter = false;
@@ -4985,14 +4985,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (never let go while a tool's preview is shown from it)
     if (!p || live || turns.length || p.onSelection || moving?.small || tf?.small || (tk === null && brush().kind === "clone")) return;
     const k = tk ?? previewScaleNow(sizeOf(brush()), brush().id);
-    if (pv && !pv.stale && p.follows(pv.p) && (pv.k === k || !k)) return;
+    if (pv && !pv.stale && p.follows(pv.p) && (pv.want === k || !k)) return;
     dropCopy();
     if (!k) return;
     // (its picture made while the app is free, a band at a time: until it is, a stroke goes on without a preview, as a small brush's
     // does; a big file's copy made at once stopped the app for as long as its picture took)
     const made = p.previewCopyLater(k);
-    if (!made) return;
-    const copy = made.copy, v = { p: copy, k, fine: k > previewScale(sizeOf(brush())), changed: null as Box | null, frame: 0, ready: false };
+    const copy = made.copy, v = { p: copy, k: made.k, want: k, fine: k > previewScale(sizeOf(brush())), changed: null as Box | null, frame: 0, ready: false };
     pv = v;
     copiesMade++;
     // (only what previews paint there is shown over the picture: the copy following the painting while no stroke is previewed shows
@@ -5026,14 +5025,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return k < 1 ? k : 0;
   }
   /**
-   * The small copy at scale `k` for a tool's preview (the brushes' own, shared), its selection the painting's: when it is ready and is the
-   * painting as it is now, else null (then made while the app is free, `again` called once it is ready).
+   * The small copy asked at scale `k` for a tool's preview (the brushes' own, shared), its selection the painting's, and its own scale (`k`
+   * or smaller, for a painting whose copy would take too much): when it is ready and is the painting as it is now, else null (then made while the app is free, `again` called once it is ready).
    */
-  function toolCopy(k: number, again?: () => void): Painting | null {
+  function toolCopy(k: number, again?: () => void): { c: Painting; k: number } | null {
     const p = painting;
     if (!p || k >= 1 || live || turns.length || p.onSelection) return null;
     const v = pv;
-    if (v && v.ready && !v.stale && v.k === k && p.follows(v.p)) {
+    if (v && v.ready && !v.stale && v.want === k && p.follows(v.p)) {
       // (the copy follows the layers' pixels, not the selection: made small from the painting's)
       const c = v.p;
       if (smallSel.get(c) !== p.selection) {
@@ -5044,7 +5043,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           c.selection = s;
         } else c.selection = null;
       }
-      return c;
+      return { c, k: v.k };
     }
     if (again) {
       toolWant = k;
@@ -5053,7 +5052,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       } finally {
         toolWant = null;
       }
-      void pv?.done?.then(() => pv?.k === k && again());
+      void pv?.done?.then(() => pv?.want === k && again());
     }
     return null;
   }
@@ -5885,8 +5884,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function tfSmall(t: Tf): NonNullable<Tf["small"]> | null {
     if (t.small) return painting?.follows(t.small.c) ? t.small : null;
     // (none yet: looked for again at the next drag step, as the copy may be made ready meanwhile)
-    const k = toolScale("transform"), c = t.paste || t.mask || t.selEdit ? null : toolCopy(k);
-    if (!c) return null;
+    const q = t.paste || t.mask || t.selEdit ? null : toolCopy(toolScale("transform"));
+    if (!q) return null;
+    const { c, k } = q;
     const copies = new Map<string, Canvas>();
     for (const id of t.ids) {
       const from = c.canvases.get(id);
@@ -6964,8 +6964,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
    */
   function smallMove(p: Painting, n: LayerMeta, ids: readonly string[]): SmallMove | undefined {
     const refuses = (x: LayerMeta): boolean => x.kind === "vector" || (x.kind === "mask" && (x.mask === "transform" || x.mask === "selection")) || !!x.children?.some(refuses) || !!x.masks?.some(refuses);
-    const k = toolScale("move"), c = k < 1 && !refuses(n) ? toolCopy(k) : null;
-    if (!c) return undefined;
+    const want = toolScale("move"), q = want < 1 && !refuses(n) ? toolCopy(want) : null;
+    if (!q) return undefined;
+    const { c, k } = q;
     const copies = new Map<string, Canvas>();
     for (const id of ids) {
       const from = c.canvases.get(id);

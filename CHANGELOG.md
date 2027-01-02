@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.609 — Big brushes preview on every painting (2027-01-03)
+
+- **Fixed:** a painting with a filter layer reading the whole picture, a mask or style reading all of a layer, or layers holding more than about 256 MB had no quick preview for big brushes, the Move tool, the Transform tool or the Filter window: every painting now has the small copy, made a few squares at a time while the app is free (a very big file's made smaller), its filter layers, filter masks and layer styles drawn on it with their sizes made as small, as the original's Instant Preview does ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/engine.ts: `previewCopyLater` never refuses (no `wide()` check, `PREVIEW_MOST` now caps the copy's own bytes by halving its scale, returned as `k`); `drawLayersLater` draws its layers small with `drawSmallSteps` (the generator form of `drawSmall`) at most ~8 ms at a time; `Painting.lod` and `fx`/`sty` scale filter settings (`setFilterSmall`, from `smallRun`) and layer styles (`smallStyle`, layer-style.ts) in small copies, thumbnails too.
+- src/painting/app.ts: the copy keeps the scale asked (`want`) and its own (`k`); `toolCopy` returns both.
+- tests/e2e/painting.spec.ts: the big-brush test paints under a blur and a Small Tiles filter layer (previewed, nothing stale after). scripts/bench-land.mjs `FILTERS`, workflow inputs `size`, `filters`, `sizes`.
+
 ## 1.4.608 — The first save after opening is faster (2027-01-03)
 
 - **Fixed:** the first save after opening a `.kra` that canvast wrote packed every layer again, those not changed too: a paint layer not changed since opening is written as the file had it, with the same pixels. ([The Painting view](MANUAL.md#the-painting-view))

@@ -4,7 +4,7 @@
  * when applied. Filter layers and filter masks run the same filters.
  */
 import type { PaintSetting } from "./tool-options";
-import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterReach, setFilterRunner } from "./engine";
+import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterReach, setFilterRunner, setFilterSmall } from "./engine";
 import { editable, selectionBox, type Done } from "./ops";
 export { setFilterResources } from "./filter-kit";
 import { resolveResource as resolve, FILTER_GROUP_IDS, FILTER_GROUP_NAMES, type FilterDef, type FilterGroup, type FilterIO, type FilterValues, type FilterWidget } from "./filter-kit";
@@ -194,6 +194,12 @@ export function applyFilter(p: Painting, id: string, run: FilterRun): Done {
 setFilterRunner((src, f, b) => {
   const id = filterIdOf(f.id) ?? (typeof f.id === "string" && GENERATOR_DEFS[f.id] ? f.id : null);
   return id ? filtered(null, src, { filter: id, values: cleanValues(id, f.values) }, b, true) : ctxOf(src).getImageData(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+});
+// (a small copy's filter layers and masks: their sizes made small by `smallRun`; a filter that has no small version runs as it is, as the
+// original's do at a level of detail)
+setFilterSmall((f, k) => {
+  const id = filterIdOf(f.id), r = id ? smallRun({ filter: id, values: cleanValues(id, f.values) }, k) : null;
+  return r ? { ...f, id: r.filter, values: r.values } : f;
 });
 setFilterReach((f) => {
   const id = filterIdOf(f.id);

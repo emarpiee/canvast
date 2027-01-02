@@ -377,6 +377,23 @@ test.describe("the Painting view", () => {
       const viewNow = (await state(p)).pose;
       for (const k of ["zoom", "cx", "cy"] as const) expect(viewNow[k], k).toBeCloseTo(poseWas[k], 2);
     }
+    // a painting with filter layers over the one painted, one reading the whole picture (Small Tiles) and a blur: its strokes previewed
+    // too, the filters drawn on the small copy, as the original's (it had none: no copy was made for such a painting); in full after,
+    // the layers put together everywhere, to the pixel
+    {
+      const layersWas = (await state(p)).layers.length, was = await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews);
+      await command(p, "painting.layerKind", { kind: "filter", filter: { id: "blur", values: {} } });
+      await command(p, "painting.layerKind", { kind: "filter", filter: { id: "smalltiles", values: {} } });
+      await command(p, "painting.layerPick", { layer: s0.active });
+      await sweep(100);
+      await sweep(300);
+      await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 2);
+      expect(await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews), "strokes under a whole-picture filter previewed").toBeGreaterThan(was);
+      expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), "filter layers: pixels left of the preview").toEqual({ pixels: 0, box: null });
+      for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
+      await expect.poll(async () => (await state(p)).layers.length).toBe(layersWas);
+      expect((await state(p)).strokes).toBe(strokesWas);
+    }
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
     await p.keyboard.press("Delete");

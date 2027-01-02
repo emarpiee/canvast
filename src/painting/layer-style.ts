@@ -189,6 +189,26 @@ export const styleReach = (s: LayerStyle): number =>
     s.stroke.on ? (s.stroke.position === "center" ? Math.ceil(s.stroke.size / 2) : s.stroke.size) + 2 : 0,
     s.bevel.on ? s.bevel.size + (s.bevel.soften ? gaussReach(s.bevel.soften) : 0) + 2 : 0,
   );
+/**
+ * The style on a copy `k` times the layer's size (a small copy), as the original's layer styles are drawn at a level of detail: its sizes
+ * and distances in px made as small (whole px kept whole, one at least when set), the patterns' scale with them; the rest as it is.
+ */
+export function smallStyle(s: LayerStyle, k: number): LayerStyle {
+  const px = (v: number): number => (v > 0 ? Math.max(1, Math.round(v * k)) : 0);
+  const shadow = (f: ShadowFx): ShadowFx => ({ ...f, distance: px(f.distance), size: px(f.size) });
+  return {
+    ...s,
+    dropShadow: shadow(s.dropShadow),
+    innerShadow: shadow(s.innerShadow),
+    outerGlow: shadow(s.outerGlow),
+    innerGlow: shadow(s.innerGlow),
+    satin: { ...s.satin, distance: px(s.satin.distance), size: px(s.satin.size) },
+    // (a gradient's scale is of the paint's box, already as small: only a pattern's, in px, is made smaller)
+    stroke: { ...s.stroke, size: px(s.stroke.size), scale: s.stroke.fill === "pattern" ? s.stroke.scale * k : s.stroke.scale },
+    patternOverlay: { ...s.patternOverlay, scale: s.patternOverlay.fill === "pattern" ? s.patternOverlay.scale * k : s.patternOverlay.scale },
+    bevel: { ...s.bevel, size: px(s.bevel.size), soften: px(s.bevel.soften), textureScale: s.bevel.textureScale * k },
+  };
+}
 
 // ---- the selection's steps, on alpha (a byte a pixel)
 

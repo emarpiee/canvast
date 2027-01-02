@@ -1,4 +1,4 @@
-import { drawStyled, hasEffects, styleReach, type LayerStyle } from "./layer-style";
+import { drawStyled, hasEffects, smallStyle, styleReach, type LayerStyle } from "./layer-style";
 import { LAYER_BLEND_NAMES, blendLayer } from "./composite-ops";
 import { TILE, TileBank, tileDiff, tileKey, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
@@ -386,6 +386,10 @@ export const resourceRead = (): void => void resourcesRead++;
 /** How far round a box a filter reads (Infinity: the whole picture): set by the filters' module. */
 let filterReach: (f: FilterSettings) => number = () => 0;
 export const setFilterReach = (f: typeof filterReach): void => void (filterReach = f);
+/** A filter's settings on a copy `k` times the painting's size (its sizes in px made as small), as the original's filters take them at a
+ *  level of detail: set by the filters' module. */
+let filterSmall: (f: FilterSettings, k: number) => FilterSettings = (f) => f;
+export const setFilterSmall = (f: typeof filterSmall): void => void (filterSmall = f);
 
 /** A mask kind that keeps pixels (a filter mask, where its filter shows: white everywhere, or the selection it was made with, as the original). */
 /** The global selection, painted on as a selection mask (the Layers panel's Selection row). */
@@ -436,8 +440,8 @@ export function readDocInfo(raw: unknown): DocInfo {
 const BLOCK = 256;
 /** The side of a masked layer's kept squares, px, and how many of them are kept at most (about 512 MB of RGBA): small enough that a
  *  stroke's step, which makes the squares it reaches, makes little more than it needs, and fits many layers' squares at once. */
-/** The most pixels (bytes of the layers' squares) a painting may hold for a big brush's quick preview to be made: past it, none. */
-const PREVIEW_MOST = 256 * 1024 * 1024;
+/** The most bytes the preview's small copy's layers may take (a whole picture each): past it, the copy is made smaller again, never refused. */
+const PREVIEW_MOST = 384 * 1024 * 1024;
 const MASKED_SQ = 256;
 const MASKED_MOST = 2048;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
@@ -572,6 +576,27 @@ export class Painting {
   private readonly selBank = new TileBank<ImageData>(undefined, (t) => t.data.byteLength);
   private selVersion: number | null = null;
   private head: Snapshot;
+  /**
+   * How many times smaller than the painting it was made from this one is (1: not a small copy): its filter layers' and masks' and its
+   * layers' styles' sizes in px made as small, as the original draws them at a level of detail (kis_filter_mask.cpp, the layer style
+   * filter environment), so a small copy looks as the painting does, only less sharp.
+   */
+  lod = 1;
+  private readonly smallFx = new WeakMap<object, FilterSettings | LayerStyle>();
+  /** A filter's settings as this painting draws them (made small in a small copy). */
+  private fx(f: FilterSettings): FilterSettings {
+    if (this.lod >= 1) return f;
+    let out = this.smallFx.get(f) as FilterSettings | undefined;
+    if (!out) this.smallFx.set(f, (out = filterSmall(f, this.lod)));
+    return out;
+  }
+  /** A layer's style as this painting draws it (made small in a small copy). */
+  private sty(st: LayerStyle): LayerStyle {
+    if (this.lod >= 1) return st;
+    let out = this.smallFx.get(st) as LayerStyle | undefined;
+    if (!out) this.smallFx.set(st, (out = smallStyle(st, this.lod)));
+    return out;
+  }
   private readonly undoSteps: Step[] = [];
   private readonly redoSteps: Step[] = [];
   readonly checkpoints = new Map<string, Checkpoint[]>();
@@ -1557,13 +1582,30 @@ export class Painting {
   }
   /** A layer's picture drawn small into `x` (scaled by `k`), from its whole picture when there is one, else from its squares. */
   drawSmall(id: string, x: Ctx, k: number): boolean {
+    let drawn = false;
+    for (const step of this.drawSmallInto(id, x, k)) drawn = step;
+    return drawn;
+  }
+  /**
+   * `drawSmall` into copy `to`'s canvas of the same layer, cleared first (what followed the painting into it meanwhile drawn again), a
+   * step at a time (yields between squares).
+   */
+  private *drawSmallSteps(id: string, to: Painting, k: number): Generator<boolean> {
+    const c = to.canvases.peek(id);
+    if (!c || !this.find(id)) return;
+    const x = ctxOf(c);
+    x.clearRect(0, 0, c.width, c.height);
+    yield* this.drawSmallInto(id, x, k);
+  }
+  /** `drawSmall`'s steps: true once something is drawn; a yield after each square. */
+  private *drawSmallInto(id: string, x: Ctx, k: number): Generator<boolean> {
     const warm = this.stand?.id === id ? this.standPic(null) : this.canvases.peek(id);
     if (warm) {
       x.drawImage(warm, 0, 0, this.width * k, this.height * k);
-      return true;
+      return yield true;
     }
     const n = this.find(id)?.node;
-    if (!n?.tiles) return false;
+    if (!n?.tiles) return yield false;
     // (made from the squares in one pass, each small pixel the mean of samples of the part it stands for, about eight across, and put at
     // once: a canvas put for each square was the slow part of a big file's thumbnails)
     if (k > 0.25) {
@@ -1576,8 +1618,9 @@ export class Painting {
         tx.clearRect(0, 0, TILE, TILE);
         tx.putImageData(img, 0, 0);
         x.drawImage(t, 0, 0, img.width, img.height, cx * TILE * k, cy * TILE * k, img.width * k, img.height * k);
+        yield false;
       }
-      return true;
+      return yield true;
     }
     const tw = Math.max(1, x.canvas.width), th = Math.max(1, x.canvas.height);
     const sum = new Float64Array(tw * th * 4);
@@ -1605,6 +1648,7 @@ export class Painting {
           sum[q + 3] = sum[q + 3]! + a8;
         }
       }
+      yield false;
     }
     const out = new ImageData(tw, th), od = out.data;
     for (let o = 0; o < tw * th; o++) {
@@ -1616,7 +1660,7 @@ export class Painting {
       od[q + 3] = a / n;
     }
     x.putImageData(out, 0, 0);
-    return true;
+    yield true;
   }
   private tileSheet: Canvas | null = null;
   /** Whole pictures let go, the least lately used first, while they take more than `layerPicsBytes` (never one being worked on). */
@@ -1723,8 +1767,8 @@ export class Painting {
   /**
    * A layer's picture `k` times the painting's size (a layer's thumbnail), as the original makes one from what it keeps: from a small copy
    * of the painting, its pixel layers drawn small from their squares, a clone's and a transform's move scaled with them, kept until
-   * anything changes. A group, a clone or a filter layer of a big painting is never put together at full size for a small picture.
-   * shortcut: a style's or a filter's sizes stay in px, so in the small picture they reach a little further than in the painting.
+   * anything changes. A group, a clone or a filter layer of a big painting is never put together at full size for a small picture; its
+   * styles' and filters' sizes made as small (`lod`).
    */
   layerPictureSmall(id: string, k: number): Canvas {
     const W = Math.max(1, Math.round(this.width * k)), H = Math.max(1, Math.round(this.height * k));
@@ -1774,7 +1818,9 @@ export class Painting {
   /** A copy of the painting `W` × `H` (smaller): its pixel layers drawn small from their squares, pictures, clones and moves scaled. */
   private smallCopy(W: number, H: number, later = false): Painting {
     const kx = W / this.width, ky = H / this.height;
-    const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx), later);
+    // (later: its pixel layers left clear, drawn small by `drawLayersLater` while the app is free, a few squares at a time)
+    const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => !later && this.drawSmall(lid, ctxOf(to), kx), later);
+    p.lod = this.lod * kx;
     for (const m of walk(p.nodes)) if (m.cloneAt) m.cloneAt = { x: m.cloneAt.x * kx, y: m.cloneAt.y * ky };
     for (const [lid, c] of this.images) {
       const t = makeCanvas(W, H);
@@ -1863,15 +1909,45 @@ export class Painting {
    * when its picture cannot be drawn in bands (a filter layer reading round it or a transform: drawn whole at once, it would stop the
    * app as long as a big file's picture takes).
    */
-  previewCopyLater(k: number): { copy: Painting; ready: Promise<Painting> } | null {
-    // (a painting whose layers hold more pixels than a copy is made from in a moment: none, as the copy's making cost more than the
-    // preview saved, every layer drawn small at once: 14 s on a big file)
-    if (this.wide() || this.bank.bytes - this.historyBytes() > PREVIEW_MOST) return null;
+  previewCopyLater(want: number): { copy: Painting; k: number; ready: Promise<Painting> } {
+    // (made for every painting, as the original's small planes are: one whose copy's layers would take more than `PREVIEW_MOST` gets it
+    // smaller again, down to a sixteenth; its filter layers, masks and styles drawn on it at its size, as the original's are)
+    let pics = 0;
+    for (const m of walk(this.nodes)) if (m.tiles) pics++;
+    let k = want;
+    while (k > 1 / 16 && pics * Math.round(this.width * k) * Math.round(this.height * k) * 4 > PREVIEW_MOST) k /= 2;
     const copy = this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)), true);
     // (it keeps no undo of its own: its strokes are previews, the painting's undo is the one)
     copy.undoKept = 0;
     this.follower = { copy, of: this.head };
-    return { copy, ready: copy.ready(false).then((c) => (this.thickInto(c), c)) };
+    return { copy, k, ready: this.drawLayersLater(copy).then(() => copy.ready(false)).then((c) => (this.thickInto(c), c)) };
+  }
+  /**
+   * A copy's pixel layers (made by `smallCopy` with `later`) drawn small from this painting's, a few squares at a time with a moment for
+   * the app between (at most about 8 ms at once), each as `drawSmall` draws it on a clear canvas: the same pixels as a copy made at once.
+   * Made at once, every layer of a big file drawn small stopped the app for seconds (14 s on one), so such a painting had no preview.
+   */
+  private async drawLayersLater(copy: Painting): Promise<void> {
+    const kx = copy.width / this.width, full = { x0: 0, y0: 0, x1: copy.width, y1: copy.height };
+    let t0 = performance.now();
+    for (const n of [...walk(copy.nodes)]) {
+      if (!n.tiles) continue;
+      // (drawn again when the painting changed meanwhile: what followed into it is drawn over by squares older or newer than it)
+      for (let at = null as Snapshot | null; at !== this.head; ) {
+        at = this.head;
+        for (const _ of this.drawSmallSteps(n.id, copy, kx)) {
+          if (copy.disposed) return;
+          if (performance.now() - t0 > 8) {
+            await new Promise((r) => setTimeout(r, 0));
+            if (copy.disposed) return;
+            t0 = performance.now();
+          }
+        }
+      }
+      copy.touched(n.id, full);
+      copy.commitTiles(n);
+    }
+    copy.head = copy.snapshot();
   }
   /**
    * The preview's small copy (`previewCopyLater`) kept the same as this painting from stroke to stroke: each change of pixels alone
@@ -2255,7 +2331,7 @@ export class Painting {
     };
     const region = (n: LayerMeta): Box | "all" | null => {
       // (a style's shadow or glow, or a filter that reaches around, shows past the layer's own paint)
-      if (hasEffects(n.style) || (n.filter && filterReach(n.filter) > 0)) return "all";
+      if (hasEffects(n.style) || (n.filter && filterReach(this.fx(n.filter)) > 0)) return "all";
       if (n.kind === "group") {
         let r: Box | null = null;
         for (const k of n.children ?? []) {
@@ -2346,7 +2422,7 @@ export class Painting {
   /** How far round a box the shown filter layers read what is under them, all together. */
   private filterLayersReach(): number {
     let r = 0;
-    for (const n of walk(this.nodes)) if (n.visible && n.kind === "filter" && n.filter) r += Math.ceil(filterReach(n.filter));
+    for (const n of walk(this.nodes)) if (n.visible && n.kind === "filter" && n.filter) r += Math.ceil(filterReach(this.fx(n.filter)));
     return r;
   }
   /** The layers drawn into `x` in the box `b` (cleared first); `keep`: what is kept under the painted layer may be used. */
@@ -2381,7 +2457,7 @@ export class Painting {
    */
   private seedUnder(x: Ctx, lv: NonNullable<Painting["under"]>, b: Box, list: readonly LayerMeta[]): boolean {
     let reach = 0;
-    for (const n of walk(list.slice(0, lv.i))) if (n.visible && n.kind === "filter" && n.filter) reach += Math.ceil(filterReach(n.filter));
+    for (const n of walk(list.slice(0, lv.i))) if (n.visible && n.kind === "filter" && n.filter) reach += Math.ceil(filterReach(this.fx(n.filter)));
     const r = { x0: b.x0 <= 0 ? 0 : b.x0 + reach, y0: b.y0 <= 0 ? 0 : b.y0 + reach, x1: b.x1 >= this.width ? this.width : b.x1 - reach, y1: b.y1 >= this.height ? this.height : b.y1 - reach };
     const sqs = this.blocksIn(r).filter((q) => q.x0 >= r.x0 && q.y0 >= r.y0 && q.x1 <= r.x1 && q.y1 <= r.y1 && !lv.done.has(`${q.x0},${q.y0}`));
     if (!sqs.length) return false;
@@ -2489,7 +2565,7 @@ export class Painting {
     const cx = ctxOf(u.canvas), top = list === this.nodes;
     // (with filter layers reading round under it: each square drawn as far round as they reach on a sheet of its own, only it kept)
     let reach = 0;
-    for (const n of walk(list.slice(0, u.i))) if (n.visible && n.kind === "filter" && n.filter) reach += Math.ceil(filterReach(n.filter));
+    for (const n of walk(list.slice(0, u.i))) if (n.visible && n.kind === "filter" && n.filter) reach += Math.ceil(filterReach(this.fx(n.filter)));
     const sheet = reach ? this.take() : null;
     for (const sq of this.blocksIn(b)) {
       const k = `${sq.x0},${sq.y0}`;
@@ -2706,7 +2782,7 @@ export class Painting {
       // (a layer with effects: its style draws it, as the original's)
       if (img && hasEffects(n.style) && img instanceof HTMLCanvasElement && !n.inherit) {
         // (worked out in the box drawn and the effects' reach round it)
-        drawStyled(x, img, n.style!, { opacity: n.opacity, blend: n.blend }, (to, pic, mode, op, box) => drawBlended(to, pic, mode, op, box), (to, pic, box) => drawBlended(to, pic, n.blend, n.opacity, box), b);
+        drawStyled(x, img, this.sty(n.style!), { opacity: n.opacity, blend: n.blend }, (to, pic, mode, op, box) => drawBlended(to, pic, mode, op, box), (to, pic, box) => drawBlended(to, pic, n.blend, n.opacity, box), b);
         if (under) keepChannels(x, under, flags!, b);
         for (const c of made) this.give(c);
         continue;
@@ -2990,7 +3066,7 @@ export class Painting {
     } else if (n.kind === "filter") {
       if (!n.filter || !filterRunner) return null;
       const [c, cx] = sheet();
-      cx.putImageData(filterRunner(under.canvas as Canvas, n.filter, b), b.x0, b.y0);
+      cx.putImageData(filterRunner(under.canvas as Canvas, this.fx(n.filter), b), b.x0, b.y0);
       src = c;
     }
     if (!src) return null;
@@ -3023,7 +3099,7 @@ export class Painting {
         }
         cx.putImageData(img, b.x0, b.y0);
       } else if (m.mask === "filter" && m.filter && filterRunner) {
-        const out = filterRunner(c, m.filter, b);
+        const out = filterRunner(c, this.fx(m.filter), b);
         const mc = this.pixels(m.id, b, made);
         if (mc) {
           // (where it shows: the mask's brightness times its alpha, as a transparency mask's, times its opacity)
@@ -3110,7 +3186,7 @@ export class Painting {
       if (!n.visible) continue;
       // (a layer whose masks or style read all of it changes everywhere only when it sees the change; one that does not is drawn from
       // all of its own pixels wherever a part of it is asked for. A filter layer reading all under it is drawn so whatever it sees)
-      if ((this.needOf(n) === Infinity && (!readers || readers.has(n))) || (n.kind === "filter" && n.filter && filterReach(n.filter) === Infinity)) return true;
+      if ((this.needOf(n) === Infinity && (!readers || readers.has(n))) || (n.kind === "filter" && n.filter && filterReach(this.fx(n.filter)) === Infinity)) return true;
     }
     return false;
   }
@@ -3174,25 +3250,25 @@ export class Painting {
    *  where its transform masks take their pixels from (worked back from the last mask to the first). */
   private needBox(n: LayerMeta, b: Box): Box {
     const grow = (x: Box, r: number): Box => ({ x0: Math.max(0, x.x0 - r), y0: Math.max(0, x.y0 - r), x1: Math.min(this.width, x.x1 + r), y1: Math.min(this.height, x.y1 + r) });
-    let out = hasEffects(n.style) && !n.inherit ? grow(b, styleReach(n.style!)) : b;
+    let out = hasEffects(n.style) && !n.inherit ? grow(b, styleReach(this.sty(n.style!))) : b;
     if (n.kind === "group") {
       // (its filter layers read what is under them in it round the box)
       let r = 0;
-      for (const m of walk(n.children ?? [])) if (m.visible && m.kind === "filter" && m.filter) r += Math.ceil(filterReach(m.filter));
+      for (const m of walk(n.children ?? [])) if (m.visible && m.kind === "filter" && m.filter) r += Math.ceil(filterReach(this.fx(m.filter)));
       if (r) out = grow(out, r);
     }
     const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
     for (let i = masks.length - 1; i >= 0; i--) {
       const m = masks[i]!;
-      if (m.mask === "filter" && m.filter) out = grow(out, Math.ceil(filterReach(m.filter)));
+      if (m.mask === "filter" && m.filter) out = grow(out, Math.ceil(filterReach(this.fx(m.filter))));
       else if (m.mask === "transform" && m.transform) out = union(out, this.boxThrough(invertP(this.maskMatrix(m.transform)), out));
     }
     return out;
   }
   /** How far round a box a layer's own effects read it: its style's reach and its filter masks' (each filter loses its reach). */
   private needOf(n: LayerMeta): number {
-    let r = hasEffects(n.style) && !n.inherit ? styleReach(n.style!) : 0;
-    for (const m of n.masks ?? []) if (m.visible && m.mask === "filter" && m.filter) r += Math.ceil(filterReach(m.filter));
+    let r = hasEffects(n.style) && !n.inherit ? styleReach(this.sty(n.style!)) : 0;
+    for (const m of n.masks ?? []) if (m.visible && m.mask === "filter" && m.filter) r += Math.ceil(filterReach(this.fx(m.filter)));
     return r;
   }
   /** A changed box grown by how far the effects carry a change: the sum of every shown layer's reach, and where a transform mask or a
@@ -3202,7 +3278,7 @@ export class Painting {
     const moves: Array<(b: Box) => Box> = [];
     for (const n of walk(this.nodes)) {
       if (!n.visible || n.kind === "mask" || (readers && !readers.has(n))) continue;
-      r += this.needOf(n) + (n.kind === "filter" && n.filter ? Math.ceil(filterReach(n.filter)) : 0);
+      r += this.needOf(n) + (n.kind === "filter" && n.filter ? Math.ceil(filterReach(this.fx(n.filter))) : 0);
       for (const m of n.masks ?? []) if (m.visible && m.mask === "transform" && m.transform) moves.push((b) => this.boxThrough(this.maskMatrix(m.transform!), b));
       const dx = Math.round(n.cloneAt?.x ?? 0), dy = Math.round(n.cloneAt?.y ?? 0);
       if (n.kind === "clone" && (dx || dy)) moves.push((b) => ({ x0: Math.max(0, b.x0 + dx), y0: Math.max(0, b.y0 + dy), x1: Math.min(this.width, b.x1 + dx), y1: Math.min(this.height, b.y1 + dy) }));
