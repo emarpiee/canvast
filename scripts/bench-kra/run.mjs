@@ -151,4 +151,18 @@ for (const part of process.env.ONE_PART ? [] : layers.filter((l) => l.name.start
   await run("painting.layerSet", { layer: part.id, visible: true });
   await drawn();
 }
+// Saving, every way a painting is written: Save over its .kra (after a stroke, so there is a change), Save again after one more stroke
+// (what only one changed layer costs), the autosave copy, a stroke painted while it saves (its longest stop is what the pen feels), and
+// Save As .ora and .psd. Each until the save has ended.
+const saved = async () => { for (let i = 0; i < 1200 && (await state())?.unsaved; i++) await wait(100); };
+await stroke();
+await step("save", async () => { await run("painting.save"); await saved(); });
+await stroke();
+await step("save after a stroke", async () => { await run("painting.save"); await saved(); });
+await stroke();
+await step("autosave", () => page.evaluate(() => window.__canvastDebug.paintingAutosave()));
+await stroke();
+await step("stroke while saving", async () => { const s = run("painting.save"); await stroke(); await s; await saved(); });
+await step("save as ora", () => run("painting.saveAs", { name: "bench-copy.ora" }));
+await step("save as psd", () => run("painting.saveAs", { name: "bench-copy.psd" }));
 await close();
