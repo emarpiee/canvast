@@ -50,7 +50,7 @@ export function createChannels(c: ChannelsCtx): { changed(): void; draw(): void 
     (small.width = w), (small.height = h);
     const sx = small.getContext("2d")!;
     sx.imageSmoothingQuality = "high";
-    sx.drawImage(p.comp, 0, 0, w, h);
+    sx.drawImage(p.shownComp, 0, 0, w, h);
     const px = sx.getImageData(0, 0, w, h).data;
     // (blue, green, red, alpha: where each is in RGBA)
     [2, 1, 0, 3].forEach((at, row) => {

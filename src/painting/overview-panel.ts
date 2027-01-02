@@ -70,7 +70,7 @@ export function createOverview(c: OverviewCtx): { draw(): void; changed(): void 
     // (a painting shown bigger than it is keeps its pixels sharp, as the original's pixel art preview)
     x.imageSmoothingEnabled = f.k < 1;
     x.imageSmoothingQuality = "high";
-    x.drawImage(p.comp, 0, 0, w, h);
+    x.drawImage(p.shownComp, 0, 0, w, h);
     smallOf = p;
   }
   function draw(): void {

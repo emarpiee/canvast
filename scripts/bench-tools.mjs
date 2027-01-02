@@ -126,7 +126,16 @@ try {
             await run("painting.transformOptions", { mode: c.mode });
             await wait(1500);
             // (the transform begun by a click on the painting, as a person begins it)
-            if (c.grab === "corner") at = { x: BOX.x1, y: BOX.y1 };
+            if (c.grab === "corner" && c.mode !== "mesh") {
+              // (the corner of the box the transform begins with, as it is now: an earlier case moved the layer. A click in the middle
+              // begins the transform without changing it, then its box is read)
+              const m = await screenOf((BOX.x0 + BOX.x1) / 2, (BOX.y0 + BOX.y1) / 2);
+              await page.mouse.click(m.x, m.y);
+              await wait(800);
+              const b = (await state()).transform?.bounds;
+              at = b ? { x: b.x1, y: b.y1 } : { x: BOX.x1, y: BOX.y1 };
+              if (!b) console.log("no transform begun by the click");
+            } else if (c.grab === "corner") at = { x: BOX.x1, y: BOX.y1 };
             else if (c.grab === "outside") at = { x: BOX.x1 + 120, y: BOX.y1 + 120 };
             else if (c.grab === "cage") {
               for (const q of [[BOX.x0 + 40, BOX.y0 + 40], [BOX.x1 - 40, BOX.y0 + 40], [BOX.x1 - 40, BOX.y1 - 40], [BOX.x0 + 40, BOX.y1 - 40]]) {

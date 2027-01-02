@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.615 — Move and Transform let go without a stop (2027-01-03)
+
+- **Fixed:** on a big painting of many layers the app stopped about a second when a move was let go, and two to three seconds when a Transform handle was let go or the transform was kept; the full picture is now drawn a strip at a time after it while the quick preview stays shown, as the original finishes it on its worker threads, the same pixels ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/engine.ts `drawingLater(fn)`: every `recompose` inside it is left to `pending` (box, readers), drawn by `drawBand` a square row at a time (about 12 ms a turn, `setTimeout 0`; all at once when `wide`), each band given to `onChange`. The `comp` getter draws what is left first (`drawPending`: saves, exports, the sampler, merges, every reader); `shownComp` is the picture as shown (the view, the GL upload, the channel view, overview, histogram, channels and history pictures). `leavePending()` (a new Move/Transform quick preview) leaves the rest rough for its own `settle`; `rest()` and `dispose()` finish or drop it; `startPics`/`picsGood` treat it as rough. `pendingBox` for tests (`pendingDraw` in the painting's debug state).
+- src/painting/app.ts: Move's pen-up (`layerShift` + `settle`), the Transform handle's and Liquify's let-go preview and `transformEnd` (restore + keep; not the global selection) run in `drawingLater`.
+- tests/e2e/painting.spec.ts "Instant Preview of the tools": waits for the bands, then the picture as drawn at once (`paintingStaleness` 0); the picture read at once after the move and the free transform's keep is drawn in full first.
+- scripts/bench-tools.mjs: the scale and perspective corner cases begin the transform by a click in the middle, then press the corner of its real box (an earlier case moved the layer: they pressed inside it, no transform made).
+
 ## 1.4.614 — Saving groups of filter layers without a stop (2027-01-03)
 
 - **Fixed:** saving a painting as .psd or .ora stopped the app for seconds when a group held many filter layers: the whole group was drawn in one go; its layers are now drawn one at a time, with a moment between, the same pixels ([The Painting view](MANUAL.md#the-painting-view))

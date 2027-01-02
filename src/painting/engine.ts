@@ -602,9 +602,104 @@ export class Painting {
   readonly checkpoints = new Map<string, Checkpoint[]>();
   /** The picture of every visible layer together (what is shown and saved). */
   private readonly compCanvas: Canvas;
-  /** The whole picture, as the layers make it. */
+  /** The whole picture, as the layers make it (what is still to be drawn in bands, `drawingLater`, drawn first). */
   get comp(): Canvas {
+    this.drawPending();
     return this.compCanvas;
+  }
+  /**
+   * The picture as it is shown now, for what follows it as it changes (the view, the panels' small pictures): where a kept result is
+   * still being drawn in bands (`drawingLater`) it shows the tool's preview, each band given to them (`onChange`) as it is drawn.
+   */
+  get shownComp(): Canvas {
+    return this.compCanvas;
+  }
+  /** While set (`drawingLater`): where the picture must be drawn again is left to the bands of `pending`. */
+  private deferDraw = false;
+  /** What is still to be drawn in full, a band at a time (`drawingLater`): the box, the layers that see the change (null: not known), the
+   *  rows done so far from the top. */
+  private pending: { box: Box; readers: Set<LayerMeta> | null; y: number } | null = null;
+  private pendingWait = 0;
+  /** For tests: where the picture is still to be drawn in bands (null: nowhere). */
+  get pendingBox(): Box | null {
+    const q = this.pending;
+    return q ? { ...q.box, y0: Math.max(q.box.y0, q.y) } : null;
+  }
+  /**
+   * `fn` (a tool's result kept while its preview is shown: a move let go, a transform kept) with the picture drawn again in full only
+   * after it, in bands with a moment for the app between two, as the original finishes its full-size work on its worker threads while
+   * the preview stays shown: the same pixels, as the layers are already what they now are. Whatever reads the picture (`comp`) first
+   * draws what is left at once; a new preview shown (`showSmall`) leaves it to be drawn with that one's result.
+   */
+  drawingLater<T>(fn: () => T): T {
+    const was = this.deferDraw;
+    this.deferDraw = true;
+    try {
+      return fn();
+    } finally {
+      this.deferDraw = was;
+      if (this.pending && !was && !this.pendingWait && !this.disposed) this.pendingWait = setTimeout(() => this.drawBand(), 0) as unknown as number;
+    }
+  }
+  /** A box left to the bands (grown by what the change reaches: `b`, its `readers`). */
+  private defer(b: Box, readers: ReadonlySet<LayerMeta> | null): void {
+    const q = this.pending;
+    if (!q) {
+      this.pending = { box: { ...b }, readers: readers ? new Set(readers) : null, y: b.y0 };
+      return;
+    }
+    // (what is left, with the new box, drawn from its top again)
+    const box = unite({ ...q.box, y0: Math.max(q.box.y0, q.y) }, b)!;
+    q.box = box;
+    q.y = box.y0;
+    q.readers = q.readers && readers ? new Set([...q.readers, ...readers]) : null;
+  }
+  /** One band of what is left drawn in full, the next one after a moment for the app. */
+  private drawBand(): void {
+    this.pendingWait = 0;
+    const q = this.pending;
+    if (!q || this.disposed) return;
+    const t0 = performance.now();
+    // (bands on the squares' rows, as many as fit in about a frame: the same pixels as all at once)
+    do {
+      const band = { x0: q.box.x0, y0: q.y, x1: q.box.x1, y1: Math.min(q.box.y1, (Math.floor(q.y / BLOCK) + 1) * BLOCK) };
+      // (a filter reading all of what is under it: all of it at once, as it reads past any band)
+      if (this.wide(q.readers)) band.y1 = q.box.y1;
+      this.drawComp(band, q.readers);
+      this.onChange(band);
+      q.y = band.y1;
+    } while (q.y < q.box.y1 && performance.now() - t0 < 12);
+    if (q.y < q.box.y1) return void (this.pendingWait = setTimeout(() => this.drawBand(), 0) as unknown as number);
+    this.donePending(q);
+  }
+  /** All that is left of `pending` drawn now (the picture read, the view hidden). */
+  drawPending(): void {
+    const q = this.pending;
+    if (!q) return;
+    if (this.pendingWait) clearTimeout(this.pendingWait), (this.pendingWait = 0);
+    if (q.y < q.box.y1) {
+      const rest = { ...q.box, y0: q.y };
+      this.drawComp(rest, q.readers);
+      this.onChange(rest);
+    }
+    this.donePending(q);
+  }
+  /**
+   * What is still to be drawn in bands left rough instead (`showSmall`'s): a tool's new preview shown over all of the painting, whose
+   * result, kept, draws it in full with its own (`settle`). A band drawn meanwhile showed the picture without the preview for a frame.
+   */
+  leavePending(): void {
+    const q = this.pending;
+    if (!q) return;
+    if (this.pendingWait) clearTimeout(this.pendingWait), (this.pendingWait = 0);
+    this.rough = unite(this.rough, { ...q.box, y0: Math.max(q.box.y0, q.y) });
+    this.pending = null;
+  }
+  private donePending(q: NonNullable<Painting["pending"]>): void {
+    this.pending = null;
+    const r = this.rough;
+    if (r && r.x0 >= q.box.x0 && r.y0 >= q.box.y0 && r.x1 <= q.box.x1 && r.y1 <= q.box.y1) this.rough = null;
+    if (!this.stand) this.warmUnder();
   }
   /**
    * For tests: how many pixels of the picture differ (by more than 2 in a channel) from the picture made again from the layers, and the
@@ -2261,6 +2356,8 @@ export class Painting {
     if (this.beforePics) this.keepBefore(b && !this.wide(readers) ? b : null);
     const ids = from === undefined ? [] : typeof from === "string" ? [from] : from;
     this.drawn = { box: b && !this.wide(readers) ? { ...b } : null, readers: readers ? readers.size : -1, changed: ids.length, names: ids.slice(0, 8).map((id) => this.find(id)?.node.name ?? id) };
+    // (a tool's result kept while its preview shows: drawn in bands after it, the preview shown meanwhile)
+    if (this.deferDraw && !this.unready) return this.defer(b ?? { x0: 0, y0: 0, x1: this.width, y1: this.height }, b ? readers : null);
     this.drawComp(b, readers);
     this.onChange(b);
     if (!this.stand) this.warmUnder();
@@ -2274,13 +2371,13 @@ export class Painting {
   /** The pieces a stroke about to be painted changes kept from now on; not while the picture is rough somewhere. */
   startPics(): void {
     this.dropBefore();
-    if (this.rough) return;
+    if (this.rough || this.pending) return;
     this.beforePics = new Map();
     this.picsEpoch = this.epoch;
   }
   /** Whether pieces kept in `epoch` are still the picture: the same look, nothing shown in place of a layer, nothing rough. */
   private picsGood(epoch: number): boolean {
-    return epoch === this.epoch && !this.stand && !this.rough;
+    return epoch === this.epoch && !this.stand && !this.rough && !this.pending;
   }
   /** How many undos and redos put a step's picture back (for tests). */
   picsUsed = 0;
@@ -3432,6 +3529,7 @@ export class Painting {
    */
   rest(): void {
     if (this.stand) return;
+    this.drawPending();
     for (const id of this.canvases.byUse()) if (!this.dirty.has(id) && this.find(id)?.node.tiles) this.canvases.cool(id);
     for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
     this.under = null;
@@ -3447,6 +3545,8 @@ export class Painting {
   }
   dispose(): void {
     this.disposed = true;
+    if (this.pendingWait) clearTimeout(this.pendingWait), (this.pendingWait = 0);
+    this.pending = null;
     this.dropBefore();
     clearTimeout(this.poolWait);
     clearTimeout(this.scratchWait);

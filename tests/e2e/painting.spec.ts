@@ -5326,7 +5326,13 @@ test.describe("the Painting view", () => {
     const k = await p.evaluate(() => 2 ** -Math.min(4, Math.floor(Math.log2(1 / (0.25 * (window.devicePixelRatio || 1))))));
     const read = async (): Promise<{ toolPreviews: number; previewScale: number; previewReady: boolean }> => (await state(p)) as unknown as { toolPreviews: number; previewScale: number; previewReady: boolean };
     const sig = (): Promise<string> => p.evaluate((id) => { const d = window.__canvastDebug, out: number[] = []; for (let y = 4; y < 600; y += 12) for (let x = 4; x < 800; x += 12) out.push(...(d.paintingPixel(x, y, id) ?? [])); return out.join(","); }, layer);
-    const exact = async (what: string): Promise<void> => expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), `${what}: the picture in full, nothing of the preview left`).toEqual({ pixels: 0, box: null });
+    // (a kept result is drawn in full in bands after it, the preview shown meanwhile: done by itself, then the same as all drawn at once)
+    const exact = async (what: string): Promise<void> => {
+      await expect.poll(async () => ((await state(p)) as { pendingDraw?: unknown }).pendingDraw ?? null, { message: `${what}: drawn in full by itself` }).toBeNull();
+      expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), `${what}: the picture in full, nothing of the preview left`).toEqual({ pixels: 0, box: null });
+    };
+    /** The picture read at once after a tool let go (as a save or the colour sampler reads it): what is left of the bands drawn first. */
+    const readAtOnce = (what: string): Promise<void> => p.evaluate(() => { const d = window.__canvastDebug; d.paintingPixel(1, 1); return d.paintingStaleness(); }).then((s) => expect(s, `${what}: read at once, drawn in full first`).toEqual({ pixels: 0, box: null }));
     /** The small copy made ready, the pointer over the painting (the app free). */
     const copyReady = async (): Promise<void> => {
       for (const x of [380, 400, 420]) await p.mouse.move((await screenOf(p, x, 280)).x, (await screenOf(p, x, 280)).y);
@@ -5350,6 +5356,7 @@ test.describe("the Painting view", () => {
       await command(p, "painting.instantPreview", { on });
       if (on) await copyReady();
       const shown = await drag([400, 280], [460, 320]);
+      await readAtOnce(`the move, Instant Preview ${on ? "on" : "off"}`);
       if (on) expect(shown, "the move shown from the small copy").toBeGreaterThan(0);
       else expect(shown, "Instant Preview off: the move in full").toBe(0);
       await exact(`the move, Instant Preview ${on ? "on" : "off"}`);
@@ -5371,6 +5378,7 @@ test.describe("the Painting view", () => {
       expect(await drag([...from], [...to]), `${mode}: shown from the small copy`).toBeGreaterThan(0);
       await exact(`${mode}, let go`);
       await command(p, "painting.transformApply");
+      if (mode === "free") await readAtOnce("free, kept");
       await exact(`${mode}, kept`);
       await command(p, "painting.undo");
     }

@@ -2102,7 +2102,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const p = painting;
       if (!p) return null;
       const k = Math.min(32 / p.width, 32 / p.height), c = makeCanvas(Math.max(1, Math.round(p.width * k)), Math.max(1, Math.round(p.height * k)));
-      ctxOf(c).drawImage(p.comp, 0, 0, c.width, c.height);
+      // (as shown: a kept result still drawn in bands shows its preview, the same at this size)
+      ctxOf(c).drawImage(p.shownComp, 0, 0, c.width, c.height);
       return c;
     },
   });
@@ -2224,7 +2225,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const channelPicOf = (p: Painting): Canvas => {
     const f = channelsOf(p), key = f.join();
     if (channelPic?.of === p && channelPic.key === key) return channelPic.pic;
-    const pic = makeCanvas(p.width, p.height), x = ctxOf(pic), img = ctxOf(p.comp).getImageData(0, 0, p.width, p.height);
+    const pic = makeCanvas(p.width, p.height), x = ctxOf(pic), img = ctxOf(p.shownComp).getImageData(0, 0, p.width, p.height);
     showChannels(img.data, f);
     x.putImageData(img, 0, 0);
     channelPic = { of: p, key, pic };
@@ -3868,8 +3869,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // putting every layer together at every frame made painting lag with each layer added)
       // (only what changed is sent to the graphics card; the frame is drawn there whole, at the screen's size)
       if (glOf !== p) glDirty = "all";
-      if (glDirty === "all") gl.setAll(p.comp);
-      else if (glDirty) gl.setBox(p.comp, glDirty);
+      if (glDirty === "all") gl.setAll(p.shownComp);
+      else if (glDirty) gl.setBox(p.shownComp, glDirty);
       glDirty = null;
       glOf = p;
       gl.draw(toDevice, surface.width, surface.height, pose.zoom, !!live);
@@ -3906,7 +3907,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       sx.strokeStyle = "rgba(0,0,0,.35)";
       sx.strokeRect(-0.5 / pose.zoom, -0.5 / pose.zoom, p.width + 1 / pose.zoom, p.height + 1 / pose.zoom);
     }
-    const pic = channelsOf(p) === ALL_CHANNELS ? p.comp : channelPicOf(p);
+    const pic = channelsOf(p) === ALL_CHANNELS ? p.shownComp : channelPicOf(p);
     if (wrap.on) {
       const inv = m.inverse(), r = stage.getBoundingClientRect(), c = [[0, 0], [r.width, 0], [0, r.height], [r.width, r.height]].map(([x, y]) => inv.transformPoint(new DOMPoint(x, y)));
       for (const [dx, dy] of wrapTiles({ x0: Math.min(...c.map((q) => q.x)), y0: Math.min(...c.map((q) => q.y)), x1: Math.max(...c.map((q) => q.x)), y1: Math.max(...c.map((q) => q.y)) }, p.width, p.height, wrap.dir)) {
@@ -3920,7 +3921,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       drawChecks(p);
       // (zoomed out: the smaller copy nearest the view's size, a half to a whole of it, drawn shrunk the rest of the way)
       const k = pose.zoom < 1 ? Math.max(0, Math.floor(Math.log2(1 / pose.zoom))) : 0;
-      if (k > 0 && pic === p.comp) sx.drawImage(mipOf(pic, k), 0, 0, pic.width / 2 ** k, pic.height / 2 ** k, 0, 0, pic.width, pic.height);
+      if (k > 0 && pic === p.shownComp) sx.drawImage(mipOf(pic, k), 0, 0, pic.width / 2 ** k, pic.height / 2 ** k, 0, 0, pic.width, pic.height);
       else sx.drawImage(pic, 0, 0);
     }
     sx.restore();
@@ -5949,6 +5950,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       c.hold(t.root, s.copies.keys());
       for (const [id, copy] of s.copies) ops.transformPixels(c.canvases.get(id)!, s.sel, mk, copy, t.outside?.get(id) ?? null);
       c.recompose({ x0: 0, y0: 0, x1: c.width, y1: c.height }, false);
+      p.leavePending();
       s.rough = !!p.showSmall(c.comp, { x0: 0, y0: 0, x1: p.width, y1: p.height }, s.k) || s.rough;
       toolShown++;
       redraw();
@@ -6040,9 +6042,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function transformEnd(): Done {
     const t = tf;
     if (!t) return ok;
-    transformRestore();
-    tf = null;
-    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : t.mask ? ops.setLayer(painting!, t.mask.id, { transform: maskMoveOf(t) }) : ops.transformLayer(painting!, t.root, tfMap(t)); // (t.root: the selection's id too)
+    // (the layers put back and the transform kept with the picture drawn in full in bands after: it shows the result already, in full or
+    // from the small copy, as the original keeps it while its worker threads finish)
+    const keep = (): Done => {
+      transformRestore();
+      tf = null;
+      return t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : t.mask ? ops.setLayer(painting!, t.mask.id, { transform: maskMoveOf(t) }) : ops.transformLayer(painting!, t.root, tfMap(t)); // (t.root: the selection's id too)
+    };
+    const r = painting && !t.selEdit && (t.paste || tfChanged(t)) ? painting.drawingLater(keep) : keep();
     if (r.ok && (t.paste || tfChanged(t))) changed();
     redraw();
     return r;
@@ -7041,6 +7048,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (cn) cn.cloneAt = { x: (at.x + dx) * s.k, y: (at.y + dy) * s.k };
       }
       c.recompose({ x0: 0, y0: 0, x1: c.width, y1: c.height }, false);
+      p.leavePending();
       s.shown = !!p.showSmall(c.comp, { x0: 0, y0: 0, x1: p.width, y1: p.height }, s.k) || s.shown;
       toolShown++;
       return redraw();
@@ -7068,8 +7076,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (shown from the small copy: the copy as it was, the painting's layers never changed; the move kept in full, then drawn in full
       // wherever the preview still shows)
       smallMoveBack(m);
-      if (m.dx || m.dy) host.runCommand("layerShift", { dx: m.dx, dy: m.dy });
-      if (m.small.shown) p.settle();
+      // (drawn in full in bands after, the preview shown meanwhile, as the original finishes it on its worker threads: no stop as the pen lifts)
+      p.drawingLater(() => {
+        if (m.dx || m.dy) host.runCommand("layerShift", { dx: m.dx, dy: m.dy });
+        if (m.small!.shown) p.settle();
+      });
       return;
     }
     // (the layers as they were, then the move as one change)
@@ -7356,7 +7367,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tf?.ldrag) {
       if (tf.ldrag.resize) keep();
-      else (liquifyTo(e, at(e), true), transformPreview());
+      else (liquifyTo(e, at(e), true), painting ? painting.drawingLater(() => transformPreview()) : transformPreview());
       tf.ldrag = null;
       return redrawOver();
     }
@@ -7366,8 +7377,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       tf.drag = null;
       tf.pdrag = null;
       tf.wdrag = null;
-      // (the handle let go: the picture in full, as it rests)
-      if (tf.small?.rough || tfSoon) transformPreview();
+      // (the handle let go: the picture in full, as it rests, drawn in bands after, the preview shown meanwhile)
+      if (tf.small?.rough || tfSoon) painting ? painting.drawingLater(() => transformPreview()) : transformPreview();
       placeCursor();
       return redrawOver();
     }
@@ -12282,6 +12293,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         strokes: p?.strokes ?? 0,
         previews: previewsMade,
         toolPreviews: toolShown,
+        pendingDraw: p?.pendingBox ?? null,
         previewCopies: copiesMade,
         previewLate,
         previewScale: pv?.k ?? 0,

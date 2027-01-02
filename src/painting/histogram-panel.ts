@@ -51,7 +51,7 @@ export function createHistogram(c: HistogramCtx): { changed(): void; draw(): voi
   const pic = c.el.querySelector<HTMLCanvasElement>("[data-histogram]")!;
   let bins: Bins | null = null, of: Painting | null = null, timer = 0;
   const count = (p: Painting): void => {
-    const x = ctxOf(p.comp);
+    const x = ctxOf(p.shownComp);
     bins = histogramBands(p.width, p.height, (y0, rows) => x.getImageData(0, y0, p.width, rows).data);
     of = p;
   };
