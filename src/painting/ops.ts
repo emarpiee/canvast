@@ -820,7 +820,8 @@ export function clear(p: Painting, id: string): Done {
       x.drawImage(p.selection, 0, 0);
       x.globalCompositeOperation = "source-over";
     } else x.clearRect(0, 0, p.width, p.height);
-    p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    // (only where it held pixels: the rest stays as empty as it was)
+    p.touchedHeld(id);
   });
   return { ok: true };
 }

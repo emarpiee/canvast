@@ -1053,6 +1053,18 @@ export class Painting {
     for (const k of tilesIn(box.x0, box.y0, box.x1, box.y1, this.width, this.height)) set.add(k);
     this.dirty.set(id, set);
   }
+  /**
+   * `touched` for a change that only takes pixels away (Clear): only the layer's squares holding pixels count, as an empty one stays empty.
+   * A Clear of a layer holding a part of a big painting kept and drew all of the painting again (every filter layer over it too).
+   */
+  touchedHeld(id: string): void {
+    const n = this.find(id)?.node;
+    if (!n?.tiles) return this.touched(id, { x0: 0, y0: 0, x1: this.width, y1: this.height });
+    this.bump(id);
+    const set = this.dirty.get(id) ?? new Set<string>();
+    for (const k of n.tiles.keys()) set.add(k);
+    this.dirty.set(id, set);
+  }
 
   /** The layer's touched squares kept as new versions in its tile map. */
   private commitTiles(n: LayerMeta): void {

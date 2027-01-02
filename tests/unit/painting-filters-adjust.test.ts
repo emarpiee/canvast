@@ -110,6 +110,8 @@ describe("the per-pixel filters, against the original's maths", () => {
     const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     // (random colours, then the greys, black, white and the pure colours where the models branch)
     const px = [...Array.from({ length: 600 }, () => [0, 0, 0].map(() => Math.floor(rnd() * 256)).concat(255)), ...[0, 1, 127, 128, 254, 255].map((g) => [g, g, g, 200]), [255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 9]];
+    // (the same colours again, at other alphas, as a painting repeats them: Colour Balance keeps the colours it worked out)
+    px.push(...px.slice(0, 300).map((c, i) => [c[0]!, c[1]!, c[2]!, (i * 37) % 256]));
     const both = (id: string, v: FilterValues): void => {
       native.on = false;
       const js = run(id, px, v);

@@ -4,6 +4,9 @@
 
 static mut PX: Vec<u8> = Vec::new();
 static mut PAR: [f64; 24] = [0.0; 24];
+/// Colour Balance's colours already worked out in one run: a colour (RGB, plus one: 0 is none) and its result, by a hash of it.
+static mut BAL_KEYS: [u32; 65536] = [0; 65536];
+static mut BAL_VALS: [u32; 65536] = [0; 65536];
 
 /// Room for `n` pixels (changed in place); their address. The settings and `T3` go in `adjust_params`.
 #[no_mangle]
@@ -246,7 +249,22 @@ pub extern "C" fn color_balance(n: u32) -> u32 {
     if px.len() < n * 4 { return 0; }
     let keep = p[9] != 0.0;
     let mut m = M { t: [p[21], p[22], p[23]] };
+    // (a colour worked out once: a painting repeats its colours a lot, and each pixel's result is its colour's alone, as every pixel sets
+    // the colour result in full first; the last pixel is always worked out, so the result carried out is the same)
+    let keys = unsafe { &mut *core::ptr::addr_of_mut!(BAL_KEYS) };
+    let vals = unsafe { &mut *core::ptr::addr_of_mut!(BAL_VALS) };
+    keys.fill(0);
     for i in (0..n * 4).step_by(4) {
+        let key = (((px[i] as u32) << 16) | ((px[i + 1] as u32) << 8) | px[i + 2] as u32) + 1;
+        let slot = ((key ^ (key >> 11)) & 0xffff) as usize;
+        let last = i + 4 == n * 4;
+        if keys[slot] == key && !last {
+            let c = vals[slot];
+            px[i] = (c >> 16) as u8;
+            px[i + 1] = (c >> 8) as u8;
+            px[i + 2] = c as u8;
+            continue;
+        }
         let (r, g, b) = (u8f(px[i]), u8f(px[i + 1]), u8f(px[i + 2]));
         m.rgb_to_hsl(r, g, b);
         let l = f(m.t[2]);
@@ -262,6 +280,8 @@ pub extern "C" fn color_balance(n: u32) -> u32 {
         px[i] = f2u8(rr);
         px[i + 1] = f2u8(gg);
         px[i + 2] = f2u8(bb);
+        keys[slot] = key;
+        vals[slot] = ((px[i] as u32) << 16) | ((px[i + 1] as u32) << 8) | px[i + 2] as u32;
     }
     p[21] = m.t[0];
     p[22] = m.t[1];

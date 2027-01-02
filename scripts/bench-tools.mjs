@@ -1,7 +1,8 @@
 // The painting tools other than brushes, dragged with real input at hand speed on an A4 painting at 300 dpi of many mixed layers (paint
 // layers normal, multiply, faded, inherit alpha (clipped), hidden, in a group; filter layers; a fill layer; a vector layer; layers with a
 // filter mask and a transparency mask): the Move tool (a layer, a selection), the Transform tool in each of its six modes, the Filter
-// window changing a value (a colour filter and a blur), and a stroke on a layer under filter masks. Prints, for each case, the frames
+// window changing a value (a colour filter and a blur), a stroke on a layer under filter masks, and undo, redo and Clear under a filter
+// layer of each kind (or a filter mask, a masked one, one in a group). Prints, for each case, the frames
 // while dragging (median, p95, worst, over 100 ms), the time from the pen-up (or OK) until the result is kept, and the steps' times.
 // Run from the repo root: node scripts/bench-tools.mjs [desktop | canvast-x.AppImage]; CASES: a regular expression of the cases to run.
 import { writeFileSync } from "node:fs";
@@ -25,6 +26,17 @@ const CASES = [
   { name: "filter window: hsv adjustment", filter: "hsvadjustment" },
   { name: "filter window: gaussian blur", filter: "gaussian blur" },
   { name: "stroke under filter masks, 300 px", stroke: 300 },
+  // (undo, redo and Clear on the worked layer with a filter layer of each kind over it, each one measured on its own against the
+  // painting's own layers alone: "none")
+  ...[
+    ["none", null], ["levels", { id: "levels", values: { inBlack: 20, gamma: 1.3, inWhite: 235 } }], ["invert", { id: "invert", values: {} }],
+    ["desaturate", { id: "desaturate", values: { type: "1" } }], ["hsv adjustment", { id: "hsvadjustment", values: { h: 30, s: 10 } }],
+    ["colour balance", { id: "colorbalance", values: { cyan_red_midtones: 30, yellow_blue_shadows: -20 } }],
+    ["gaussian blur", { id: "gaussian blur", values: { horizRadius: 8, vertRadius: 8 } }], ["auto contrast", { id: "autocontrast", values: {} }],
+  ].map(([n, f]) => ({ name: `undo over: ${n}`, over: f })),
+  { name: "undo over: levels, masked", over: { id: "levels", values: { inBlack: 20, gamma: 1.3, inWhite: 235 } }, masked: true },
+  { name: "undo over: levels filter mask", over: { id: "levels", values: { inBlack: 20, gamma: 1.3, inWhite: 235 } }, fmask: true },
+  { name: "undo over: levels, in a group", over: { id: "levels", values: { inBlack: 20, gamma: 1.3, inWhite: 235 } }, group: true },
 ];
 const { page, close } = await openApp(process.argv[2]);
 const run = async (id, options = {}) => {
@@ -39,7 +51,7 @@ const stopFrames = async () => {
   const g = f.slice(1).map((t, i) => t - f[i]).sort((a, b) => a - b), q = (p) => Math.round(g[Math.min(g.length - 1, Math.floor(p * g.length))] ?? 0);
   return { frames: g.length, median: q(0.5), p95: q(0.95), worst: Math.round(g.at(-1) ?? 0), over100: g.filter((x) => x > 100).length };
 };
-let worked = null;
+let worked = null, inGroup = null;
 try {
   await run("go.painting");
   await page.getByTestId("painting-view").waitFor({ timeout: 60000 });
@@ -63,6 +75,7 @@ try {
     await run("painting.select", { shape: { kind: k % 3 ? "rect" : "ellipse", x, y, w: Math.round(W * 0.5), h: Math.round(H * 0.5) } });
     await run("painting.fill");
     await run("painting.selectNone");
+    if (!inGroup && k > Math.floor(LAYERS * 0.7)) inGroup = (await state()).active;
     const kind = k % 8;
     if (kind === 1) await run("painting.layerSet", { blend: "multiply", opacity: 0.8 });
     else if (kind === 2) await run("painting.layerSet", { inherit: true });
@@ -179,6 +192,54 @@ try {
           await kept();
           await frames2();
           extra = { steps, keepMs: Date.now() - k0 };
+        } else if ("over" in c) {
+          // (a filter layer of the kind over the layer painted (or a layer over it with a filter mask), a 1000 px stroke on it, then each
+          // of undo, redo, Clear and its undo and redo timed until two frames are shown after it)
+          const base = c.group ? inGroup : worked;
+          await run("painting.layerPick", { layer: base });
+          let added = null;
+          if (c.fmask) {
+            await run("painting.layerNew");
+            await run("painting.select", { shape: { kind: "rect", x: 0, y: 0, w: W, h: H } });
+            await run("painting.fill", { colour: "#80a0c0", opacity: true });
+            await run("painting.selectNone");
+            await run("painting.layerSet", { opacity: 0.5 });
+            await run("painting.maskNew", { mask: "filter", filter: c.over });
+            added = (await state()).active;
+          } else if (c.over) {
+            await run("painting.layerKind", { kind: "filter", filter: c.over });
+            added = (await state()).active;
+            if (c.masked) await run("painting.maskNew", { mask: "transparency" });
+          }
+          await run("painting.layerPick", { layer: base });
+          await run("painting.tool", { tool: "brush" });
+          await run("painting.brush", { id: "round-soft" });
+          await run("painting.size", { px: 1000 });
+          await wait(2000);
+          const cx = box.x + box.width / 2, cy = box.y + box.height / 2, s1 = (await state()).strokes;
+          await page.mouse.move(cx - 150, cy);
+          await page.mouse.down();
+          for (let k = 0; k <= 60; k++) { await page.mouse.move(cx - 150 + k * 5, cy + 30 * Math.sin(k / 6)); await wait(8); }
+          await page.mouse.up();
+          await page.waitForFunction((n) => window.__canvastDebug.painting().strokes > n, s1, { timeout: 120000 });
+          await wait(3000);
+          if (cdp) (await cdp.send("Profiler.enable"), await cdp.send("Profiler.start"));
+          await startFrames();
+          const steps = [], drawn = [];
+          for (const [id, o] of [["painting.undo"], ["painting.redo"], ["painting.clear", { layer: base }], ["painting.undo"], ["painting.redo"], ["painting.undo"]]) {
+            const t0 = Date.now();
+            await run(id, o ?? {});
+            await frames2();
+            steps.push(Date.now() - t0);
+            const d = (await state()).under?.drawn;
+            drawn.push(d ? `${d.box ? `${d.box.x1 - d.box.x0}x${d.box.y1 - d.box.y0}` : "all"}/${d.readers}` : "");
+            await wait(1000);
+          }
+          extra = { steps, drawn, layers: (await state()).layers?.length };
+          // (the painting as it was: the stroke taken back, the layer added deleted)
+          await run("painting.undo").catch(() => {});
+          if (added) await run("painting.layerDelete", { layer: added }).catch(() => {});
+          u0 = (await state()).undo;
         } else if (c.stroke) {
           // (painted on the layer with a filter mask, the one under the group)
           const st = await state(), masked = st.layers.find((l) => (l.masks ?? []).some((m) => m.mask === "filter" || m.kind === "filter"));

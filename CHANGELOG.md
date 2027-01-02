@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.613 — Clear and Colour Balance work less (2027-01-03)
+
+- **Fixed:** Clear on a layer holding a part of a big painting kept and drew all of the painting again, with every filter layer over it; it now works only where the layer held pixels ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** a Colour Balance layer or mask worked out every pixel's colour on its own; each colour is now worked out once per drawing, the same pixels, so undo, redo and Clear under one wait less ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- engine.ts `touchedHeld(id)`: the layer's held squares only (ops.ts `clear`); adjust.rs `color_balance`: a 65536-slot colour cache per run (`BAL_KEYS`/`BAL_VALS`), the last pixel always worked out so the carried colour result is the same; dab.wasm rebuilt. Unit test: the native-vs-JavaScript check repeats its colours.
+- scripts/bench-tools.mjs: cases `undo over: <kind>` (a filter layer of each kind, masked, a filter mask, in a group; undo, redo, Clear and its undo and redo), and the Bench tools workflow prints each case's profile. Baseline run 53329800405 (1.4.610).
+
 ## 1.4.612 — Saving reads the file less (2027-01-03)
 
 - **Fixed:** saving a big painting read every layer's packed bytes again to work out the file's checksums; the helpers that pack the layers now work them out as they pack, and the autosave copy and the backup no longer read the whole saved file twice over ([The Painting view](MANUAL.md#the-painting-view))
