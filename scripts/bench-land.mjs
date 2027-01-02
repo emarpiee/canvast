@@ -15,6 +15,8 @@ const SIZES = (process.env.SIZES ?? "300,600,1000").split(",").map(Number);
 const ZOOMS = (process.env.ZOOMS ?? "fit,50").split(",");
 const PREVIEWS = (process.env.PREVIEWS ?? "on,off").split(",");
 const LIMIT = Number(process.env.LIMIT ?? 240000);
+// (HAND=mouse: Playwright's mouse, which waits for the page at each move; else a pen's moves sent in the page by the clock)
+const HAND = process.env.HAND ?? "pen", STROKE_MS = Number(process.env.STROKE_MS ?? 800);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const { page, close } = await openApp(process.argv[2]);
 const run = async (id, options = {}) => {
@@ -84,15 +86,34 @@ try {
           const ups = [], t0 = Date.now();
           for (let s = 0; s < 3; s++) {
             const cx = box.x + box.width / 2, cy = box.y + box.height * (0.3 + 0.2 * s), r = Math.min(box.width, box.height) * 0.25;
-            await page.mouse.move(cx - r, cy);
-            await page.mouse.down();
-            for (let i = 1; i <= 120; i++) {
-              const t = i / 120;
-              await page.mouse.move(cx - r + 2 * r * t, cy + r * 0.4 * Math.sin(t * Math.PI * (2 + s)));
-              await wait(8);
+            if (HAND === "mouse") {
+              // (Playwright's mouse: each move waits for the page to take it, so a busy page slows the hand down with it)
+              await page.mouse.move(cx - r, cy);
+              await page.mouse.down();
+              for (let i = 1; i <= 120; i++) {
+                const t = i / 120;
+                await page.mouse.move(cx - r + 2 * r * t, cy + r * 0.4 * Math.sin(t * Math.PI * (2 + s)));
+                await wait(8);
+              }
+              await page.mouse.up();
+              ups.push(Date.now());
+            } else {
+              // (a hand that never waits for the page, as a pen's: a move every 4 ms where the pen is by the clock, the stroke STROKE_MS long
+              // whatever the page does; a busy page gets fewer moves, further apart, over the same way)
+              ups.push(await page.evaluate(([cx, cy, r, s, ms]) => new Promise((done) => {
+                const at = (t) => [cx - r + 2 * r * t, cy + r * 0.4 * Math.sin(t * Math.PI * (2 + s))];
+                const send = (type, [x, y], pressure) => (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: "pen", isPrimary: true, clientX: x, clientY: y, pressure, buttons: type === "pointerup" ? 0 : 1, button: type === "pointermove" ? -1 : 0 }));
+                const t0 = performance.now();
+                send("pointerdown", at(0), 0.8);
+                const tick = () => {
+                  const t = Math.min(1, (performance.now() - t0) / ms);
+                  if (t >= 1) return (send("pointerup", at(1), 0), done(Date.now()));
+                  send("pointermove", at(t), 0.5 + 0.5 * Math.abs(Math.sin(t * 5)));
+                  setTimeout(tick, 4);
+                };
+                setTimeout(tick, 4);
+              }), [cx, cy, r, s, STROKE_MS]));
             }
-            await page.mouse.up();
-            ups.push(Date.now());
             await wait(300);
           }
           const drawMs = Date.now() - t0;
@@ -107,7 +128,7 @@ try {
             if (land.length < 3) await wait(100);
           }
           if (cdp) writeFileSync(`land-${LABEL}-${brush.replace(/^file:/, "").replace(/[^A-Za-z0-9_.-]+/g, "_")}-${size}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
-          const r = { v: LABEL, preview, zoom: percent, brush, size, drawMs, land, worstLand: land.length === 3 ? Math.max(...land) : `over ${LIMIT}`, dropped: gaps.filter((g) => g > 33).length, previews: (await state()).previews };
+          const r = { v: LABEL, hand: HAND, preview, zoom: percent, brush, size, drawMs, land, worstLand: land.length === 3 ? Math.max(...land) : `over ${LIMIT}`, dropped: gaps.filter((g) => g > 33).length, previews: (await state()).previews };
           console.log("RESULT " + JSON.stringify(r));
           // (the three strokes taken back, the painting as it was for the next case)
           for (let i = 0; i < 3; i++) await run("painting.undo").catch(() => {});
