@@ -10,7 +10,7 @@ import { levelsBins, mountLevels, mountThreshold } from "./levels-widget";
 import type { Painting } from "./engine";
 import { curveText, curveValue, parseCurve } from "./filter-adjust";
 import type { FilterValue, FilterWidget } from "./filter-kit";
-import { FILTERS, FILTER_GROUPS, type FilterRun, asks, defaultValues, filterDef, filterBox, previewSheet } from "./filters";
+import { FILTERS, FILTER_GROUPS, type FilterRun, asks, defaultValues, filterDef, filterBox, previewSheet, smallRun } from "./filters";
 import type { PaintingAction } from "./actions";
 import type { PaintMenuRow } from "./layers-panel";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
@@ -390,6 +390,9 @@ export interface FilterWindowCtx extends FilterFieldsCtx {
   /** The list of filters shown, and the preview on (kept for next time). */
   listShown(): boolean;
   previewOn(): boolean;
+  /** The painting's small copy a filter's preview is shown from while its settings change (the original's Instant Preview), and its
+   *  scale; null: none for this filter or view (or not ready: `again` is called once it is). */
+  quick(filter: string, again: () => void): { copy: Painting; k: number } | null;
   keep(what: "filterList" | "filterPreview", on: boolean): void;
   /** The app's own dialog, with this markup (its title an `<h2>` with the id `titleId`), shown without holding the rest of the window: the
    *  painting stays in view and can be moved while it is open, as the original's filter window. Gone from the page once closed. */
@@ -416,6 +419,9 @@ export function filterMenuRows(last: FilterRun | null): PaintMenuRow[] {
   ];
 }
 
+/** How long the settings rest before the preview on the small copy is drawn in full. */
+const FULL_AFTER_MS = 350;
+
 /** The groups of the list that are folded (for this session). */
 const shut = new Set<string>();
 
@@ -430,8 +436,10 @@ export function openFilterWindow(ctx: FilterWindowCtx, start: FilterRun, on?: st
   document.querySelector<HTMLDialogElement>("dialog.pt-filter-dlg")?.close();
   const layer = on ?? p.active;
   let run: FilterRun = { filter: start.filter, values: { ...defaultValues(start.filter), ...start.values } };
-  let sheet: ReturnType<typeof previewSheet> = null;
-  let frame = 0;
+  let sheet: ReturnType<typeof previewSheet> = null, small: ReturnType<typeof previewSheet> = null;
+  let frame = 0, fullSoon = 0;
+  /** The painting shows the small copy's preview somewhere (drawn in full again once the settings rest). */
+  let rough = false;
   const title = (): string => `Filter: ${FILTERS[run.filter]!.name}`;
   const dlg = ctx.dialog({
     className: "confirm list-dialog pt-filter-dlg",
@@ -470,27 +478,51 @@ export function openFilterWindow(ctx: FilterWindowCtx, start: FilterRun, on?: st
     q<HTMLInputElement>("[data-f-preview]").checked = ctx.previewOn();
     fields.build();
   };
-  /** The painting shows the layer filtered (once a frame), or as it is. */
+  /** The painting shows the layer filtered in full, or as it is; none of the small copy's preview left. */
+  const full = (): void => {
+    clearTimeout(fullSoon);
+    if (ctx.painting() !== p || !dlg.isConnected) return;
+    if (ctx.previewOn() && p.find(layer)?.node.kind === "paint") {
+      sheet = previewSheet(p, layer, run, sheet);
+      p.standIn(sheet ? { id: layer, canvas: sheet } : null);
+    } else p.standIn(null);
+    p.recompose(filterBox(p));
+    if (rough) (p.settle(), (rough = false));
+  };
+  /**
+   * The painting shows the layer filtered (once a frame), or as it is. As the original's: while the settings change, a filter that allows
+   * it is run on the painting's small copy at the view's level and shown from there at once; in full once they rest a moment.
+   */
   const preview = (): void => {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       const now = ctx.painting();
       if (now !== p || !dlg.isConnected) return;
-      if (ctx.previewOn() && p.find(layer)?.node.kind === "paint") {
-        sheet = previewSheet(p, layer, run, sheet);
-        p.standIn(sheet ? { id: layer, canvas: sheet } : null);
-      } else p.standIn(null);
-      p.recompose(filterBox(p));
+      const q = ctx.previewOn() && p.find(layer)?.node.kind === "paint" ? ctx.quick(run.filter, preview) : null, sr = q && smallRun(run, q.k);
+      if (!q || !sr) return full();
+      const c = q.copy, cb = filterBox(c);
+      small = previewSheet(c, layer, sr, small);
+      c.standIn(small ? { id: layer, canvas: small } : null);
+      c.recompose(cb);
+      p.showSmall(c.comp, filterBox(p), q.k);
+      // (the copy as the painting is again: it is the brushes' preview copy too)
+      c.standIn(null);
+      c.recompose(cb);
+      rough = true;
+      clearTimeout(fullSoon);
+      fullSoon = window.setTimeout(full, FULL_AFTER_MS);
     });
   };
   const close = (): void => {
     cancelAnimationFrame(frame);
+    clearTimeout(fullSoon);
     frame = 0;
     if (dlg.open) dlg.close();
     if (ctx.painting() === p) {
       p.standIn(null);
       p.recompose(filterBox(p));
+      if (rough) (p.settle(), (rough = false));
     }
   };
   render();
@@ -551,8 +583,10 @@ export function openFilterWindow(ctx: FilterWindowCtx, start: FilterRun, on?: st
   dlg.addEventListener("close", () => {
     if (ctx.painting() === p) {
       cancelAnimationFrame(frame);
+      clearTimeout(fullSoon);
       p.standIn(null);
       p.recompose(filterBox(p));
+      if (rough) (p.settle(), (rough = false));
     }
   });
   q<HTMLElement>("[data-f-ok]").focus();

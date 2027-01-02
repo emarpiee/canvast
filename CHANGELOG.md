@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.605 — Quick previews for Move, Transform and filters (2027-01-03)
+
+- **Added:** the Move tool, every Transform tool mode (Free, Perspective, Warp, Cage, Liquify, Mesh) and the Filter window's preview show the painting from the big brushes' small copy while you drag or change a setting, as Krita's Instant Preview (at the view's zoom; none at 100 % or closer; the Transform tool always, at least half size past 2000 px), then in full once you let go: the same pixels as with no preview. ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** the colour sampler near a painting's edge, with a radius over one pixel, read the whole painting at each pick: it reads only the square round the point. ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/app.ts: `toolScale` (the original's level of detail per tool: `scaleToLod` of the view, the Transform tool's `calculatePreferredLevelOfDetail`), `toolCopy` (the brushes' small copy `pv`, shared, its selection made the painting's), `smallMove` / `drawMoved` (Move), `tfSmall` / `tfSmallBack` (Transform), the filter window's `quick`; `toolPreviews` in the debug state.
+- src/painting/engine.ts: `settle()` draws again what of a small copy's preview the last drawing did not reach; `sampleAt` reads a wrapped square, not the whole painting. src/painting/ops.ts: `smallMatrix` (a matrix, perspective, bend or mesh made as small). src/painting/filters.ts: `smallRun`; `FilterDef.lod` marks the filters Krita previews at a level of detail (`setSupportsLevelOfDetail`) and their sizes in px.
+- scripts/bench-tools.mjs and the Bench tools workflow (kind `tools`): Move, the six Transform modes, the Filter window and a stroke under filter masks on an A4 painting of 32 mixed layers; tests/e2e/painting.spec.ts: one test for the tools' previews and their final pixels.
+
 ## 1.4.604 — Saving a big painting is faster, with a notice (2027-01-03)
 
 - **Fixed:** saving a big painting as `.kra`, and its autosave copy, packed every layer again on one core, with the painting slow meanwhile: the layers are now packed on the computer's other cores, and a layer or mask that did not change since the last save is taken as that save packed it. ([The Painting view](MANUAL.md#the-painting-view))

@@ -2565,6 +2565,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     run: (a, o) => host.runCommand(a, o),
     listShown: () => prefs.filterList,
     previewOn: () => prefs.filterPreview,
+    quick: (filter, again) => {
+      const k = toolScale("filter"), c = FILTERS[filter]?.lod ? toolCopy(k, again) : null;
+      return c ? (toolShown++, { copy: c, k }) : null;
+    },
     keep: (what, on) => {
       prefs[what] = on;
       keep();
@@ -3754,7 +3758,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The Move tool's drag: where it began, how far, and the layers as they were. */
   /** A move dragged: where it began, how far, the layers as they were, the top layer moved (`root`), and with a selection its part of
    *  each layer, cut out once (each step draws that part where it is now: never the whole layer copied again). */
-  let moving: { x0: number; y0: number; dx: number; dy: number; /** where what moves began, its box's top left (Show Coordinates says where it is) */ at0?: { x: number; y: number }; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas; /** Equal spacing (interaction/gap-snap.ts): the box of what moves, the boxes of the other layers seen, and the catches shown. */ gap?: MoveGap } | null = null;
+  let moving: { x0: number; y0: number; dx: number; dy: number; /** where what moves began, its box's top left (Show Coordinates says where it is) */ at0?: { x: number; y: number }; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }>; /** The global selection moved: as it was. */ sel?: Canvas; /** Equal spacing (interaction/gap-snap.ts): the box of what moves, the boxes of the other layers seen, and the catches shown. */ gap?: MoveGap; /** Shown from the small copy while dragged (Instant Preview): it, its scale, its layers' and the selection's small pictures as they were. */ small?: SmallMove } | null = null;
+  type SmallMove = { c: Painting; k: number; copies: Map<string, Canvas>; parts: Map<string, Canvas> | null; sel: Canvas | null; shown: boolean };
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean; /** only what follows the pointer: the brush outline and the rulers' marks */ pointer?: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
@@ -4838,7 +4843,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * copy of the painting a half, a quarter or an eighth its size, a dab there as quick as the pen, and shown over the picture; the stroke
    * in full goes on behind it and replaces it once it is all painted. Strokes begun meanwhile are previewed there too, in turn.
    */
-  let pv: { p: Painting; k: number; /** made finer than the brush's own scale (`previewScaleNow`) */ fine: boolean; changed: Box | null; frame: number; ready: boolean; stale?: boolean } | null = null;
+  let pv: { p: Painting; k: number; /** made finer than the brush's own scale (`previewScaleNow`) */ fine: boolean; changed: Box | null; frame: number; ready: boolean; /** its picture made (`ready`) */ done?: Promise<void>; stale?: boolean } | null = null;
   /** Commands given while strokes still paint, each run once the stroke before it is kept (`after`), before the strokes begun after it. */
   const afterStrokes: Array<{ after: Live; run: () => void }> = [];
   let runningAfter = false;
@@ -4976,9 +4981,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * at each stroke, as it was, every big brush's stroke began late by as long as the copy took.
    */
   function copyBefore(): void {
-    const p = painting;
-    if (!p || live || turns.length || p.onSelection || brush().kind === "clone") return;
-    const k = previewScaleNow(sizeOf(brush()), brush().id);
+    const p = painting, tk = toolCopyScale();
+    // (never let go while a tool's preview is shown from it)
+    if (!p || live || turns.length || p.onSelection || moving?.small || tf?.small || (tk === null && brush().kind === "clone")) return;
+    const k = tk ?? previewScaleNow(sizeOf(brush()), brush().id);
     if (pv && !pv.stale && p.follows(pv.p) && (pv.k === k || !k)) return;
     dropCopy();
     if (!k) return;
@@ -4992,8 +4998,67 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (only what previews paint there is shown over the picture: the copy following the painting while no stroke is previewed shows
     // nothing, as the picture already is what it was brought to)
     copy.onChange = (b) => void (turns.some((t) => t.pre) && (v.changed = b ? (v.changed ? unite(v.changed, b) : b) : { x0: 0, y0: 0, x1: copy.width, y1: copy.height }));
-    void made.ready.then(() => void (v.ready = true));
+    (v as NonNullable<typeof pv>).done = made.ready.then(() => void (v.ready = true));
   }
+  // ---- quick previews of the tools that move, bend or filter pixels (Move, Transform, the Filter window), as the original's Instant Preview:
+  // shown from the brushes' small copy while dragged or changed, the result in full after (the same pixels as with no preview)
+  /** The view's level of detail, as the original's (`KisLodTransform::scaleToLod`): 0 at 100 % or closer, one more at each halving, 4 at most. */
+  const viewLod = (): number => Math.min(4, Math.max(0, Math.floor(Math.log2(1 / Math.max(1e-9, pose.zoom * (window.devicePixelRatio || 1))))));
+  /**
+   * The scale of the small copy a tool's preview is shown from (1: none), as the original's: Move at the view's level while Instant Preview
+   * is on; the Filter window at the view's level, on by itself; the Transform tool on by itself, at least at the level that brings the
+   * painting's long side to 2000 px (`calculatePreferredLevelOfDetail`).
+   */
+  function toolScale(kind: "move" | "transform" | "filter"): number {
+    const p = painting;
+    if (!p || (kind === "move" && !prefs.instantPreview)) return 1;
+    const lod = kind === "transform" ? Math.max(viewLod(), Math.ceil(Math.log2(Math.max(p.width, p.height) / 2000))) : viewLod();
+    return 2 ** -Math.min(4, Math.max(0, lod));
+  }
+  /** The scale a small copy is made at for the tool chosen (0: none), or null for the brushes' own. */
+  let toolWant: number | null = null;
+  /** How many tool previews were shown from the small copy since the painting view opened (the tests read it). */
+  let toolShown = 0;
+  function toolCopyScale(): number | null {
+    if (toolWant !== null) return toolWant;
+    if (tool !== "move" && tool !== "transform") return null;
+    const k = toolScale(tool);
+    return k < 1 ? k : 0;
+  }
+  /**
+   * The small copy at scale `k` for a tool's preview (the brushes' own, shared), its selection the painting's: when it is ready and is the
+   * painting as it is now, else null (then made while the app is free, `again` called once it is ready).
+   */
+  function toolCopy(k: number, again?: () => void): Painting | null {
+    const p = painting;
+    if (!p || k >= 1 || live || turns.length || p.onSelection) return null;
+    const v = pv;
+    if (v && v.ready && !v.stale && v.k === k && p.follows(v.p)) {
+      // (the copy follows the layers' pixels, not the selection: made small from the painting's)
+      const c = v.p;
+      if (smallSel.get(c) !== p.selection) {
+        smallSel.set(c, p.selection);
+        if (p.selection) {
+          const s = makeCanvas(c.width, c.height);
+          ctxOf(s).drawImage(p.selection, 0, 0, c.width, c.height);
+          c.selection = s;
+        } else c.selection = null;
+      }
+      return c;
+    }
+    if (again) {
+      toolWant = k;
+      try {
+        copyBefore();
+      } finally {
+        toolWant = null;
+      }
+      void pv?.done?.then(() => pv?.k === k && again());
+    }
+    return null;
+  }
+  /** The painting's selection each small copy's was last made from. */
+  const smallSel = new WeakMap<Painting, Canvas | null>();
   let copySoon = 0;
   /** `copyBefore` once the app is free (the pen moving over the painting). */
   let copyLooked = { at: -Infinity, key: "" };
@@ -5601,7 +5666,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
   // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
-  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; /** The global selection transformed: as it was. */ selEdit?: Canvas; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[]; /** What the last preview changed (the painting's px): with the next one's, all that is drawn again. */ shown?: Box; /** Equal spacing while the whole picture is dragged (Free and Perspective modes), for the drag it was made for. */ gap?: MoveGap | null; gapFor?: object };
+  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; /** Paint layers' whole pictures, their pixels outside the painting with them, and their corners. */ wholes?: Map<string, { pic: Canvas; x0: number; y0: number }>; /** Each mask's colour outside what it holds (ops.outsideOf). */ outside?: Map<string, string | null>; /** A transform mask edited: its id and its move as it was. */ mask?: { id: string; was: tfm.MaskMove }; /** The global selection transformed: as it was. */ selEdit?: Canvas; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[]; /** What the last preview changed (the painting's px): with the next one's, all that is drawn again. */ shown?: Box; /** Equal spacing while the whole picture is dragged (Free and Perspective modes), for the drag it was made for. */ gap?: MoveGap | null; gapFor?: object; /** Shown from the small copy while a handle is dragged (as the original's): it, its scale, its layers' and the selection's small pictures as they were, and whether the painting shows it now. */ small?: { c: Painting; k: number; copies: Map<string, Canvas>; sel: Canvas | null; rough: boolean } | null };
   /** The Warp mode's points, as the original's: where each started and where it is now, the picked ones, and whether points are being placed. */
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
@@ -5813,8 +5878,45 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     d.last = q;
   }
-  /** The layers shown as the transform would leave them. */
-  function transformPreview(): void {
+  /**
+   * The transform's small copy (taken once a transform, at the first drag step it is ready for): as the original's, every mode is shown from it while a handle
+   * is dragged, the Transform tool's own level (`toolScale`). None for a paste, a transform mask or the global selection (shown in full).
+   */
+  function tfSmall(t: Tf): NonNullable<Tf["small"]> | null {
+    if (t.small) return painting?.follows(t.small.c) ? t.small : null;
+    // (none yet: looked for again at the next drag step, as the copy may be made ready meanwhile)
+    const k = toolScale("transform"), c = t.paste || t.mask || t.selEdit ? null : toolCopy(k);
+    if (!c) return null;
+    const copies = new Map<string, Canvas>();
+    for (const id of t.ids) {
+      const from = c.canvases.get(id);
+      if (!from) return null;
+      const s = makeCanvas(c.width, c.height);
+      ctxOf(s).drawImage(from, 0, 0);
+      copies.set(id, s);
+    }
+    let sel: Canvas | null = null;
+    if (t.sel) {
+      sel = makeCanvas(c.width, c.height);
+      ctxOf(sel).drawImage(t.sel, 0, 0, c.width, c.height);
+    }
+    return (t.small = { c, k, copies, sel, rough: false });
+  }
+  /** The small copy as it was before the transform (it is the painting as it is, for the brushes' previews too). */
+  function tfSmallBack(t: Tf): void {
+    const s = t.small;
+    delete t.small;
+    if (!s || !painting?.follows(s.c)) return;
+    s.c.hold(null);
+    for (const [id, copy] of s.copies) {
+      const x = ctxOf(s.c.canvases.get(id)!);
+      x.clearRect(0, 0, s.c.width, s.c.height);
+      x.drawImage(copy, 0, 0);
+    }
+    s.c.recompose({ x0: 0, y0: 0, x1: s.c.width, y1: s.c.height }, false);
+  }
+  /** The layers shown as the transform would leave them: from the small copy while a handle is dragged (`quick`), else in full. */
+  function transformPreview(quick = false): void {
     const p = painting, t = tf;
     if (!p || !t) return;
     if (t.selEdit) {
@@ -5834,7 +5936,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (tfSoon) cancelAnimationFrame(tfSoon), (tfSoon = 0);
-    const m = tfMap(t, true);
+    const m = tfMap(t, true), s = quick ? tfSmall(t) : null;
+    if (s) {
+      // (its layers transformed on the small copy, the map made as small, and the whole painting shown from it)
+      const c = s.c, mk = ops.smallMatrix(m, s.k);
+      c.hold(t.root, s.copies.keys());
+      for (const [id, copy] of s.copies) ops.transformPixels(c.canvases.get(id)!, s.sel, mk, copy, t.outside?.get(id) ?? null);
+      c.recompose({ x0: 0, y0: 0, x1: c.width, y1: c.height }, false);
+      s.rough = !!p.showSmall(c.comp, { x0: 0, y0: 0, x1: p.width, y1: p.height }, s.k) || s.rough;
+      toolShown++;
+      redraw();
+      toolOptions.draw();
+      return;
+    }
     // (only its layers change: what is under them is kept, as for a stroke, and each step draws them and those over them; the same pixels)
     p.hold(t.root, t.copies.keys());
     // (and only where the picture was and is now: the box through the transform, with the box the last step drew; a bend, or a mask's
@@ -5855,13 +5969,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
       cx.drawImage(ops.transformedCopy(t.paste, m), 0, 0);
     }
     p.recompose(box, false);
+    // (and in full wherever the small copy's preview still shows)
+    if (t.small?.rough) (p.settle(), (t.small.rough = false));
     redraw();
     toolOptions.draw();
   }
-  /** The preview once a frame while a handle is dragged: a mouse's moves come faster than frames, and each drew the picture again. */
+  /** The preview once a frame while a handle is dragged (from the small copy): a mouse's moves come faster than frames, and each drew the
+   *  picture again. */
   let tfSoon = 0;
   function transformPreviewSoon(): void {
-    if (!tfSoon) tfSoon = requestAnimationFrame(() => ((tfSoon = 0), transformPreview()));
+    if (!tfSoon) tfSoon = requestAnimationFrame(() => ((tfSoon = 0), transformPreview(true)));
   }
   /** Where the transformed picture lies (the painting's px, two more round it), or null when that cannot be told by its corners. */
   function previewBoxOf(t: Tf, m: ReturnType<typeof tfMap>, p: Painting): Box | null {
@@ -5904,6 +6021,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const n = t.mask ? p.find(t.mask.id)?.node : undefined;
     if (n) n.transform = { ...t.mask!.was };
     if (t.selEdit) p.selection = t.selEdit;
+    tfSmallBack(t);
     p.hold(null);
     for (const [id, copy] of t.copies) {
       const cx = ctxOf(p.canvases.get(id)!);
@@ -6815,7 +6933,77 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (a clone of what moves goes with it)
     const follow = (list: readonly LayerMeta[]): void => list.forEach((n) => (n.kind === "clone" && n.source && own.has(n.source) && own.add(n.id), n.children && follow(n.children)));
     follow(p.nodes);
-    moving = { x0, y0, dx: 0, dy: 0, copies, ...(wholes ? { wholes } : {}), ...(shown ? { gap: moveGapOf(p, shown, own) } : {}), root: f.node.id, parts, outside, placed, ...(shown ? { at0: { x: shown.x0, y: shown.y0 } } : {}) };
+    const small = smallMove(p, f.node, ids);
+    moving = { x0, y0, dx: 0, dy: 0, copies, ...(wholes ? { wholes } : {}), ...(shown ? { gap: moveGapOf(p, shown, own) } : {}), root: f.node.id, parts, outside, placed, ...(shown ? { at0: { x: shown.x0, y: shown.y0 } } : {}), ...(small ? { small } : {}) };
+  }
+  /** The layers a move draws where they go on `p` (the painting, or its small copy): each from its copy as it was, moved by `dx`, `dy` of
+   *  `p`'s px; with a selection only its part; a mask's colour outside what it holds where the move uncovers it. */
+  function drawMoved(p: Painting, copies: ReadonlyMap<string, Canvas>, parts: ReadonlyMap<string, Canvas> | null, sel: Canvas | null, outsides: ReadonlyMap<string, string | null>, wholes: ReadonlyMap<string, { pic: Canvas; x0: number; y0: number }> | undefined, dx: number, dy: number): void {
+    for (const [id, copy] of copies) {
+      const cx = ctxOf(p.canvases.get(id)!), part = parts?.get(id), outside = outsides.get(id);
+      cx.clearRect(0, 0, p.width, p.height);
+      if (part && sel) {
+        cx.drawImage(copy, 0, 0);
+        cx.globalCompositeOperation = "destination-out";
+        cx.drawImage(sel, 0, 0);
+        cx.globalCompositeOperation = "source-over";
+        cx.drawImage(part, dx, dy);
+        continue;
+      }
+      // (a mask's colour outside what it holds where the move uncovers it, as ops.shiftPixels)
+      if (outside) (cx.fillStyle = outside), cx.fillRect(0, 0, p.width, p.height), cx.clearRect(dx, dy, p.width, p.height);
+      // (a paint layer with pixels outside the painting: they come in as it moves, as the original shows them)
+      const w = wholes?.get(id);
+      if (w) cx.drawImage(w.pic, w.x0 + dx, w.y0 + dy);
+      else cx.drawImage(copy, dx, dy);
+    }
+  }
+  /**
+   * A move shown from the small copy while it is dragged, as the original's Instant Preview (`supportsLodMoves`): none at 100 % or closer,
+   * with Instant Preview off, or when what moves holds a vector layer, a transform mask or a selection mask.
+   */
+  function smallMove(p: Painting, n: LayerMeta, ids: readonly string[]): SmallMove | undefined {
+    const refuses = (x: LayerMeta): boolean => x.kind === "vector" || (x.kind === "mask" && (x.mask === "transform" || x.mask === "selection")) || !!x.children?.some(refuses) || !!x.masks?.some(refuses);
+    const k = toolScale("move"), c = k < 1 && !refuses(n) ? toolCopy(k) : null;
+    if (!c) return undefined;
+    const copies = new Map<string, Canvas>();
+    for (const id of ids) {
+      const from = c.canvases.get(id);
+      if (!from) return undefined;
+      const s = makeCanvas(c.width, c.height);
+      ctxOf(s).drawImage(from, 0, 0);
+      copies.set(id, s);
+    }
+    let parts: Map<string, Canvas> | null = null;
+    if (c.selection) {
+      parts = new Map();
+      for (const [id, s] of copies) {
+        const part = makeCanvas(c.width, c.height), px = ctxOf(part);
+        px.drawImage(s, 0, 0);
+        px.globalCompositeOperation = "destination-in";
+        px.drawImage(c.selection, 0, 0);
+        parts.set(id, part);
+      }
+    }
+    return { c, k, copies, parts, sel: c.selection, shown: false };
+  }
+  /** The small copy as it was before the move (it is the painting as it is, for the brushes' previews too). */
+  function smallMoveBack(m: NonNullable<typeof moving>): void {
+    const s = m.small;
+    if (!s || !painting?.follows(s.c)) return;
+    s.c.hold(null);
+    for (const [id, copy] of s.copies) {
+      const x = ctxOf(s.c.canvases.get(id)!);
+      x.clearRect(0, 0, s.c.width, s.c.height);
+      x.drawImage(copy, 0, 0);
+    }
+    for (const { n, was } of m.placed) {
+      const cn = s.c.find(n.id)?.node;
+      if (!cn) continue;
+      if (was) cn.cloneAt = { x: was.x * s.k, y: was.y * s.k };
+      else delete cn.cloneAt;
+    }
+    s.c.recompose({ x0: 0, y0: 0, x1: s.c.width, y1: s.c.height }, false);
   }
   function dragMove(e: PointerEvent): void {
     const p = painting, m = moving;
@@ -6835,26 +7023,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
       p.selection = c;
       return redraw();
     }
+    const s = m.small;
+    if (s && p.follows(s.c)) {
+      // (on the small copy, its layers moved as far there and the whole painting shown from it: a fraction of the pixels to draw again)
+      const c = s.c;
+      c.hold(m.root, s.copies.keys());
+      drawMoved(c, s.copies, s.parts, s.sel, m.outside, undefined, dx * s.k, dy * s.k);
+      for (const { n, at } of m.placed) {
+        const cn = c.find(n.id)?.node;
+        if (cn) cn.cloneAt = { x: (at.x + dx) * s.k, y: (at.y + dy) * s.k };
+      }
+      c.recompose({ x0: 0, y0: 0, x1: c.width, y1: c.height }, false);
+      s.shown = !!p.showSmall(c.comp, { x0: 0, y0: 0, x1: p.width, y1: p.height }, s.k) || s.shown;
+      toolShown++;
+      return redraw();
+    }
     // (only its layers change: what is under them is kept, as for a stroke; the same pixels as moving the layer itself)
     p.hold(m.root, m.copies.keys());
-    for (const [id, copy] of m.copies) {
-      const cx = ctxOf(p.canvases.get(id)!), part = m.parts?.get(id), outside = m.outside.get(id);
-      cx.clearRect(0, 0, p.width, p.height);
-      if (part && p.selection) {
-        cx.drawImage(copy, 0, 0);
-        cx.globalCompositeOperation = "destination-out";
-        cx.drawImage(p.selection, 0, 0);
-        cx.globalCompositeOperation = "source-over";
-        cx.drawImage(part, dx, dy);
-        continue;
-      }
-      // (a mask's colour outside what it holds where the move uncovers it, as ops.shiftPixels)
-      if (outside) (cx.fillStyle = outside), cx.fillRect(0, 0, p.width, p.height), cx.clearRect(dx, dy, p.width, p.height);
-      // (a paint layer with pixels outside the painting: they come in as it moves, as the original shows them)
-      const w = m.wholes?.get(id);
-      if (w) cx.drawImage(w.pic, w.x0 + dx, w.y0 + dy);
-      else cx.drawImage(copy, dx, dy);
-    }
+    drawMoved(p, m.copies, m.parts, p.selection, m.outside, m.wholes, dx, dy);
     // (clone and file layers by their place, nothing kept yet)
     for (const { n, at } of m.placed) n.cloneAt = { x: at.x + dx, y: at.y + dy };
     p.recompose({ x0: 0, y0: 0, x1: p.width, y1: p.height }, false);
@@ -6871,6 +7057,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     p.hold(null);
+    if (m.small) {
+      // (shown from the small copy: the copy as it was, the painting's layers never changed; the move kept in full, then drawn in full
+      // wherever the preview still shows)
+      smallMoveBack(m);
+      if (m.dx || m.dy) host.runCommand("layerShift", { dx: m.dx, dy: m.dy });
+      if (m.small.shown) p.settle();
+      return;
+    }
     // (the layers as they were, then the move as one change)
     for (const { n, was } of m.placed) if (was) n.cloneAt = was;
     else delete n.cloneAt;
@@ -6898,7 +7092,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const r = stage.getBoundingClientRect();
     // (while Shift and a drag change the size, the brush outline stays where the drag began and grows or shrinks there)
     if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
-    if (!e.buttons && !live && freehand(tool)) copyWhenFree();
+    if (!e.buttons && !live && (freehand(tool) || tool === "move" || tool === "transform")) copyWhenFree();
     cursorTilt = e.pointerType === "pen" ? [e.tiltX || 0, e.tiltY || 0] : [0, 0];
     ctrlHeld = e.ctrlKey || e.metaKey;
     notePickKeys(e);
@@ -7165,6 +7359,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       tf.drag = null;
       tf.pdrag = null;
       tf.wdrag = null;
+      // (the handle let go: the picture in full, as it rests)
+      if (tf.small?.rough || tfSoon) transformPreview();
       placeCursor();
       return redrawOver();
     }
@@ -12078,6 +12274,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redo: p?.canRedo ?? null,
         strokes: p?.strokes ?? 0,
         previews: previewsMade,
+        toolPreviews: toolShown,
         previewCopies: copiesMade,
         previewLate,
         previewScale: pv?.k ?? 0,

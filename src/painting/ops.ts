@@ -1554,6 +1554,27 @@ function cellsOf(b: Bend, w: number, h: number): Array<readonly [readonly (reado
   bendCells.set(b, cells);
   return cells;
 }
+/** A transform's map on a copy `k` times the painting's size (a tool's quick preview): the same transform, its places made as small. */
+export function smallMatrix(m: AnyMatrix, k: number): AnyMatrix {
+  if (!isBend(m)) {
+    // (as the copy's px are the painting's times k: k·M·(1/k), its moves made small, a perspective's last row made as much larger)
+    if (m.length === 6) return [m[0], m[1], m[2], m[3], m[4] * k, m[5] * k] as unknown as AnyMatrix;
+    return [m[0], m[1], m[2] * k, m[3], m[4], m[5] * k, m[6] / k, m[7] / k, m[8]] as unknown as AnyMatrix;
+  }
+  const pts = (q: readonly (readonly [number, number])[]): Array<readonly [number, number]> => q.map(([x, y]) => [x * k, y * k] as const);
+  if ("cells" in m) return { cells: () => [...m.cells()].map(([a, b]) => [pts(a), pts(b)] as const) };
+  const { fn, box, clip, inside, step } = m;
+  return {
+    fn: (x, y) => {
+      const [u, v] = fn(x / k, y / k);
+      return [u * k, v * k] as const;
+    },
+    box: { x0: box.x0 * k, y0: box.y0 * k, x1: box.x1 * k, y1: box.y1 * k },
+    ...(clip ? { clip: pts(clip) } : {}),
+    ...(inside ? { inside: (x: number, y: number) => inside(x / k, y / k) } : {}),
+    ...(step ? { step } : {}),
+  };
+}
 /** Where a bend's picture lands on a painting `w` by `h`: the pixels its cells fill (a cage's outside stays where it is), or null for none. */
 export function bendBox(b: Bend, w: number, h: number): Box | null {
   return cellsBox(cellsOf(b, w, h), w, h);

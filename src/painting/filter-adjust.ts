@@ -740,29 +740,29 @@ const curveHidden = (def: string, extra: FilterValues): FilterValues => Object.a
 
 export const ADJUST_FILTERS: readonly FilterDef[] = [
   { id: "autocontrast", name: "Auto Contrast", menu: "Auto Contrast", group: "adjust", run: autoContrast },
-  { id: "burn", name: "Burn...", menu: "Burn", group: "adjust", rows: DODGE_BURN_ROWS, run: dodgeBurn(false) },
+  { id: "burn", lod: [], name: "Burn...", menu: "Burn", group: "adjust", rows: DODGE_BURN_ROWS, run: dodgeBurn(false) },
   {
-    id: "perchannel", name: "Colour Adjustment", menu: "Colour Adjustment curves", group: "adjust", keys: "Ctrl+M", asks: true,
+    id: "perchannel", lod: [], name: "Colour Adjustment", menu: "Colour Adjustment curves", group: "adjust", keys: "Ctrl+M", asks: true,
     widgets: [{ kind: "curves", channels: CURVE_CHANNELS }], hidden: curveHidden(CURVE_IDENTITY, { activeCh: 0 }), run: perChannel,
   },
   {
-    id: "crosschannel", name: "Cross-channel colour adjustment", menu: "Cross-channel adjustment curves", group: "adjust", asks: true,
+    id: "crosschannel", lod: [], name: "Cross-channel colour adjustment", menu: "Cross-channel adjustment curves", group: "adjust", asks: true,
     widgets: [{ kind: "crossCurves", channels: CURVE_CHANNELS }],
     hidden: curveHidden(CURVE_HALF, { activeCh: CH_SAT, ...Object.fromEntries(DRIVER_KEYS.map((k) => [k, CH_LIGHT])) }), run: crossChannel,
   },
   {
-    id: "desaturate", name: "Desaturate", menu: "Desaturate", group: "adjust", keys: "Ctrl+Shift+U",
+    id: "desaturate", lod: [], name: "Desaturate", menu: "Desaturate", group: "adjust", keys: "Ctrl+Shift+U",
     rows: [{ k: "type", t: "choice", label: "Desaturation method", opts: [["0", "Lightness"], ["1", "Luminosity (ITU-R BT.709)"], ["2", "Luminosity (ITU-R BT.601)"], ["3", "Average"], ["4", "Min"], ["5", "Max"]], def: "0" }],
     run: desaturate,
   },
-  { id: "dodge", name: "Dodge...", menu: "Dodge", group: "adjust", rows: DODGE_BURN_ROWS, run: dodgeBurn(true) },
-  { id: "hsvadjustment", name: "HSV/HSL Adjustment", menu: "HSV Adjustment", group: "adjust", keys: "Ctrl+U", rows: HSV_ROWS, run: hsvAdjust,
+  { id: "dodge", lod: [], name: "Dodge...", menu: "Dodge", group: "adjust", rows: DODGE_BURN_ROWS, run: dodgeBurn(true) },
+  { id: "hsvadjustment", lod: [], name: "HSV/HSL Adjustment", menu: "HSV Adjustment", group: "adjust", keys: "Ctrl+U", rows: HSV_ROWS, run: hsvAdjust,
     view: (v) => ({ hsvView: `${hsvType(v)}${bool(v, "colorize") ? "c" : "r"}` }), follow: hsvFollow, track: hsvTrack },
-  { id: "colorbalance", name: "Colour Balance", menu: "Colour Balance", group: "adjust", keys: "Ctrl+B", rows: BALANCE_ROWS, run: colorBalance },
-  { id: "invert", name: "Invert", menu: "Invert", group: "adjust", keys: "Ctrl+I", run: (io) => applyTables(io, INVERT, INVERT, INVERT) },
-  { id: "levels", name: "Levels", menu: "Levels", group: "adjust", keys: "Ctrl+L", widgets: [{ kind: "levels", key: "mode" }], hidden: LEVELS_HIDDEN, run: levels },
+  { id: "colorbalance", lod: [], name: "Colour Balance", menu: "Colour Balance", group: "adjust", keys: "Ctrl+B", rows: BALANCE_ROWS, run: colorBalance },
+  { id: "invert", lod: [], name: "Invert", menu: "Invert", group: "adjust", keys: "Ctrl+I", run: (io) => applyTables(io, INVERT, INVERT, INVERT) },
+  { id: "levels", lod: [], name: "Levels", menu: "Levels", group: "adjust", keys: "Ctrl+L", widgets: [{ kind: "levels", key: "mode" }], hidden: LEVELS_HIDDEN, run: levels },
   {
-    id: "asc-cdl", name: "Slope, Offset, Power(ASC-CDL)", menu: "Slope, Offset, Power", group: "adjust",
+    id: "asc-cdl", lod: [], name: "Slope, Offset, Power(ASC-CDL)", menu: "Slope, Offset, Power", group: "adjust",
     rows: [
       { k: "slope", t: "colour", label: "Slope", def: "#ffffff" },
       { k: "offset", t: "colour", label: "Offset", def: "#000000" },
@@ -771,7 +771,7 @@ export const ADJUST_FILTERS: readonly FilterDef[] = [
     run: ascCdl,
   },
   {
-    id: "threshold", name: "Threshold", menu: "Threshold", group: "adjust",
+    id: "threshold", lod: [], name: "Threshold", menu: "Threshold", group: "adjust",
     widgets: [{ kind: "threshold", key: "threshold" }],
     rows: [{ k: "threshold", t: "range", label: "Threshold level", min: 0, max: 255, step: 1, def: 128, usual: [0, 255] }], run: threshold,
   },

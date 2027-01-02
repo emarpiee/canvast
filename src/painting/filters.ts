@@ -159,6 +159,23 @@ export function previewSheet(p: Painting, id: string, run: FilterRun, sheet: Can
   return out;
 }
 
+/**
+ * A run's settings on a copy `k` times the painting's size, as the original's filters take them at a level of detail: its sizes in px
+ * made as small (whole numbers kept whole, one at least when set), the rest as they are. Null: the filter previews only in full (`lod`).
+ */
+export function smallRun(run: FilterRun, k: number): FilterRun | null {
+  const d = FILTERS[run.filter];
+  if (!d?.lod) return null;
+  const values = { ...run.values };
+  for (const key of d.lod) {
+    const v = values[key], row = d.rows?.find((r) => r.k === key);
+    if (typeof v !== "number") continue;
+    const whole = row?.t === "range" && row.step >= 1;
+    values[key] = whole ? (v > 0 ? Math.max(1, Math.round(v * k)) : 0) : v * k;
+  }
+  return { filter: run.filter, values };
+}
+
 /** Run the filter on the layer, as one undo step. */
 export function applyFilter(p: Painting, id: string, run: FilterRun): Done {
   const why = editable(p, id);

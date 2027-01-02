@@ -595,7 +595,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   // Blur: averages each pixel with a circle or rectangle round it (soft at its edge by Strength, turnable by Angle), as the original's brush
   // mask made into a kernel.
   {
-    id: "blur",
+    id: "blur", lod: ["halfWidth", "halfHeight"],
     links: [{ key: "lockAspect", a: "halfWidth", b: "halfHeight" }],
     name: "Blur",
     menu: "Blur",
@@ -618,7 +618,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   // Gaussian Blur: the soft, even blur (the original's gaussian of sigma 0.3·radius + 0.3, the full 2D kernel), horizontally and
   // vertically apart.
   {
-    id: "gaussian blur",
+    id: "gaussian blur", lod: ["horizRadius", "vertRadius"],
     links: [{ key: "lockAspect", a: "horizRadius", b: "vertRadius" }],
     name: "Gaussian Blur",
     menu: "Gaussian Blur",
@@ -629,7 +629,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   },
   // Motion Blur: smears along a line of the given angle and length (the original draws that line antialiased as the kernel).
   {
-    id: "motion blur",
+    id: "motion blur", lod: ["blurLength"],
     name: "Motion Blur",
     menu: "Motion Blur",
     group: "blur",
@@ -646,7 +646,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   },
   // Lens Blur: a camera's out-of-focus blur through a polygon iris (the original draws the iris as the kernel).
   {
-    id: "lens blur",
+    id: "lens blur", lod: ["irisRadius"],
     name: "Lens Blur",
     menu: "Lens Blur",
     group: "blur",
@@ -667,7 +667,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   // Edge Detection: finds edges by how fast the colours change (Prewitt, Sobel or Simple kernels), all round or from one side, or as their
   // direction; or uses the edges as the layer's opacity.
   {
-    id: "edge detection",
+    id: "edge detection", lod: ["horizRadius", "vertRadius"],
     links: [{ key: "lockAspect", a: "horizRadius", b: "vertRadius" }],
     name: "Edge Detection",
     menu: "Edge Detection",
@@ -734,7 +734,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   },
   // Gaussian High Pass: keeps only the fine detail: the layer with its gaussian blur taken away (Grain Extract), grey where flat.
   {
-    id: "gaussianhighpass",
+    id: "gaussianhighpass", lod: ["blurAmount"],
     name: "Gaussian High Pass",
     menu: "Gaussian High Pass",
     group: "edge",
@@ -748,7 +748,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   },
   // Height to Normal Map: reads one channel as height and turns its slopes into a normal map (red X, green Y, blue Z).
   {
-    id: "height to normal",
+    id: "height to normal", lod: ["horizRadius", "vertRadius"],
     links: [{ key: "lockAspect", a: "horizRadius", b: "vertRadius" }],
     name: "Height to Normal Map",
     menu: "Height to Normal Map",
@@ -872,7 +872,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   },
   // Gaussian Noise Reduction: where a pixel differs from its soft-circle blur by more than Threshold (a noisy speck), takes the blur.
   {
-    id: "gaussiannoisereducer",
+    id: "gaussiannoisereducer", lod: ["windowsize"],
     name: "Gaussian Noise Reducer",
     menu: "Gaussian Noise Reduction",
     group: "enhance",

@@ -568,7 +568,7 @@ export const ART_FILTERS: readonly FilterDef[] = [
     run: oilpaint,
   },
   {
-    id: "pixelize", name: "Pixelize", menu: "Pixelize", group: "artistic",
+    id: "pixelize", lod: ["pixelWidth", "pixelHeight"], name: "Pixelize", menu: "Pixelize", group: "artistic",
     rows: [
       { k: "pixelWidth", t: "range", label: "Pixel width", min: 2, max: 512, step: 1, def: 10, usual: [2, 100], exp: 2 },
       { k: "pixelHeight", t: "range", label: "Pixel height", min: 2, max: 512, step: 1, def: 10, usual: [2, 100], exp: 2 },
@@ -580,7 +580,7 @@ export const ART_FILTERS: readonly FilterDef[] = [
     run: pixelize,
   },
   {
-    id: "posterize", name: "Posterize", menu: "Posterize", group: "artistic",
+    id: "posterize", lod: [], name: "Posterize", menu: "Posterize", group: "artistic",
     rows: [{ k: "steps", t: "range", label: "Steps", min: 2, max: 128, step: 1, def: 16, usual: [2, 128] }],
     run: posterize,
   },

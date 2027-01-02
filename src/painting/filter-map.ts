@@ -117,7 +117,7 @@ const colorTransfer: FilterDef = {
 
 /** Color to Alpha: makes a colour transparent, and the colours near it partly, taking the colour out of what stays (the original's inverse "over"). */
 const colorToAlpha: FilterDef = {
-  id: "colortoalpha",
+  id: "colortoalpha", lod: [],
   name: "Colour to Alpha",
   menu: "Colour to Alpha",
   group: "color",
@@ -451,7 +451,7 @@ const INCLINATION_TIP = "Vertical tilt of the light. 90° is perpendicular to th
  * four coloured lights and ambient, diffuse and specular light (the original's Phong model). Its result is opaque.
  */
 const phongBumpmap: FilterDef = {
-  id: "phongbumpmap",
+  id: "phongbumpmap", lod: [],
   name: "Phong Bumpmap",
   menu: "Phong Bumpmap",
   group: "map",

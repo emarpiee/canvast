@@ -1928,6 +1928,25 @@ export class Painting {
     this.onChange(b);
     return b;
   }
+  /**
+   * The picture drawn again where it still shows a small copy enlarged (`showSmall`) that the last drawing (`drawn`) did not reach: a
+   * tool's quick preview let go once its result is kept in full (the change drew only where the pixels changed), so none of it stays rough.
+   */
+  settle(): void {
+    const r = this.rough, d = this.drawn.box;
+    if (!r) return;
+    this.rough = null;
+    // (what of the rough box lies outside the last box drawn: the bands above and below it, and left and right of it between them)
+    const bands: Box[] = !d
+      ? [r]
+      : [
+          { x0: r.x0, y0: r.y0, x1: r.x1, y1: Math.min(r.y1, d.y0) },
+          { x0: r.x0, y0: Math.max(r.y0, d.y1), x1: r.x1, y1: r.y1 },
+          { x0: r.x0, y0: Math.max(r.y0, d.y0), x1: Math.min(r.x1, d.x0), y1: Math.min(r.y1, d.y1) },
+          { x0: Math.max(r.x0, d.x1), y0: Math.max(r.y0, d.y0), x1: r.x1, y1: Math.min(r.y1, d.y1) },
+        ];
+    for (const b of bands) if (b.x1 > b.x0 && b.y1 > b.y0) this.recompose(b, false);
+  }
   private layerPictureNow(id: string): Canvas {
     const out = makeCanvas(this.width, this.height), f = this.find(id);
     if (!f) return out;
@@ -3163,13 +3182,21 @@ export class Painting {
     if (!src) return null;
     const r = Math.max(0, Math.round(radius) - 1), g = src.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
     // (only the square around the point is read, unless it reaches over an edge and wraps round)
-    const inside = x - r >= 0 && y - r >= 0 && x + r < W && y + r < H, ox = inside ? x - r : 0, oy = inside ? y - r : 0, bw = inside ? 2 * r + 1 : W;
-    const d = (inside ? g.getImageData(ox, oy, bw, bw) : g.getImageData(0, 0, W, H)).data, rr = r * r;
+    const inside = x - r >= 0 && y - r >= 0 && x + r < W && y + r < H, bw = 2 * r + 1, ox = x - r, oy = y - r;
+    let d: Uint8ClampedArray;
+    if (inside || bw > W || bw > H) d = (inside ? g.getImageData(ox, oy, bw, bw) : g.getImageData(0, 0, W, H)).data;
+    else {
+      // (over an edge: the square made of the painting's sides it wraps round to, as they are, not the whole painting read)
+      const t = makeCanvas(bw, bw), tx = ctxOf(t);
+      for (const j of [-H, 0, H]) for (const i of [-W, 0, W]) tx.drawImage(src, i - ox, j - oy);
+      d = tx.getImageData(0, 0, bw, bw).data;
+    }
+    const wrapped = !inside && bw <= W && bw <= H, rr = r * r;
     let sr = 0, sg = 0, sb = 0, sa = 0, n = 0;
     for (let j = -r; j <= r; j++)
       for (let i = -r; i <= r; i++) {
         if (r > 0 && i * i + j * j >= rr) continue;
-        const k = (((((y + j) % H) + H) % H - oy) * bw + (((((x + i) % W) + W) % W) - ox)) * 4, a = d[k + 3]!;
+        const k = inside || wrapped ? ((j + r) * bw + (i + r)) * 4 : ((((y + j) % H) + H) % H * W + ((((x + i) % W) + W) % W)) * 4, a = d[k + 3]!;
         sr += d[k]! * a;
         sg += d[k + 1]! * a;
         sb += d[k + 2]! * a;

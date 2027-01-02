@@ -92,6 +92,9 @@ export interface FilterDef {
   track?(k: string, v: FilterValues): string | undefined;
   /** It shows its window even with no settings (the original asks: "No configuration options"). */
   asks?: boolean;
+  /** It previews on a small copy of the painting, as the original's level of detail (its setSupportsLevelOfDetail): the keys of its sizes
+   *  in px, made as small there (none: a colour change, the same settings). Undefined: always previewed in full. */
+  lod?: readonly string[];
   /** How many pixels round the box it reads (the original's neededRect). "all": the whole layer. */
   margin?: (v: FilterValues) => number | "all";
   /** On a filter layer or mask, where it works as its result over the whole painting (`io.whole`): how far round the box it reads then,

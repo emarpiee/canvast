@@ -5269,6 +5269,90 @@ test.describe("the Painting view", () => {
     void a;
   });
 
+  test("Instant Preview of the tools, as the original's: Move, every Transform mode and the Filter window shown from the small copy while dragged or changed, then in full: the same pixels as with no preview", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    // (two layers, one blended over the other, the top one moved, transformed and filtered)
+    await command(p, "painting.select", { shape: { kind: "ellipse", x: 200, y: 150, w: 400, h: 300 } });
+    await command(p, "painting.fill", { colour: "#2060c0" });
+    await command(p, "painting.layerNew", {});
+    await command(p, "painting.layerSet", { blend: "multiply", opacity: 0.8 });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 160 } });
+    await command(p, "painting.fill", { colour: "#d08020" });
+    await command(p, "painting.selectNone", {});
+    const layer = (await state(p)).active as string;
+    // (the view at a quarter: the original's level 2 (1 on a screen of twice the pixels), the copy that small)
+    await command(p, "painting.viewZoom", { percent: 25 });
+    const k = await p.evaluate(() => 2 ** -Math.min(4, Math.floor(Math.log2(1 / (0.25 * (window.devicePixelRatio || 1))))));
+    const read = async (): Promise<{ toolPreviews: number; previewScale: number; previewReady: boolean }> => (await state(p)) as unknown as { toolPreviews: number; previewScale: number; previewReady: boolean };
+    const sig = (): Promise<string> => p.evaluate((id) => { const d = window.__canvastDebug, out: number[] = []; for (let y = 4; y < 600; y += 12) for (let x = 4; x < 800; x += 12) out.push(...(d.paintingPixel(x, y, id) ?? [])); return out.join(","); }, layer);
+    const exact = async (what: string): Promise<void> => expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), `${what}: the picture in full, nothing of the preview left`).toEqual({ pixels: 0, box: null });
+    /** The small copy made ready, the pointer over the painting (the app free). */
+    const copyReady = async (): Promise<void> => {
+      for (const x of [380, 400, 420]) await p.mouse.move((await screenOf(p, x, 280)).x, (await screenOf(p, x, 280)).y);
+      await expect.poll(async () => { const d = await read(); return d.previewReady ? d.previewScale : 0; }).toBe(k);
+    };
+    const drag = async (from: [number, number], to: [number, number]): Promise<number> => {
+      const a = await screenOf(p, ...from), b = await screenOf(p, ...to), was = (await read()).toolPreviews;
+      await p.mouse.move(a.x, a.y);
+      await p.mouse.down();
+      await p.mouse.move(b.x, b.y, { steps: 6 });
+      // (a frame for the last step, before the pen lifts)
+      await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const shown = (await read()).toolPreviews - was;
+      await p.mouse.up();
+      return shown;
+    };
+    // Move: from the copy while dragged, with Instant Preview on only; the layer then as a move with it off leaves it
+    await command(p, "painting.tool", { tool: "move" });
+    const moved: string[] = [];
+    for (const on of [true, false]) {
+      await command(p, "painting.instantPreview", { on });
+      if (on) await copyReady();
+      const shown = await drag([400, 280], [460, 320]);
+      if (on) expect(shown, "the move shown from the small copy").toBeGreaterThan(0);
+      else expect(shown, "Instant Preview off: the move in full").toBe(0);
+      await exact(`the move, Instant Preview ${on ? "on" : "off"}`);
+      moved.push(await sig());
+      await command(p, "painting.undo");
+    }
+    expect(moved[0], "the same pixels as with no preview").toBe(moved[1]);
+    await command(p, "painting.instantPreview", { on: true });
+    // Transform: every mode from the copy while a handle is dragged (on by itself, as the original's), in full once let go and kept
+    await command(p, "painting.tool", { tool: "transform" });
+    const before = await sig();
+    for (const [mode, from, to] of [["free", [400, 280], [430, 300]], ["perspective", [500, 360], [530, 390]], ["warp", [400, 280], [420, 300]], ["cage", [360, 320], [330, 350]], ["liquify", [400, 280], [440, 300]], ["mesh", [500, 360], [520, 380]]] as const) {
+      await command(p, "painting.transformOptions", { mode });
+      if (mode === "cage") {
+        for (const [qx, qy] of [[320, 220], [480, 220], [480, 340], [320, 340]] as const) await p.mouse.click((await screenOf(p, qx, qy)).x, (await screenOf(p, qx, qy)).y);
+        await command(p, "painting.transformOptions", { cageEdit: false });
+      }
+      await copyReady();
+      expect(await drag([...from], [...to]), `${mode}: shown from the small copy`).toBeGreaterThan(0);
+      await exact(`${mode}, let go`);
+      await command(p, "painting.transformApply");
+      await exact(`${mode}, kept`);
+      await command(p, "painting.undo");
+    }
+    expect(await sig(), "every transform taken back").toBe(before);
+    // the Filter window: a blur from the copy as its radius changes, in full once it rests; OK keeps what the filter does with no window
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.filter", { filter: "gaussian blur", values: { horizRadius: 12, vertRadius: 12 } });
+    const blurred = await sig();
+    await command(p, "painting.undo");
+    await command(p, "painting.filter", { filter: "gaussian blur", ask: true });
+    const win = p.getByTestId("painting-filter");
+    await expect(win).toBeVisible();
+    await copyReady();
+    const was = (await read()).toolPreviews;
+    await win.getByRole("spinbutton", { name: "Horizontal Radius value" }).fill("12");
+    await win.getByRole("spinbutton", { name: "Vertical Radius value" }).fill("12");
+    await expect.poll(async () => (await read()).toolPreviews, { message: "the blur shown from the small copy" }).toBeGreaterThan(was);
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.paintingStaleness()), { message: "in full once it rests" }).toEqual({ pixels: 0, box: null });
+    await win.getByRole("button", { name: "OK" }).click();
+    await exact("the blur kept");
+    expect(await sig(), "the same pixels as the filter with no window").toBe(blurred);
+  });
   test("the move tool: the layer's pixels follow the drag, one step to undo; with a selection only the selected pixels move, and the selection with them", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
