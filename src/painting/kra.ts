@@ -6,7 +6,7 @@ import { extraOf, layerFile, parseXml, readExtra } from "./ora";
 import { ASSISTANTS_PART, GRID_PART, INFO_PART, OPEN_CANCELLED, PROFILE_PART, extraParts, readExtraParts, withVectors, type OpenSteps, type Part } from "./file";
 import { TILE, deviceBlob, pixelReader as spaceReader, profileTone, readTiles, writeTiles, type Tile } from "./kra-tiles";
 import { RGBA } from "./kra-pack";
-import { keepOnly, partOf, pictureDevice, squaresDevice } from "./save-pool";
+import { keepOnly, partOf, pictureDevice, seedPart, squaresDevice } from "./save-pool";
 import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
 import { paramsXml } from "./preset";
 import { paramsOf } from "./brush-file";
@@ -421,7 +421,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
   if (!(W > 0 && H > 0)) return "Its size could not be read.";
   if (W > 8192 || H > 8192) return `It is ${W} × ${H} px; paintings here are at most 8192 px a side.`;
   const name = image.attrs["name"] ?? "";
-  const space = image.attrs["colorspacename"] ?? "RGBA";
+  const space = image.attrs["colorspacename"] ?? "RGBA", ownFile = doc!.attrs["editor"] === "canvast";
   // (its pixels as the image's profile has them: linear light, as the original's 16-bit and float RGB are at first, put on sRGB's curve)
   const tone = profileTone(image.attrs["profile"]);
   const pixelReader = (sp: string): ReturnType<typeof spaceReader> => spaceReader(sp, tone);
@@ -535,6 +535,10 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
    */
   /** A paint layer's pixels outside the painting, by its file (read with its squares), then by its layer. */
   const outsideOf = new Map<string, Map<string, ImageData>>(), beyondOf = new Map<string, Map<string, ImageData>>();
+  /** The devices read byte for byte as they are (8-bit RGBA, no colour changed, at the painting's corner, no default pixel). */
+  const plainDevice = new Set<string>();
+  /** Each paint layer's device, when canvast wrote the file and read it as it is: the first save writes it as it was (its pixels are those). */
+  const openedDevice = new Map<string, string>();
   const deviceSquares = async (file: string, ox: number, oy: number): Promise<Map<string, ImageData> | null> => {
     const bytes = await bytesOf(await get(`${name}/layers/${file}`));
     const read = bytes ? readTiles(bytes) : null;
@@ -547,6 +551,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       return img ? squaresOfImage(img) : null;
     }
     const out = new Map<string, ImageData>(), fast = px.size === 4 && space === "RGBA", ps = read.pixelSize;
+    if (fast && !ox && !oy) plainDevice.add(file);
     const square = (tx: number, ty: number): ImageData => {
       const k = tileKey(tx, ty);
       let sq = out.get(k);
@@ -736,6 +741,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
       const sq = await deviceSquares(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)));
       if (sq) pixels.set(node.id, sq);
+      if (sq && ownFile && plainDevice.has(a["filename"] ?? "")) openedDevice.set(node.id, a["filename"]!);
       const out = outsideOf.get(a["filename"] ?? "");
       if (out) beyondOf.set(node.id, out);
       // (a moment for the app between two layers: a big file opens without stopping it)
@@ -816,7 +822,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       /* (left empty) */
     }
   }
-  return make((p) => {
+  const made = await make((p) => {
     p.nodes = nodes;
     for (const n of all) {
       if (!n.tiles) continue;
@@ -840,5 +846,11 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     }
     p.active = active || [...all].reverse().find((n) => n.kind === "paint")!.id;
   });
+  // (a file canvast wrote: each paint layer's device as the first save would pack it again from the same pixels, taken as it is)
+  for (const [id, file] of openedDevice) {
+    const sq = made.squaresAndBeyond(id), b = await get(`${name}/layers/${file}`);
+    if (sq && b) seedPart(made, `${id}|rgba`, sq, b);
+  }
+  return made;
 }
 

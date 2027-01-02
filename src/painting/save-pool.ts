@@ -153,6 +153,15 @@ export async function partOf(owner: object, key: string, sq: ReadonlyArray<[stri
   m.set(key, { sig, blob });
   return blob;
 }
+/**
+ * Takes `blob` as the part the last save made from these squares (a file just opened, whose part holds these very pixels): the first
+ * save after opening then writes it as it is, without packing the layer again.
+ */
+export function seedPart(owner: object, key: string, sq: ReadonlyArray<[string, ImageData]>, blob: Blob): void {
+  let m = kept.get(owner);
+  if (!m) kept.set(owner, (m = new Map()));
+  m.set(key, { sig: signature(sq), blob });
+}
 /** The packed tiles of a layer's or mask's kept squares (taken as the last save made them when they are the same squares). */
 export const squaresDevice = (owner: object, key: string, sq: ReadonlyArray<[string, ImageData]>, kind: PackKind): Promise<Blob> =>
   partOf(owner, `${key}|${kind}`, sq, () => deviceOf(keptSquares(sq), kind));

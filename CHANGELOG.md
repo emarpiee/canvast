@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.608 — The first save after opening is faster (2027-01-03)
+
+- **Fixed:** the first save after opening a `.kra` that canvast wrote packed every layer again, those not changed too: a paint layer not changed since opening is written as the file had it, with the same pixels. ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/save-pool.ts `seedPart`; src/painting/kra.ts `fromKra` seeds it with each paint layer's device of a file canvast wrote (`editor="canvast"`, 8-bit RGBA, at the corner, no default pixel), read byte for byte. tests/e2e/painting.spec.ts: the `.kra` saved again after opening keeps Ink's device as it was.
+- .github/workflows/bench-kra.yml: `target` (`desktop`: the desktop app, saving into a workspace folder) and `parts` inputs.
+
 ## 1.4.607 — Saving filter layers as .ora and .psd is faster (2027-01-03)
 
 - **Fixed:** saving a painting with several filter layers as `.ora` or `.psd` made each filter layer's picture with every layer under it drawn again, the filter layers among them filtering again, for every one (over 40 s for an A4 painting with eleven): all of them are now made in one pass over the painting, with the same pixels, and the app answers between layers. ([The Painting view](MANUAL.md#the-painting-view))

@@ -4427,6 +4427,15 @@ test.describe("the Painting view", () => {
     expect(((k as unknown as { assistants: { list: Array<{ kind: string }> } }).assistants.list).map((a) => a.kind)).toEqual(["ruler", "vanishingPoint"]);
     expect((await pixel(p, 400, 300, k.layers[2]!.id))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
     expect(await shades()).toEqual(masked);
+    // (the first save after opening: a layer not changed since is written as the file had it, not packed again, and reads the same)
+    const inkFile = `canvast/layers/${/filename="([^"]+)"/.exec(inkTag)![1]}`, inkBefore = await part(inkFile);
+    await command(p, "painting.layerNew");
+    await command(p, "painting.save");
+    await expect.poll(async () => (await state(p)).unsaved).toBe(false);
+    const resaved = (await state(p)).hash!, partOf = (n: string): Promise<string | null> => p.evaluate(([h, x]) => window.__canvastDebug.paintingFilePart(h!, x!), [resaved, n]);
+    expect(resaved).not.toBe(kra.hash);
+    const inkNow = /<layer [^>]*name="Ink"[^>]*>/.exec((await partOf("maindoc.xml"))!)![0];
+    expect(await partOf(`canvast/layers/${/filename="([^"]+)"/.exec(inkNow)![1]}`)).toBe(inkBefore);
     // Sessions, as the original's Session Manager: the open paintings kept under a name; Switch To closes the paintings and opens the
     // session's; New, Rename and Delete in its window
     await command(p, "painting.sessionSave", { name: "Night work" });
