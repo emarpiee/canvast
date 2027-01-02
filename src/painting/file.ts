@@ -39,11 +39,11 @@ export const oraParts = (p: Painting, extras: readonly Part[] = []): Promise<Par
 /** A file's parts made with the vector layer being edited in its pictures (it is out of the view's picture only while edited). */
 export async function withVectors<T>(p: Painting, make: () => Promise<T>): Promise<T> {
   const editing = p.vectorEditing;
-  if (!editing) return make();
+  if (!editing) return p.whileSaving(make);
   p.vectorEditing = null;
   p.recompose(null);
   try {
-    return await make();
+    return await p.whileSaving(make);
   } finally {
     p.vectorEditing = editing;
     p.recompose(null);

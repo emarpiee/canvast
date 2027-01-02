@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.617 — Saving no longer shares its time with the preview (2027-01-03)
+
+- **Fixed:** saving a big painting right after a stroke took about twice as long: the quick preview's small copy for the next stroke was being made at the same time, taking about half of the app's time; it now waits while a save runs (a stroke meanwhile goes on without a preview, as a small brush's does) ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/engine.ts `whileSaving` (its counter `savesNow`; the code landed in 1.4.616's commit): `drawLayersLater` waits at each breath while a save runs. file.ts `withVectors` (.kra, .ora and .psd parts) and painting-host.ts `saveNow` (the whole save, zip and hash too) run in it. Found in the desktop profile of bench run 53331333523 (1.4.612, "all"): `drawLayersLater` 6.0 s of the 13.5 s save, 6.4 s of the 16.9 s save after a stroke, 7.4 s of the long stroke.
+
 ## 1.4.616 — Painting under Small Tiles without the long wait (2027-01-03)
 
 - **Fixed:** on a big painting with a filter layer that reads the whole picture (such as Small Tiles) over the layer painted, every stroke waited for all the layers and filters to be drawn again, twice as it landed, and with Instant Preview off at every step (minutes for a few strokes); what is under that filter is now kept, as the original keeps each layer's picture, so a stroke draws again only its own place there and the filter over the whole picture once as it lands, and with the preview off the picture is shown at most every few times that takes, the same pixels ([The Painting view](MANUAL.md#the-painting-view))

@@ -1015,7 +1015,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     // (a notice while it saves, as the original shows its saving: the step and, after a few seconds, the time; gone when saved, or it says why not)
     const name = as ?? a.name, progress = d.progress?.(`Saving “${name}”`) ?? null, clock = stepClock(progress, "packing the layers");
     try {
-      const h = await saveSteps(a, clock.step, as, backup, replace);
+      const p = a.painting, h = await p.whileSaving(() => saveSteps(a, clock.step, as, backup, replace));
       if (h) progress?.done();
       else progress?.fail(`“${name}” was not saved.`);
       return h;
