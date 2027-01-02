@@ -1,0 +1,41 @@
+# How long a big brush's strokes take to land in full after the pen lifts (scripts/bench-land.mjs): an A4 painting of many mixed layers,
+# a textured and a thick paint (impasto) brush at 300, 600 and 1000 px, at the fitted zoom and 50 %, Instant Preview on and off; in the
+# single-file build in Chromium and in the desktop app (its helpers on every core). The original's bundles brought in for its impasto
+# brush. Run by pushing a branch named bench/land…, or by hand.
+name: Bench land
+
+on:
+  push:
+    branches: ["bench/land*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [browser, desktop]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: BUNDLES_ONLY=1 bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/build.mjs
+      - if: matrix.app == 'desktop'
+        run: sudo apt-get update && sudo apt-get install -y xvfb && npm run build:desktop
+      - name: Land
+        run: |
+          if [ "${{ matrix.app }}" = desktop ]; then
+            LABEL=desktop ELECTRON_DISABLE_SANDBOX=1 timeout 8000 xvfb-run -a node scripts/bench-land.mjs desktop || echo "=== ended: $?"
+          else
+            LABEL=browser CANVAST_BUILD_DIR=dist timeout 8000 node scripts/bench-land.mjs || echo "=== ended: $?"
+          fi
