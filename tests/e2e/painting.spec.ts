@@ -4583,6 +4583,10 @@ test.describe("the Painting view", () => {
     // (a filter layer written as its picture, made from what is under it: grey over the blue half, from one pass over the painting)
     await command(p, "painting.layerNew", { name: "Grey" });
     await command(p, "painting.layerKind", { kind: "filter", filter: { id: "desaturate", values: {} } });
+    // (its own pixels white over the left half: it shows there, as the original's filter layer shows where its pixels are white)
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 20, h: 30 } });
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.selectNone");
     await command(p, "painting.saveAs", { name: "red dot.psd" });
     await expect.poll(async () => (await state(p)).name).toBe("red dot.psd");
     const was = (await state(p)).layers.map((l) => [l.name, l.blend, l.opacity]);
