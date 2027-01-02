@@ -11,13 +11,13 @@ Before timing a version, look here: a version already timed by the same benchmar
 | [brushes-compare](#brushes-compare) | 6 | 2026-12-26 | 2026-12-28 |
 | [brushes-start](#brushes-start) | 4 | 2026-12-27 | 2026-12-27 |
 | [compare](#compare) | 33 | 2026-12-26 | 2026-12-28 |
-| [kra](#kra) | 35 | 2026-12-25 | 2027-01-02 |
-| [land](#land) | 3 | 2027-01-02 | 2027-01-02 |
+| [kra](#kra) | 38 | 2026-12-25 | 2027-01-02 |
+| [land](#land) | 7 | 2027-01-02 | 2027-01-02 |
 | [library](#library) | 73 | 2026-10-29 | 2026-12-24 |
 | [paint](#paint) | 78 | 2026-12-24 | 2026-12-29 |
 | [sqlite](#sqlite) | 1 | 2026-10-29 | 2026-10-29 |
 | [start](#start) | 10 | 2026-12-27 | 2026-12-28 |
-| [tools](#tools) | 2 | 2027-01-02 | 2027-01-02 |
+| [tools](#tools) | 3 | 2027-01-02 | 2027-01-02 |
 
 ## ab
 
@@ -156,6 +156,9 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2027-01-02 16:03 | 1.4.604 |  | fix/duet | [53321677428](https://github.com/emarpiee/canvast/actions/runs/53321677428) | ❌ | 629 |
 | 2027-01-02 16:40 | 1.4.607 |  | fix/duet | [53326246904](https://github.com/emarpiee/canvast/actions/runs/53326246904) | ❌ | 628 |
 | 2027-01-02 16:41 | 1.4.607 |  | fix/duet | [53326367291](https://github.com/emarpiee/canvast/actions/runs/53326367291) | ✅ | 228 |
+| 2027-01-02 17:22 | 1.4.612 |  | fix/duet | [53331333523](https://github.com/emarpiee/canvast/actions/runs/53331333523) | ✅ | 174 |
+| 2027-01-02 17:29 | 1.4.614 |  | fix/duet | [53332145115](https://github.com/emarpiee/canvast/actions/runs/53332145115) | ❌ | 52 |
+| 2027-01-02 17:29 | 1.4.614 |  | fix/duet | [53332183278](https://github.com/emarpiee/canvast/actions/runs/53332183278) | ✅ | 25 |
 
 ## land
 
@@ -164,6 +167,10 @@ Before timing a version, look here: a version already timed by the same benchmar
 | 2027-01-02 15:45 | 1.4.602 | browser desktop | bench/land1 | [53319588054](https://github.com/emarpiee/canvast/actions/runs/53319588054) | ✅ | 48 |
 | 2027-01-02 16:10 | 1.4.604 | desktop browser | bench/land1 | [53322546287](https://github.com/emarpiee/canvast/actions/runs/53322546287) | ✅ | 48 |
 | 2027-01-02 16:27 | 1.4.606 | browser desktop | bench/land1 | [53324685969](https://github.com/emarpiee/canvast/actions/runs/53324685969) | ✅ | 48 |
+| 2027-01-02 16:51 | 1.4.608 | browser desktop | fix/duet | [53327565334](https://github.com/emarpiee/canvast/actions/runs/53327565334) | ✅ | 32 |
+| 2027-01-02 16:53 | 1.4.609 | browser desktop | fix/duet | [53327830844](https://github.com/emarpiee/canvast/actions/runs/53327830844) | ✅ | 32 |
+| 2027-01-02 16:53 | 1.4.609 | browser desktop | fix/duet | [53327836951](https://github.com/emarpiee/canvast/actions/runs/53327836951) | ✅ | 32 |
+| 2027-01-02 16:57 | 1.4.610 | desktop browser | fix/duet | [53328285442](https://github.com/emarpiee/canvast/actions/runs/53328285442) | ✅ | 32 |
 
 ## library
 
@@ -353,3 +360,4 @@ Before timing a version, look here: a version already timed by the same benchmar
 | --- | --- | --- | --- | --- | --- | --- |
 | 2027-01-02 16:05 | 1.4.604 | head | bench/tools1 | [53321951867](https://github.com/emarpiee/canvast/actions/runs/53321951867) | ✅ | 12 |
 | 2027-01-02 16:22 | 1.4.605 | 604 605 | bench/tools2 | [53324081500](https://github.com/emarpiee/canvast/actions/runs/53324081500) | ✅ | 25 |
+| 2027-01-02 17:10 | 1.4.611 | head | bench/tools-undo-adjust | [53329800405](https://github.com/emarpiee/canvast/actions/runs/53329800405) | ✅ | 11 |
