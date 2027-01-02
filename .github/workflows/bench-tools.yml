@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
-      VERSIONS: ${{ inputs.versions || '' }}
+      VERSIONS: ${{ inputs.versions || '604:d07baccc 605:250ee26f' }}
       CASES: ${{ inputs.cases || '' }}
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
