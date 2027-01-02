@@ -3851,3 +3851,32 @@ test("empty files are each a file of their own: put back, renamed or two at once
     await app.close();
   }
 });
+
+test("in the desktop app's own window, what floats over a painting's vector layer is drawn over its shapes: the tooltip and a menu, as the window's picture shows them", async () => {
+  const { tipOverStage, underShows, vectorOverStage, overShapes } = await import("./floating-over");
+  const workspace = tempDir("canvast-float-");
+  // (the window on the screen, not hidden: its own picture is what the graphics put on the screen)
+  const app = await electron.launch({
+    args: [join(buildDir(), "desktop"), `--workspace=${workspace}`, `--user-data-dir=${workspace}-userdata`],
+    env: { ...process.env, CANVAST_HIDDEN: "0", CANVAST_HASH: "#debug", CANVAST_EXPORT_DIR: `${workspace}-exports`, CANVAST_NO_OPEN: "1" },
+  });
+  const page = await app.firstWindow();
+  await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined", null, { timeout: 30_000 });
+  await page.evaluate(() => window.__canvastDebug.setSetting("ui.properties", "bar"));
+  await command(page, "go.painting");
+  await command(page, "painting.new", { width: 800, height: 600 });
+  await expect.poll(async () => ((await page.evaluate(() => window.__canvastDebug.painting())) as unknown as { open: boolean }).open).toBe(true);
+  // (the window's own picture: a page screenshot takes the focus, and a tip goes when the window loses it)
+  const shot = async (clip: { x: number; y: number; width: number; height: number }): Promise<Buffer> =>
+    Buffer.from(await app.evaluate(async ({ BrowserWindow }, c) => (await BrowserWindow.getAllWindows()[0]!.webContents.capturePage(c)).toPNG().toString("base64"), clip), "base64");
+  await vectorOverStage(page);
+  expect(await underShows(page, await tipOverStage(page), shot), "the tooltip over the vector layer's shapes").toBeLessThan(0.02);
+  await page.mouse.move(2, 2);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Edit" });
+  await expect(menu).toBeVisible();
+  const on = await overShapes(page, (await menu.boundingBox())!);
+  expect(on, "the Edit menu lands over the painting").not.toBeNull();
+  expect(await underShows(page, on!, shot), "the Edit menu over the vector layer's shapes").toBeLessThan(0.02);
+  await app.close();
+});

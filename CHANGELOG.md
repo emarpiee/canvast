@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.602 — Tooltips and menus stay over a vector layer's shapes (2027-01-02)
+
+- **Fixed:** with a vector layer picked in a painting, a tooltip over the painting could be drawn under that layer's shapes (the Freehand selection tip, half hidden by a shape under it) in the desktop app; with any other layer picked it showed whole. A vector layer is edited on a canvas of its own laid over the painting, and the tip was drawn together with what lies under that canvas. Every floating thing (tooltips, menus, lists, popovers, the colour picker, dialogs and windows, the floating panels, the painting's pies and dials, the tips line, and the bars by a vector layer's shapes) is now drawn on its own, after the canvases under it. Checked over every kind of layer (vector, with its shape selected or not, and locked; paint, fill, filter, clone, group, clipped, hidden) in Chromium, Firefox, at twice the pixel ratio and in the desktop app's own window; GitHub's machines never drew it wrong, so the last check is on a desktop's own graphics
+
+### For developers
+
+- src/styles.css: one rule after `.app-tip` puts every floating kind on a compositor layer of its own (`will-change: opacity`, which gives a `position: fixed` inside it no new containing block), the children of `.pt-vector` but its canvas among them; a new floating kind goes in it
+- tests/e2e/floating-over.ts (new): a vector layer with one shape over the whole stage (`vectorOverStage`), a tooltip found over it (`tipOverStage`, the pointer coming across the stage), and `underShows`, the part of a box the screen's own picture shows in the shapes' colour (a Playwright screenshot, or the desktop window's `capturePage`)
+- tests/e2e/painting.spec.ts: "what floats is drawn over the painting on every kind of layer…" (a tooltip with each kind active; on a vector and a paint layer the Edit menu, a bar's popover, the canvas's menu or the pie, Layer Properties and a dialog); tests/e2e/desktop.spec.ts: the tooltip and the Edit menu over a vector layer in the desktop window; `floatingProblems` (harness) fails a shown menu, popover, chip bar or tooltip that is not a layer of its own
+
 ## 1.4.601 — .kra files open in the original without a warning (2027-01-01)
 
 - **Fixed:** a `.kra` saved in canvast made the original painting app say "There were problems opening" the file, with "Could not load profile" once for every paint layer: canvast wrote each layer's pixels but not the colour profile the original keeps beside them. Every `.kra` canvast saves now holds the sRGB profile for the image and for each paint layer, as the original writes them, so it opens with no message, whether the painting was made in canvast or in the original, saved or saved as. A file canvast saved before shows the message until it is opened in canvast and saved again; its pixels were never harmed ([Saving paintings](MANUAL.md#saving-paintings))

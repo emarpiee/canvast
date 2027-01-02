@@ -3282,7 +3282,7 @@ Open the panels from the right edge: they dock beside the column of their button
 | **Menus and lists** | Everywhere | Each row has an icon, a name and a few words; what is chosen has a tick at the row's right end, the same in every menu and list of the app |
 | **Screenshot** | The camera button | Saves the selection, or the whole view, to the library. Settings choose the format, quality, name, folder and tags, and whether to include the canvas pattern and the interface, a transparent background, and a copy on the clipboard |
 | **Hint line** | Bottom | What the tool does, and what each key does over a handle: plain text on the canvas, on one line (a long hint ends with …) |
-| **Tooltips** | Over a button | A few words: what it is, and its key. Drawn by the app, always inside the window. *Hints and tooltips* in Settings > Appearance turns them off |
+| **Tooltips** | Over a button | A few words: what it is, and its key. Drawn by the app, always inside the window and over the canvas and the painting. *Hints and tooltips* in Settings > Appearance turns them off |
 | **Notices** | Above the Actions bar | Report results, often with a *View* button that opens what was made. They fade after a time that fits their length (an error stays to be read), and stack above the Actions bar, never over it |
 | **Long work** | A notice | Exporting, importing, opening a library, moving files, deleting everything: a notice with a progress bar and its current stage, which stays until the work ends and then says the result |
 | **Layouts** | | Adapt to large, medium and phone-sized screens, with scroll cues on bars that scroll. The panels keep their place when the options at the top come and go |

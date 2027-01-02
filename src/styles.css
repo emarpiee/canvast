@@ -2514,6 +2514,12 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .layer.is-selected .layer-state[aria-pressed="false"] { opacity: 0.6; }
 /* The app's own tooltip (ui/tooltip.ts, B45): in the top layer, placed inside the window by its script. */
 .app-tip { position: fixed; inset: auto; margin: 0; max-width: min(var(--tip-w), calc(100vw - 2 * var(--near))); padding: var(--s-2) var(--s-4); color: var(--tip-fg); background: var(--tip-bg); border: var(--line-w) solid var(--tip-bg); border-radius: var(--r-sm); box-shadow: var(--hud-lift); font-size: var(--text-sm); line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
+/* What floats over the canvases (tooltips, menus, popovers, dialogs, the floating panels and the painting's pies and dials, the tips line,
+   and the bars over a vector layer) is each a compositor layer of its own (`will-change: opacity`: no new place for what is fixed in it),
+   so it is put on the screen after the canvases under it, the painting's vector layer among them; a tooltip that shared its layer with
+   what is under a vector layer's canvas was drawn under that layer's shapes on a desktop's graphics. One rule, for every kind: a new
+   floating kind goes in it (`floatingProblems` in tests/e2e/harness.ts reads it). */
+:is(.app-tip, .pop-menu, .combo-pop, .colour-pop, .vchip-pop, .props-near, .ctx-wrap, .lib-pick, .palette, .note-link-peek, .place-menu, .hint-float, dialog, #dock-float > *, #dock-top > *, .pt-floats > *, .pt-pie, .pt-dial, .pt-colour-pop, .pt-cycle-gear, .pt-drop, .pt-dghost, .pt-selbar, .pt-vector > :not(.pt-vector-canvas)) { will-change: opacity; }
 .layers-panel .layer .more-btn { width: var(--row-btn); height: var(--row-btn); }
 .layers-panel .layer.is-selected .more-btn { color: inherit; }
 @media (hover: none), (max-width: 640px) { .layers-panel .layer .more-btn { width: 32px; height: 32px; } }

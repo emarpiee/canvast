@@ -540,7 +540,11 @@ function floatingRules(page: Page): Promise<string[]> {
       const what = f.className.split(" ")[0];
       if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${what}: runs out of the window`);
       if (sel && overlaps(r, sel)) out.push(`${what}: covers the selected things`);
+      // (a compositor layer of its own, drawn after the canvases under it: the floating rule at .app-tip in src/styles.css)
+      if (!getComputedStyle(f).willChange.includes("opacity")) out.push(`${what}: not a layer of its own (will-change)`);
     }
+    const tip = document.querySelector<HTMLElement>("[data-testid=tooltip]");
+    if (tip?.matches(":popover-open") && !getComputedStyle(tip).willChange.includes("opacity")) out.push("app-tip: not a layer of its own (will-change)");
     // No floating bar over another (the owner's rule; menus are not bars): they stack past each other (ui/near-selection.ts EDGE_BARS).
     const bars = [...document.querySelectorAll<HTMLElement>(".props-near, .ctx-bar, .media-bar, .text-format, .rail-fly")].filter(shown); // (a tool's kinds beside the rail are an edge bar too)
     bars.forEach((a, i) => { for (const b of bars.slice(i + 1)) if (!a.contains(b) && !b.contains(a) && overlaps(a.getBoundingClientRect(), b.getBoundingClientRect())) out.push(`${a.className.split(" ").at(-1)}: over ${b.className.split(" ").at(-1)}`); });

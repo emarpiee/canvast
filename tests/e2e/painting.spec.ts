@@ -3,6 +3,7 @@ import { expect, test, command } from "./harness";
 import type { App } from "./harness";
 import { makePng } from "./png";
 import { deflatedZip } from "./zips";
+import { middleOf, overShapes, stageBox, tipOverStage, underShows, vectorOverStage } from "./floating-over";
 
 /**
  * The painting tool (src/painting/, its host src/ui/painting-host.ts): its own view with pixel layers, brushes that follow pressure,
@@ -2566,6 +2567,95 @@ test.describe("the Painting view", () => {
     await command(p, "painting.new", { width: 64, height: 64 });
     await command(p, "painting.open", { hash });
     await expect.poll(async () => (await comps()).map((c) => c.name)).toEqual(["Ink only", "001"]);
+  });
+  test("what floats is drawn over the painting on every kind of layer: a tooltip with each kind active (a vector layer's own canvas, its shape selected or not, locked; paint, fill, filter, clone, group, clipped, hidden), and on a vector layer and a paint layer a menu, a chip's popover, the canvas's menu or the pie, a layer's window and a dialog", async ({ app }) => {
+    test.setTimeout(150_000); // (about a minute on GitHub)
+    const p = app.page;
+    await openPainting(app);
+    const paint = (await state(p)).active as string;
+    const vector = await vectorOverStage(p);
+    // (every other kind made above the paint layer, so under the vector layer: its shape stays over the whole stage)
+    const kinds: Array<[string, string]> = [["vector", vector], ["paint", paint]];
+    const made = async (what: string, ...steps: Array<[string, Record<string, unknown>]>): Promise<void> => {
+      await command(p, "painting.layerPick", { layer: paint });
+      for (const [id, o] of steps) await command(p, id, o);
+      kinds.push([what, (await state(p)).active as string]);
+    };
+    await made("fill", ["painting.layerKind", { kind: "fill", fill: "#336699" }]);
+    await made("filter", ["painting.layerKind", { kind: "filter", filter: { id: "levels", values: {} } }]);
+    await made("clone", ["painting.layerKind", { kind: "clone", source: paint }]);
+    await made("group", ["painting.layerGroupNew", {}]);
+    await made("clipped", ["painting.layerNew", {}], ["painting.layerSet", { inherit: true }]);
+    await made("hidden", ["painting.layerNew", {}], ["painting.layerSet", { visible: false }]);
+    await made("locked vector", ["painting.layerKind", { kind: "vector" }], ["painting.layerSet", { locked: true }]);
+    expect(new Set(kinds.map((k) => k[1])).size, "each kind is a layer of its own").toBe(kinds.length);
+    const shapes = p.getByTestId("painting-vector");
+    const tipOver = async (what: string): Promise<void> => {
+      const b = await tipOverStage(p);
+      expect(await underShows(p, b), `the tooltip on ${what}: drawn over the shapes`).toBeLessThan(0.02);
+    };
+    for (const [what, id] of kinds) {
+      await command(p, "painting.layerPick", { layer: id });
+      if (what === "vector") await expect(shapes).toBeVisible();
+      else await expect(shapes).toHaveCount(0);
+      await tipOver(what);
+      if (what === "vector") {
+        await command(p, "edit.selectAll"); // (the shape selected: its outline and handles drawn over it)
+        await tipOver("vector, its shape selected");
+        await command(p, "select.none");
+      }
+    }
+    // the rest of what floats, over a vector layer's shapes (its own canvas) and over a paint layer (the painting's)
+    const over = async (what: string, el: Locator, part = 1): Promise<void> => {
+      await expect(el).toBeVisible();
+      await p.waitForTimeout(300); // (shown whole: a pie fades in)
+      const on = await overShapes(p, middleOf((await el.boundingBox())!, part));
+      expect(on, `${what} lands over the painting`).not.toBeNull();
+      expect(await underShows(p, on!), `${what}: drawn over the shapes`).toBeLessThan(0.02);
+    };
+    for (const id of [vector, paint]) {
+      await command(p, "painting.layerPick", { layer: id });
+      const on = id === vector ? "on the vector layer" : "on the paint layer";
+      await p.getByRole("button", { name: "Edit", exact: true }).click();
+      await over(`the Edit menu ${on}`, p.getByRole("menu", { name: "Edit" }));
+      await p.keyboard.press("Escape");
+      await expect(p.getByRole("menu", { name: "Edit" })).toHaveCount(0);
+      // (a chip's popover: the painting's options bar, or on a vector layer the canvas's chips by the selected shape)
+      if (id === vector) {
+        await p.evaluate(() => window.__canvastDebug.setSetting("ui.properties", "near"));
+        await command(p, "edit.selectAll");
+      }
+      await p.locator(id === vector ? ".pt-vector .props-near .vchip:not(.vchip-part):visible" : ".painting-view [data-optbar] .vchip:not(.vchip-part):visible").first().click({ timeout: 5_000 });
+      await over(`a chip's popover ${on}`, p.locator(".vchip-pop"));
+      await p.keyboard.press("Escape");
+      await expect(p.locator(".vchip-pop")).toBeHidden();
+      if (id === vector) {
+        await command(p, "select.none");
+        await p.evaluate(() => window.__canvastDebug.setSetting("ui.properties", "bar"));
+      }
+      // the right button on the painting: the canvas's own menu on a vector layer, the pie on a paint layer
+      const s = await stageBox(p);
+      await p.mouse.move(s.x + s.width / 2, s.y + s.height / 2);
+      if (id === vector) {
+        await p.mouse.click(s.x + s.width / 2, s.y + s.height / 2, { button: "right" });
+        await over(`the canvas's menu ${on}`, p.locator(".pop-menu:visible").first());
+        await p.keyboard.press("Escape");
+      } else {
+        await p.mouse.down({ button: "right" });
+        await expect(p.getByTestId("painting-pie")).toHaveClass(/is-shown/);
+        await over(`a pie slice ${on}`, p.locator("[data-testid=painting-pie] .pt-pie-tile:visible").first(), 0.5);
+        await p.keyboard.press("Escape");
+        await p.mouse.up({ button: "right" });
+      }
+      await command(p, "painting.layerProperties", { layer: id });
+      await over(`the layer's window ${on}`, p.locator("dialog.pt-props-dlg"), 0.6);
+      await p.locator("dialog.pt-props-dlg").evaluate((d: HTMLDialogElement) => d.close());
+      await p.evaluate(() => void window.__canvastDebug.runCommand("painting.layerRename", { layer: (window.__canvastDebug.painting() as unknown as { active: string }).active }, "test"));
+      const dlg = p.locator("dialog[open]:modal");
+      await over(`a dialog ${on}`, dlg, 0.6);
+      await p.keyboard.press("Escape");
+      await expect(dlg).toHaveCount(0);
+    }
   });
   test("a vector layer: made by Shift+Insert, its items drawn and edited by the canvas's own tools and floating toolbar over the painting; each change one undo step", async ({ app }) => {
     const p = app.page;
