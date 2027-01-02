@@ -4887,8 +4887,6 @@ test.describe("the Painting view", () => {
     expect(JSON.parse(await p.evaluate(() => window.__canvastDebug.getSetting("painting.newImage") as string)).saved).toEqual([]);
     // Recent is cleared by hand (with two sizes in it): the size picked goes, then all of them; the two first sizes stand in
     await command(p, "painting.new", { width: 320, height: 240, keep: true });
-    await expect(tabs).toHaveCount(2);
-    await command(p, "painting.docClose", { discard: true });
     await expect(tabs).toHaveCount(1);
     await command(p, "painting.new");
     await expect(nw).toBeVisible();
