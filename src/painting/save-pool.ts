@@ -7,7 +7,8 @@
  */
 import workerText from "virtual:dab-worker";
 import { packSquares, type PackDone, type PackJob, type PackKind, type PackSquare } from "./kra-pack";
-import { TILE, deviceBlob } from "./kra-tiles";
+import { TILE, deviceBlob, deviceHead } from "./kra-tiles";
+import { crc32, crc32Combine } from "./crc32";
 import { tileOf } from "./tiles";
 
 /** Squares in one job: big enough that sending it costs little, small enough that the helpers share a layer evenly. */
@@ -21,7 +22,7 @@ let helpers: Worker[] | null = null;
 let url: string | null = null;
 const free: Worker[] = [];
 const waiting: Array<(w: Worker | null) => void> = [];
-const jobs = new Map<number, { ok: (out: Uint8Array[]) => void; bad: (e: Error) => void }>();
+const jobs = new Map<number, { ok: (p: Packed) => void; bad: (e: Error) => void }>();
 let nextJob = 1;
 let idle: ReturnType<typeof setTimeout> | undefined;
 /** Turned off for a comparison (the tests' and the bench's): the page packs everything. */
@@ -39,7 +40,7 @@ function start(): Worker[] {
         const r = e.data, j = jobs.get(r.pack);
         if (!j) return;
         jobs.delete(r.pack);
-        if (r.out) j.ok(r.out);
+        if (r.out) j.ok({ out: r.out, crc: r.crc ?? crcOf(r.out) });
         else j.bad(new Error(r.error ?? "the helper could not pack it"));
       };
       return w;
@@ -67,22 +68,32 @@ function give(w: Worker): void {
 }
 const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
+/** What a job packed, and its CRC-32. */
+interface Packed {
+  out: Uint8Array[];
+  crc: number;
+}
+const crcOf = (out: readonly Uint8Array[]): number => out.reduce((c, o) => crc32(o, c), 0);
+const onPage = (squares: PackSquare[], kind: PackKind): Packed => {
+  const out = packSquares(squares, kind);
+  return { out, crc: crcOf(out) };
+};
 /** One job packed: by a helper, or by the page when there is none (or it failed: the page packs it again, the same bytes). */
-async function packJob(squares: PackSquare[], kind: PackKind): Promise<Uint8Array[]> {
+async function packJob(squares: PackSquare[], kind: PackKind): Promise<Packed> {
   if (!start().length) {
     await breathe();
-    return packSquares(squares, kind);
+    return onPage(squares, kind);
   }
   const w = await take();
-  if (!w) return packSquares(squares, kind);
+  if (!w) return onPage(squares, kind);
   try {
-    return await new Promise<Uint8Array[]>((ok, bad) => {
+    return await new Promise<Packed>((ok, bad) => {
       const id = nextJob++;
       jobs.set(id, { ok, bad });
       w.postMessage({ pack: { id, kind, squares } satisfies PackJob });
     });
   } catch {
-    return packSquares(squares, kind);
+    return onPage(squares, kind);
   } finally {
     give(w);
   }
@@ -90,10 +101,21 @@ async function packJob(squares: PackSquare[], kind: PackKind): Promise<Uint8Arra
 
 /** A paint device's file (as a Blob: its parts are never copied into one) from squares in the file's order. */
 async function deviceOf(squares: readonly PackSquare[], kind: PackKind): Promise<Blob> {
-  const jobsOf: Array<Promise<Uint8Array[]>> = [];
+  const jobsOf: Array<Promise<Packed>> = [];
   for (let i = 0; i < squares.length; i += BATCH) jobsOf.push(packJob(squares.slice(i, i + BATCH), kind));
-  const chunks = (await Promise.all(jobsOf)).flat();
-  return deviceBlob(kind === "rgba" ? 4 : 1, chunks);
+  return deviceFrom(kind, await Promise.all(jobsOf));
+}
+/** Each device file's CRC-32, put together from its packed pieces' own: the host gives it to its ZIP writer, which then never reads the file. */
+const packedCrcs = new WeakMap<Blob, number>();
+export const packedCrc = (b: Blob): number | undefined => packedCrcs.get(b);
+/** The device file of packed jobs in order, its CRC-32 put together from theirs (`packedCrc`). */
+function deviceFrom(kind: PackKind, jobs: readonly Packed[]): Blob {
+  const chunks = jobs.flatMap((j) => j.out), head = deviceHead(kind === "rgba" ? 4 : 1, chunks.length);
+  let crc = crc32(head);
+  for (const j of jobs) crc = crc32Combine(crc, j.crc, j.out.reduce((k, o) => k + o.length, 0));
+  const b = deviceBlob(kind === "rgba" ? 4 : 1, chunks);
+  packedCrcs.set(b, crc >>> 0);
+  return b;
 }
 
 /** Kept squares (key "x,y" and pixels) as squares to pack, in the file's order (top row first, each from the left). */
@@ -110,7 +132,7 @@ export function keptSquares(sq: ReadonlyArray<[string, ImageData]>): PackSquare[
  * stopped the page for a fifth of a second at every autosave), each band cut in squares and packed while the next is read.
  */
 export async function pictureDevice(read: (y: number, h: number) => ImageData, width: number, height: number, kind: PackKind): Promise<Blob> {
-  const all: Array<Promise<Uint8Array[]>> = [];
+  const all: Array<Promise<Packed>> = [];
   for (let y = 0; y < height; y += TILE) {
     const h = Math.min(TILE, height - y), band = read(y, h), squares: PackSquare[] = [];
     for (let x = 0; x < width; x += TILE) {
@@ -122,7 +144,7 @@ export async function pictureDevice(read: (y: number, h: number) => ImageData, w
     // (one band in the helpers' hands at a time per helper: the page reads the next while they pack)
     if (all.length % Math.max(1, helpers?.length ?? 1) === 0) await all[all.length - 1];
   }
-  return deviceBlob(kind === "rgba" ? 4 : 1, (await Promise.all(all)).flat());
+  return deviceFrom(kind, await Promise.all(all));
 }
 
 /** Each kept square's number (its pixels never change: a change is a new square), to know a layer as it was at the last save. */

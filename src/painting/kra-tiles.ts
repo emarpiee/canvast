@@ -146,8 +146,9 @@ export function tileChunk(pixelSize: number, t: Tile): [Uint8Array, Uint8Array] 
   return [enc.encode(`${t.x},${t.y},LZF,${body.length}\n`), body];
 }
 /** A paint device's file as a Blob of its header and packed tiles (each a place line and its bytes, `tileChunk` joined), never copied into one. */
-export const deviceBlob = (pixelSize: number, tiles: readonly Uint8Array[]): Blob =>
-  new Blob([enc.encode(`VERSION 2\nTILEWIDTH ${TILE}\nTILEHEIGHT ${TILE}\nPIXELSIZE ${pixelSize}\nDATA ${tiles.length}\n`), ...(tiles as readonly BlobPart[])]);
+export const deviceBlob = (pixelSize: number, tiles: readonly Uint8Array[]): Blob => new Blob([deviceHead(pixelSize, tiles.length) as BlobPart, ...(tiles as readonly BlobPart[])]);
+/** A paint device file's header, for `n` tiles. */
+export const deviceHead = (pixelSize: number, n: number): Uint8Array => enc.encode(`VERSION 2\nTILEWIDTH ${TILE}\nTILEHEIGHT ${TILE}\nPIXELSIZE ${pixelSize}\nDATA ${n}\n`);
 /** A paint device's file: its header for `n` tiles, then their chunks. */
 function deviceFile(pixelSize: number, n: number, chunks: readonly Uint8Array[]): Uint8Array {
   const head = enc.encode(`VERSION 2\nTILEWIDTH ${TILE}\nTILEHEIGHT ${TILE}\nPIXELSIZE ${pixelSize}\nDATA ${n}\n`);

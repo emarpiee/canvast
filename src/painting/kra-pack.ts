@@ -34,6 +34,8 @@ export interface PackJob {
 export interface PackDone {
   pack: number;
   out?: Uint8Array[];
+  /** The CRC-32 of `out` one after the other, so the page never reads it again to write the ZIP. */
+  crc?: number;
   error?: string;
 }
 

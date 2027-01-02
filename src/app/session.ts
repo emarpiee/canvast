@@ -1288,7 +1288,8 @@ export class Session {
       await this.persistence.flush();
       if (await this.storage?.folderSync?.saveFile(old, bytes)) return hash;
       const e = await this.catalog.entry(old);
-      const { record } = await this.assets.importFileDetailed(file, false);
+      // (its hash, worked out above from these very bytes, not worked out again)
+      const { record } = await this.assets.importFileDetailed(file, false, undefined, hash);
       if (e) await this.catalog.updateMeta(record.hash, { addFolders: e.folderIds?.slice(0, 1) ?? [], addTags: e.tags ?? [], favorite: !!e.favorite, hidden: !!e.hidden, note: e.note ?? "", fields: e.fields ?? [], ...(e.thumb ? { thumb: e.thumb } : {}) });
       await this.followAsset(old, record.hash, { w: record.pixelW, h: record.pixelH });
       await this.catalog.markDeleted(old);

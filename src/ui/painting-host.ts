@@ -13,7 +13,7 @@ import type { Session } from "../app/session";
 import type { AssetLibrary } from "../assets/asset-library";
 import { meta } from "../assets/asset-catalog";
 import { zipEntry } from "../assets/art-preview";
-import { writeZip } from "../storage/zip";
+import { recordStart, writeZip, zipDirectory, type ZipInput } from "../storage/zip";
 import { fileInLibrary } from "../app/library-filing";
 import { pngWithDpi } from "../app/export-files";
 import { openArchive } from "../assets/archive";
@@ -956,6 +956,19 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
    * again in their order (mimetype first, stored).
    */
   async function nameInside(file: File): Promise<File> {
+    // (a file all stored, as canvast writes them (an autosave copy just made, a backup of the file as saved): its parts taken as slices
+    // of it with their checksums from its directory, nothing read or checked again; the whole file was read twice over for it)
+    const { records } = await zipDirectory(file, "any");
+    const own = records.filter((r) => !r.name.endsWith("/") && r.name !== "canvast/file-name.txt").sort((x, y) => x.localOffset - y.localOffset);
+    if (own.length && own.every((r) => r.method === 0 && !(r.flags & 1) && r.csize === r.usize)) {
+      const parts: ZipInput[] = [];
+      for (const r of own) {
+        const at = await recordStart(file, r);
+        parts.push({ name: r.name, data: file.slice(at, at + r.csize), crc: r.crc });
+      }
+      parts.push({ name: "canvast/file-name.txt", data: new Blob([file.name], { type: "text/plain" }) });
+      return new File([await writeZip(parts)], file.name, { type: file.type });
+    }
     const ar = await openArchive(file);
     const files = ar.entries.filter((e) => !e.dir && e.record && e.path !== "canvast/file-name.txt").sort((x, y) => x.record!.localOffset - y.record!.localOffset);
     const parts: Array<{ name: string; data: Blob }> = [];
@@ -1048,7 +1061,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     let blob: Blob | null;
     if (pt) blob = await pictureBlob(pt === "jpeg" ? onColour(p.comp, "#ffffff") : p.comp, pt, pt === "png" ? undefined : 92);
     else if (psd) blob = await pkg.psdBytes(p);
-    else blob = await writeZip((await (kra ? pkg.kraParts(p, extras, await kraWrite(a)) : pkg.oraParts(p, extras))).map((x) => ({ name: x.name, data: x.data })));
+    else blob = await writeZip((await (kra ? pkg.kraParts(p, extras, await kraWrite(a)) : pkg.oraParts(p, extras))).map((x) => ({ name: x.name, data: x.data, crc: pkg.packedCrc(x.data) })));
     if (!blob) {
       d.say(`This browser cannot write ${pt?.toUpperCase()} pictures: save it as .kra or .ora.`);
       return null;
@@ -1166,7 +1179,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     let shown: Progress | null = null;
     const slow = setTimeout(() => (shown = d.progress?.(`Autosaving “${a.name}”`) ?? null), AUTOSAVE_QUIET_MS);
     try {
-      const file = new File([await writeZip((await pkg.kraParts(p, [], await kraWrite(a))).map((x) => ({ name: x.name, data: x.data })))], autoName(a.name), { type: pkg.KRA_MIME });
+      const file = new File([await writeZip((await pkg.kraParts(p, [], await kraWrite(a))).map((x) => ({ name: x.name, data: x.data, crc: pkg.packedCrc(x.data) })))], autoName(a.name), { type: pkg.KRA_MIME });
       await internal("the painting's autosave copy (Settings > Painting > Autosave every)", () => keepCopy(a, file));
       autoAt.set(p, rev);
       (shown as Progress | null)?.done();

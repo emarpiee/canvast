@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deviceBlob, lzfCompress, lzfDecompress, pixelReader, readTiles, writeTiles, TILE } from "../../src/painting/kra-tiles";
-import { squaresDevice } from "../../src/painting/save-pool";
+import { packedCrc, squaresDevice } from "../../src/painting/save-pool";
+import { crc32, crc32Combine } from "../../src/painting/crc32";
 
 describe("the original's own file: tiles", () => {
   it("LZF packs and unpacks to the same bytes: runs, noise and long repeats", () => {
@@ -46,6 +47,10 @@ describe("the original's own file: tiles", () => {
       });
     const owner = {}, blob = await squaresDevice(owner, "L1", squares, "rgba");
     expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([...writeTiles(4, tiles)]);
+    // (its checksum put together from the packed pieces' own, told to the ZIP writer, is the one of its bytes)
+    expect(packedCrc(blob)).toBe(crc32(new Uint8Array(await blob.arrayBuffer())));
+    const a = new Uint8Array([1, 2, 3, 250]), b = new Uint8Array(70000).map((_, i) => (i * 31) & 255);
+    expect(crc32Combine(crc32(a), crc32(b), b.length)).toBe(crc32(b, crc32(a)));
     expect(await squaresDevice(owner, "L1", [...squares], "rgba")).toBe(blob);
     const changed = squares.map(([k, v], i): [string, ImageData] => [k, i === 5 ? sq(99) : v]);
     expect(await squaresDevice(owner, "L1", changed, "rgba")).not.toBe(blob);

@@ -3,6 +3,7 @@
  * stroke's squares the page shares with it; then it counts itself done. The same code as the page's (`stampWith`): the same values.
  */
 import { packSquares, type PackDone, type PackJob } from "./kra-pack";
+import { crc32 } from "./crc32";
 import { StampViews, stampWith, type NativeLay, type NativeTexture, type NativeTip, type StampExports } from "./native-stamp";
 
 /** One square's part of the dab: its square (and its colours), the square's corner, and the part. */
@@ -34,7 +35,9 @@ scope.onmessage = (e) => {
     const post = (self as unknown as { postMessage(m: PackDone, t?: Transferable[]): void }).postMessage.bind(self);
     try {
       const out = packSquares(j.pack.squares, j.pack.kind);
-      post({ pack: j.pack.id, out }, out.map((o) => o.buffer as ArrayBuffer));
+      let crc = 0;
+      for (const o of out) crc = crc32(o, crc);
+      post({ pack: j.pack.id, out, crc }, out.map((o) => o.buffer as ArrayBuffer));
     } catch (err) {
       post({ pack: j.pack.id, error: String(err) });
     }

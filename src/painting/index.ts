@@ -16,6 +16,7 @@ export type { Brush } from "./brushes";
 export { oraParts, fromOra, OPEN_CANCELLED, type OpenSteps } from "./file";
 export { kraParts, fromKra, KRA_MIME, type KraWrite, type KraRead } from "./kra";
 export { psdBytes, fromPsd, PSD_MIME } from "./psd";
+export { packedCrc } from "./save-pool";
 export { fromClip } from "./clip";
 export { splitRects } from "./image-ops";
 export { SPLIT_TYPES } from "./image-windows";

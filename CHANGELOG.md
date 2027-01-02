@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.612 — Saving reads the file less (2027-01-03)
+
+- **Fixed:** saving a big painting read every layer's packed bytes again to work out the file's checksums; the helpers that pack the layers now work them out as they pack, and the autosave copy and the backup no longer read the whole saved file twice over ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** saving a painting worked out the file's fingerprint twice; it is worked out once ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- src/painting/crc32.ts (new, inside the painting package): `crc32`, `crc32Combine` (zlib's crc32_combine). src/storage/zip.ts: `ZipInput.crc`, used instead of reading the entry.
+- dab-worker.ts: a pack job returns its CRC (`PackDone.crc`); save-pool.ts `Packed`, `deviceFrom` combine the jobs' CRCs with the header's (`deviceHead`, kra-tiles.ts), kept per Blob (`packedCrc`, exported by the package); painting-host.ts passes it with each .kra/.ora part.
+- painting-host.ts `nameInside`: an all-stored ZIP is rebuilt from slices of its records with their directory CRCs (no re-read); others as before.
+- asset-library.ts `importFileDetailed(..., known)`: session.saveVersion passes its SHA-256. Found in the desktop profile of bench run 53326367291 ("all": crc32Stream 1.3 s, three sha256, nameInside ~0.5 s).
+- tests: painting-kra.test.ts checks the told CRC and `crc32Combine`; painting.spec.ts's .psd check compares the painting as shown before and after the round trip.
+
 ## 1.4.611 — Move no longer stalls as it begins (2027-01-03)
 
 - **Fixed:** the Move tool and the Transform tool could stop for a second or more just as a drag began: the quick preview's small copy, asked for while the pen was over the painting, was made at that moment on a busy app; it is now never begun while something is dragged, and these two tools no longer keep the brushes' stroke sheets while the pen hovers ([The Painting view](MANUAL.md#the-painting-view))

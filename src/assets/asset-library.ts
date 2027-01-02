@@ -298,7 +298,7 @@ export class AssetLibrary {
     return { record, duplicate: null };
   }
 
-  async importFileDetailed(file: Blob & { name?: string }, keepDecoded = true, /** A file of the workspace folder, kept where it is (desktop build). */ at?: string): Promise<ImportOutcome> {
+  async importFileDetailed(file: Blob & { name?: string }, keepDecoded = true, /** A file of the workspace folder, kept where it is (desktop build). */ at?: string, /** Its bytes' SHA-256, when the caller has just worked it out (a painting saved): not worked out again. */ known?: string): Promise<ImportOutcome> {
     if (file.size > MAX_IMPORT_BYTES) {
       // (the desktop build copies it into the workspace folder a part at a time, and takes it in where it lies)
       if (at || !this.bigImport) throw new ImportError(`file is larger than ${MAX_IMPORT_BYTES / 2 ** 20} MiB`);
@@ -307,7 +307,7 @@ export class AssetLibrary {
     }
     const type = file.type || "application/octet-stream";
     const bytes = await file.arrayBuffer();
-    const hash = await sha256Hex(bytes);
+    const hash = known ?? (await sha256Hex(bytes));
     const existing = await this.record(hash);
     if (existing) {
       const state = this.store ? await this.store.entryState(hash) : undefined;

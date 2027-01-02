@@ -14,6 +14,8 @@ import { asBlob, isDisk, joined } from "./disk-file";
 export interface ZipInput {
   name: string;
   data: Blob;
+  /** Its CRC-32 when it is known already (an entry taken from another ZIP, whose directory has it; a painting's layer its helpers packed): its bytes are not read. */
+  crc?: number | undefined;
 }
 
 export interface ZipEntry {
@@ -101,7 +103,7 @@ export async function writeZip(entries: readonly ZipInput[], when = new Date(), 
   const names = entries.map((e) => enc.encode(e.name));
   const crcs: number[] = [];
   for (const e of entries) {
-    crcs.push(await crc32Blob(e.data));
+    crcs.push(e.crc ?? (await crc32Blob(e.data)));
     onEntry?.(crcs.length, entries.length);
   }
   // Does anything need ZIP64? Sizes and offsets are known before anything is written (every local header is the same size in either form).

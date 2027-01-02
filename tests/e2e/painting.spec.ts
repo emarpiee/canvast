@@ -4604,6 +4604,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 20, h: 30 } });
     await command(p, "painting.fill", { colour: "#ffffff" });
     await command(p, "painting.selectNone");
+    const shown = (await pixel(p, 5, 25))!;
+    expect(shown[0] === shown[1] && shown[1] === shown[2]).toBe(true);
     await command(p, "painting.saveAs", { name: "red dot.psd" });
     await expect.poll(async () => (await state(p)).name).toBe("red dot.psd");
     const was = (await state(p)).layers.map((l) => [l.name, l.blend, l.opacity]);
@@ -4614,8 +4616,8 @@ test.describe("the Painting view", () => {
     s = await state(p);
     expect(s.layers.map((l) => [l.name, l.blend, Math.round(l.opacity * 100) / 100])).toEqual(was.map(([n, b, o]) => [n, b, Math.round((o as number) * 100) / 100]));
     expect((await pixel(p, 5, 25, s.layers.find((l) => l.name === "Layer 1")!.id))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
-    const grey = (await pixel(p, 5, 25, s.layers.find((l) => l.name === "Grey")!.id))!;
-    expect([grey[0] === grey[1] && grey[1] === grey[2], grey[3]]).toEqual([true, 255]);
+    // (the painting shows there as it did: the filter layer's picture as it showed, written from the one pass)
+    expect((await pixel(p, 5, 25))!.map((v, i) => Math.abs(v - shown[i]!) <= 2)).toEqual([true, true, true, true]);
     // a vector layer in a .kra: the original's shape layer, its shapes as SVG in points (72 dpi: points are pixels)
     await command(p, "painting.select", { shape: { kind: "rect", x: 10, y: 5, w: 20, h: 10 } });
     await command(p, "painting.selectToShape");
