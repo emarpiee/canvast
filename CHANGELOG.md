@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.603 — Recent sizes can be cleared (2027-01-02)
+
+- **Added:** New painting's Recent tab has Delete (the size picked) and Clear (all of them). ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.newPresets` takes `do: "forget"` (with `index`) and `"forgetAll"`; `name` is needed only for save and delete.
+
 ## 1.4.602 — Tooltips and menus stay over a vector layer's shapes (2027-01-02)
 
 - **Fixed:** with a vector layer picked in a painting, a tooltip over the painting could be drawn under that layer's shapes (the Freehand selection tip, half hidden by a shape under it) in the desktop app; with any other layer picked it showed whole. A vector layer is edited on a canvas of its own laid over the painting, and the tip was drawn together with what lies under that canvas. Every floating thing (tooltips, menus, lists, popovers, the colour picker, dialogs and windows, the floating panels, the painting's pies and dials, the tips line, and the bars by a vector layer's shapes) is now drawn on its own, after the canvases under it. Checked over every kind of layer (vector, with its shape selected or not, and locked; paint, fill, filter, clone, group, clipped, hidden) in Chromium, Firefox, at twice the pixel ratio and in the desktop app's own window; GitHub's machines never drew it wrong, so the last check is on a desktop's own graphics

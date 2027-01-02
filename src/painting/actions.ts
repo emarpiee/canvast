@@ -57,9 +57,10 @@ export const PAINTING_ACTIONS = {
     ],
   },
   newPresets: {
-    title: "Document presets", hint: "Saved sizes of New Document", kind: "file", icon: "save",
+    title: "Document presets", hint: "New Document's kept sizes", kind: "file", icon: "save",
     options: [
-      { name: "do", type: "choice", doc: "save (as a preset of that name, one of it replaced) or delete", choices: ["save", "delete"], required: true }, { name: "name", type: "text", doc: "the preset's name", required: true },
+      { name: "do", type: "choice", doc: "save (as a preset of that name, one of it replaced) or delete; forget (one Recent size) or forgetAll (Recent emptied)", choices: ["save", "delete", "forget", "forgetAll"], required: true }, { name: "name", type: "text", doc: "save, delete: the preset's name" },
+      { name: "index", type: "number", doc: "forget: which Recent size, 0 the newest", min: 0 },
       { name: "width", type: "number", doc: "save: px", min: 16, max: 8192 }, { name: "height", type: "number", doc: "save: px", min: 16, max: 8192 }, { name: "resolution", type: "number", doc: "save: pixels per inch", min: 0.01, max: 10000 },
       { name: "unit", type: "choice", doc: "save: the unit its size is shown in", choices: ["px", "in", "cm", "mm", "pt", "pi"] }, { name: "resUnit", type: "choice", doc: "save: in or cm", choices: ["in", "cm"] },
       { name: "contents", type: "choice", doc: "save: its Background Contents", choices: ["white", "black", "second", "transparent", "custom"] }, { name: "colour", type: "text", doc: "save: Custom's #rrggbb" },

@@ -1082,6 +1082,7 @@ function pageSvg(w: number, h: number): string {
  */
 export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
   let saved = [...kept.saved];
+  let recent = [...kept.recent];
   const second = kept.second ?? "#ffffff";
   const st = { w: kept.w, h: kept.h, tab: "recent", card: "", naming: false, keep: false, aspect: kept.w / Math.max(1, kept.h) };
   const v: Values = {
@@ -1106,8 +1107,8 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
     if (st.tab === "saved") return saved.map((p, i) => ({ id: `saved-${i}`, name: p.name, s: p }));
     if (st.tab !== "recent") return (DOC_TABS.find((t) => t.id === st.tab)?.presets ?? []).map(presetCard);
     const clip = kept.clipboard ? [{ id: "clipboard", name: "Clipboard", s: { ...now(), w: kept.clipboard.w, h: kept.clipboard.h, res: 72, unit: "px", resUnit: "in" as const } }] : [];
-    const recent = kept.recent.length ? kept.recent.map((s, i) => ({ id: `recent-${i}`, name: named(s), s })) : DEFAULT_RECENT.map(presetCard);
-    return [...clip, ...recent];
+    const made = recent.length ? recent.map((s, i) => ({ id: `recent-${i}`, name: named(s), s })) : DEFAULT_RECENT.map(presetCard);
+    return [...clip, ...made];
   };
   // (a card sets the size, its resolution and units; one of Recent or Saved also its background, as it was made or kept)
   const take = (c: DocCard): void => {
@@ -1123,7 +1124,7 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
   // (it opens on the clipboard's picture when there is one, as the original's; else on what was made last)
   if (kept.clipboard) take(cards()[0]!);
   else {
-    st.card = kept.recent.length && sameDoc(kept.recent[0]!, kept) ? "recent-0" : "";
+    st.card = recent.length && sameDoc(recent[0]!, kept) ? "recent-0" : "";
     shown();
   }
   const sizeLine = (s: NewDocSettings): string => {
@@ -1137,7 +1138,10 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
     const grid = list.length
       ? `<div class="lib-grid pt-new-cards" role="listbox" aria-label="${esc(heading)}">${list.map((c) => `<button type="button" class="lib-item" role="option" data-n-card="${c.id}" aria-selected="${c.id === st.card}" title="${esc(`${c.name}: ${sizeLine(c.s)}`)}"><span class="lib-thumb pt-new-page">${pageSvg(c.s.w, c.s.h)}</span><span class="lib-name pt-new-name">${esc(c.name)}</span><span class="lib-name pt-new-size">${esc(sizeLine(c.s))}</span></button>`).join("")}</div>`
       : `<p class="op-note">No saved presets yet.</p>`;
-    const del = st.tab === "saved" && list.length ? `<div class="confirm-actions"><button type="button" data-n-delete${st.card.startsWith("saved-") ? "" : ' disabled title="Pick a preset first"'}>${ctx.icon("trash")}<span>Delete</span></button></div>` : "";
+    const delBtn = (on: boolean, why: string): string => `<button type="button" data-n-delete${on ? "" : ` disabled title="${why}"`}>${ctx.icon("trash")}<span>Delete</span></button>`;
+    // (Recent is cleared by hand: the size picked, or all of them; the clipboard's picture and the two first sizes are not kept ones)
+    const del = st.tab === "saved" && list.length ? `<div class="confirm-actions">${delBtn(st.card.startsWith("saved-"), "Pick a preset first")}</div>`
+      : st.tab === "recent" ? `<div class="confirm-actions">${delBtn(st.card.startsWith("recent-"), "Pick a recent size first")}<button type="button" data-n-clear${recent.length ? "" : ' disabled title="Nothing made yet"'}>${ctx.icon("listX")}<span>Clear</span></button></div>` : "";
     return `<h3 class="dlg-label">${esc(heading)}</h3>${grid}${del}`;
   };
   openForm(ctx, {
@@ -1232,6 +1236,20 @@ export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
         saved = saved.filter((p) => p !== gone);
         st.card = "";
         ctx.run("newPresets", { do: "delete", name: gone.name });
+        return true;
+      }
+      if (el.closest("[data-n-delete]") && st.card.startsWith("recent-")) {
+        const i = Number(st.card.slice(7));
+        if (!recent[i]) return false;
+        recent = recent.filter((_, j) => j !== i);
+        st.card = "";
+        ctx.run("newPresets", { do: "forget", index: i });
+        return true;
+      }
+      if (el.closest("[data-n-clear]")) {
+        recent = [];
+        st.card = "";
+        ctx.run("newPresets", { do: "forgetAll" });
         return true;
       }
       return false;

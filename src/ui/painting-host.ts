@@ -1592,7 +1592,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         return { ok: true, what: ap.name };
       }
       case "newPresets": {
-        // (New Document's Saved tab: a preset kept by its name, or deleted)
+        // (New Document's Saved tab: a preset kept by its name, or deleted; its Recent tab: one size or all taken off)
+        if (o["do"] === "forget" || o["do"] === "forgetAll") {
+          const recent = newKept().recent, i = o["index"];
+          if (o["do"] === "forget" && !(typeof i === "number" && recent[i])) return { ok: false, error: '"index" is a Recent size, 0 the newest.' };
+          keepNewImage({ recent: o["do"] === "forget" ? recent.filter((_, j) => j !== i) : [] });
+          return { ok: true, what: "Recent" };
+        }
         const name = typeof o["name"] === "string" ? o["name"].trim().slice(0, 200) : "";
         if (!name) return { ok: false, error: '"name" names the preset.' };
         const saved = newKept().saved.filter((p) => p.name !== name);
