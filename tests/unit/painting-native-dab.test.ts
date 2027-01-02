@@ -76,8 +76,11 @@ describe("compiled dab loops", () => {
         for (let d = 0; d < 5; d++) {
           const look = { ...plainLook(0.2 + rnd() * 0.8, 0.3 + rnd() * 0.7), angle: rnd() * 7, flipX: rnd() < 0.5, wash: rnd() < 0.6, average: rnd(), threshold: rnd() < 0.4 ? rnd() : null, soften: Math.floor(rnd() * 100) };
           const cx = rnd() * 640 - 20, cy = rnd() * 440 - 20;
-          a.stamp(cx, cy, shape, look);
-          b.stamp(cx, cy, plain, look);
+          // (the same dab again, where the last ones filled the coverage already: the compiled loop leaves those pixels out)
+          for (let k = 0; k < (d === 4 ? 3 : 1); k++) {
+            a.stamp(cx, cy, shape, look);
+            b.stamp(cx, cy, plain, look);
+          }
         }
         let wrong = 0;
         for (let y = 0; y < 400; y++) for (let x = 0; x < 600; x++) if (a.at(x, y) !== b.at(x, y)) wrong++;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.606 — Big brushes land sooner (2027-01-03)
+
+- **Changed:** a big brush's dabs skip the pixels the dabs before them already filled, where they could change nothing: a big textured or masked brush (such as the original's Impasto) finishes its strokes sooner after the pen lifts, with the same pixels. ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- native/dab/src/lib.rs: `Box.lim` and `stamp`'s limit (washing without Hard flow: the larger of the cap and the average; building up: 1; none with a dab colour): `fill` leaves out a pixel whose coverage is already at it, its tip not read, the same values to the last bit. tests/unit/painting-native-dab.test.ts: dabs laid again over the same place, compiled and JavaScript alike.
+- scripts/bench-land.mjs and the Bench land workflow (kind `land`): how long a big brush's strokes take to land after the pen lifts, on an A4 painting of 32 mixed layers, a pen's moves sent by the clock (`HAND=mouse`: Playwright's mouse, which waits for the page).
+
 ## 1.4.605 — Quick previews for Move, Transform and filters (2027-01-03)
 
 - **Added:** the Move tool, every Transform tool mode (Free, Perspective, Warp, Cage, Liquify, Mesh) and the Filter window's preview show the painting from the big brushes' small copy while you drag or change a setting, as Krita's Instant Preview (at the view's zoom; none at 100 % or closer; the Transform tool always, at least half size past 2000 px), then in full once you let go: the same pixels as with no preview. ([The Painting view](MANUAL.md#the-painting-view))

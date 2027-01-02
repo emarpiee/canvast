@@ -102,16 +102,21 @@ fn fill<F: Fn(f64, f64) -> f64, S: FnMut(usize, usize, f64)>(f: F, a: &Box, sink
             (i0, i1) = span(a, y - a.cy, y + 1.0 - a.cy);
             if i0 >= i1 { continue; }
         }
+        // (pixels the dab can change nothing in left out, `Box.lim`)
+        let (skip, row) = (a.lim < f64::INFINITY, j * a.w);
+        let done = unsafe { &*core::ptr::addr_of!(PIECE) };
         if n == 1 {
             // (one point a pixel, at its middle: the same sums as below with n = 1)
             let dy = y + 0.5 - a.cy;
             for i in i0..i1 {
+                if skip && done[row + i] as f64 >= a.lim { continue; }
                 let dx = a.x0 + i as f64 + 0.5 - a.cx;
                 sink(i, j, f((dx * a.cos + dy * a.sin) * a.fx, (-dx * a.sin + dy * a.cos) * a.fy));
             }
             continue;
         }
         for i in i0..i1 {
+            if skip && done[row + i] as f64 >= a.lim { continue; }
             let x = a.x0 + i as f64;
             let mut v = 0.0;
             for sy in 0..n {
@@ -127,7 +132,10 @@ fn fill<F: Fn(f64, f64) -> f64, S: FnMut(usize, usize, f64)>(f: F, a: &Box, sink
 }
 
 #[derive(Clone, Copy)]
-struct Box { x0: f64, y0: f64, w: usize, h: usize, n: usize, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64, zx: f64, zy: f64 }
+struct Box { x0: f64, y0: f64, w: usize, h: usize, n: usize, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64, zx: f64, zy: f64,
+    /// A pixel whose coverage in `PIECE` (`w` a row) is at least this already is left as it is, its shape not worked out: a dab can
+    /// change nothing there (`stamp`). Infinity: every pixel.
+    lim: f64 }
 
 /// The columns of a row (`dy0` to `dy1` from the middle, its sample rows) where a tip that is nothing past `zx` across and `zy` down its
 /// own axes can be anything; generously (2 pixels more each way), so no pixel left out is one with paint.
@@ -288,7 +296,7 @@ fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, mut sink: S) -> u32 {
 /// The dab's coverage over the box into `out`, `w` a row.
 #[no_mangle]
 pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64) -> u32 {
-    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach: -1.0, zx: f64::INFINITY, zy: f64::INFINITY };
+    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach: -1.0, zx: f64::INFINITY, zy: f64::INFINITY, lim: f64::INFINITY };
     if b.w * b.h > OUT { return 0; }
     let o = unsafe { &mut *core::ptr::addr_of_mut!(O) };
     let w = b.w;
@@ -308,10 +316,14 @@ pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx:
     // (a texture, when tex_mode ≥ 0: its pattern in `tex_room`)
     let mut tex = if tex_mode >= 0 { Some(texture::Texture::new(tex_w, tex_h, tex_ox, tex_oy, tex_mode, tex_soft != 0, tex_k)) } else { None };
     let (tx0, ty0) = (x0 as i64, y0 as i64);
-    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach, zx: f64::INFINITY, zy: f64::INFINITY };
+    let (wash, hard, sharp) = (wash != 0, hard != 0, threshold >= 0.0);
+    // (where the coverage is already as much as this dab can make it, the dab leaves it as it was to the last bit: washing with no Hard
+    // flow, at `cap` or `avg` (the larger), `full` and `zero` below are both `dst`; building up, at 1, `1 - dst` is 0. A dab's own colour
+    // still changes the pixel's colour there, so not with one. Most of a big brush's dabs fall on what the ones before it filled)
+    let lim = if tint_kind != 0 || hard { f64::INFINITY } else if wash { if avg > cap { avg } else { cap } } else { 1.0 };
+    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach, zx: f64::INFINITY, zy: f64::INFINITY, lim };
     if b.w * b.h > PIECE_LEN { return 0; }
     let t = unsafe { &mut *core::ptr::addr_of_mut!(PIECE) };
-    let (wash, hard, sharp) = (wash != 0, hard != 0, threshold >= 0.0);
     // (Sharpness in the original's 0 to 255 steps, as `sharpen`)
     let tol = trunc(255.0 - threshold * 255.0);
     let low = trunc(((100.0 - soften) * tol) / 100.0);
